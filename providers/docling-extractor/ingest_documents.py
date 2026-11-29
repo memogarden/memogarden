@@ -345,7 +345,7 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
     canonical = canonical_at or datetime.now(timezone.utc).isoformat()
     with get_soil() as soil:
         document_uuid, _doc_path, _doc_size = make_document_fact(
-            soil, resp, fact_uuid, filename, canonical, triage
+            soil, resp, fact_uuid, filename, sha, canonical, triage
         )
 
     content = resp["markdown"]
@@ -598,7 +598,7 @@ def main() -> int:
                 with get_soil() as soil:
                     doc_uuid, _p, _s = make_document_fact(
                         soil, resp, f["attachment_uuid"], f["filename"],
-                        f["canonical_at"], triage
+                        f["sha"], f["canonical_at"], triage
                     )
                 with get_core() as core:
                     artifact_uuid = _artifact_uuid_for_attachment(
