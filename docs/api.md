@@ -153,14 +153,31 @@ curl -H "Authorization: Bearer $JWT" \
   "http://localhost:8600/api/v1/artifacts/core_<uuid>"
 # → {"artifact": {…, content, source, classification, derived_from},
 #    "source_fact": {uuid, filename, mime_type, size, sha256, …},
-#    "document": {uuid, live, superseded_by} | null}
+#    "document": {uuid, live, superseded_by, engine, format, pages} | null,
+#    "remediation": [{uuid, from, lane, reason, engine, realized_at,
+#                     outcomes: [{uuid, engine, format, live,
+#                                 superseded_by}]}]}
 # document.live=false ⇒ the artifact was derived from a superseded
 # Document (stale — a remediation engine minted a successor).
+# remediation = the causation chain read-back: each flagged request
+# (Message fact) with its outcome Document(s); pending = a request with
+# no outcomes.
 
 # Source file: the original PDF, streamed from the content-addressed
 # store (path resolved under the store root, never trusted verbatim)
 curl -OJ -H "Authorization: Bearer $JWT" \
   "http://localhost:8600/api/v1/artifacts/core_<uuid>/file"
+
+# Flag for remediation — mint the request (Message fact + triggers
+# relation; the kind's first user). Body {reason} required; the artifact
+# row is untouched. The triage-lane dispatcher (timer tail over the
+# change_log) routes it to the GLM-OCR handler; the superseding Document
+# answers with result_of.
+curl -X POST -H "Authorization: Bearer $JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"reason": "the loan table is linearized"}' \
+  "http://localhost:8600/api/v1/artifacts/core_<uuid>/flag"
+# → 201 {"message": {uuid, lane, protocol, body}, "relation_uuid"}
 
 # Fragment spans for the HEAD content version (Project Studio §15.4/§15.5 —
 # the single-resolver read surface; spans are canonical state in the
@@ -183,6 +200,48 @@ verb (no new write surface; cascade to derived facts is register D8,
 a later slice). No REST write surface: artifacts are created by the
 extractor only, which stamps `doc_class` at arrival (stage-2 rules-v1,
 content-only, evidence-carrying; mixed/unknown stay in Triage).
+
+### Documents — engine payloads behind artifacts (remediation loop, read half)
+
+`Document` facts are GENERATED engine output for one ingested file
+(DoclingDocument today; a remediation engine's superseding payload
+later) — hash-bound records whose bytes live in the content-addressed
+store. Read-only by design: Documents are superseded by engines, never
+typed into (artifacts are the CREATED layer above them). JWT-only,
+§4.5-gated, same shape as the artifact surface:
+
+```bash
+# List: ?engine= & ?derived_from= (source Attachment uuid) & ?live=
+# true|false|all (default all) filters
+curl -H "Authorization: Bearer $JWT" \
+  "http://localhost:8600/api/v1/documents?live=true&limit=50"
+# → {"documents": [{uuid, label, format, engine, engine_version,
+#     content_type, pages, size, sha256, derived_from, live,
+#     superseded_by, realized_at, canonical_at}],   # no payload bytes
+#    "total", "offset", "limit"}
+
+# Detail: record + supersession chain (predecessors + successors) +
+# derived artifacts (live, labels only) + the remediation request(s)
+# this document answers (result_of)
+curl -H "Authorization: Bearer $JWT" \
+  "http://localhost:8600/api/v1/documents/soil_<uuid>"
+# → {"document": {…}, "chain": [{uuid, label, engine, format, live,
+#     superseded_by}], "derived_artifacts": [{uuid, label, doc_class}],
+#    "requests": [{uuid, from, lane, protocol, body, realized_at}]}
+
+# Payload: the engine's JSON bytes from the store (same containment
+# guard as the artifact /file endpoint)
+curl -OJ -H "Authorization: Bearer $JWT" \
+  "http://localhost:8600/api/v1/documents/soil_<uuid>/payload"
+```
+
+The remediation loop (register 2026-11-29 addendum): operator flags an
+artifact in artilab → `POST /artifacts/<uuid>/flag` mints the request
+(`Message` fact, protocol `remediation.request.v1`, lane `triage` +
+`artifact —triggers→ message`) → the dispatcher handles it → a
+superseding `Document` mints with `document —result_of→ message` → the
+artifact re-derives and its staleness surface clears when the source
+pointer moves to the live Document.
 
 
 ### Change Password (RFC-015 §3.1)

@@ -2,53 +2,69 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://schemas.memogarden.net/items/message.schema.json",
   "title": "Message",
-  "description": "Chat message or communication event. Extends Note with participant and channel information. For Project Studio, messages contain fragments array for semantic reference tracking.",
-  "allOf": [
-    {"$ref": "note.schema.json"},
-    {
+  "description": "A coordination envelope between principals — sender, lane, protocol, machine-readable payload. Message is its OWN type (2026-11-29 operator ruling), a sibling of note/email/event under item.schema.json, NOT a Note extension: Note = authored content written to be remembered; Message = coordination between principals. Two payload profiles share the type: (1) legacy conversation messages (sender/fragments, Project Studio semantic-reference tracking — descriptive, historically shaped); (2) machine requests under a protocol, e.g. the remediation.request.v1 profile documented in properties/remediationRequestProfile. Schemas in this family are descriptive — insert is not enforced; the runtime is indifferent (_type is a string). The payload profile lives in data.body (JSON string); routing/lane metadata lives in metadata (protocol/lane/from/to).",
+  "type": "object",
+  "properties": {
+    "_type": {
+      "const": "Message"
+    },
+    "sender": {
+      "type": "string",
+      "description": "Name or identifier of the message sender (conversation profile); machine requests carry the requesting principal in metadata.from instead",
+      "examples": ["Alice", "user@example.com", "+1234567890"]
+    },
+    "recipient": {
+      "type": ["string", "null"],
+      "description": "Optional recipient identifier (conversation profile)"
+    },
+    "channel": {
+      "type": ["string", "null"],
+      "description": "Channel or conversation identifier (conversation profile)",
+      "examples": ["#general", "direct-message", "support-ticket-123"]
+    },
+    "message_type": {
+      "type": "string",
+      "description": "Type of message (conversation profile)",
+      "enum": ["text", "image", "file", "system", "emoji"]
+    },
+    "in_reply_to": {
+      "type": ["string", "null"],
+      "pattern": "^soil_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{12}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "UUID of message being replied to (for threaded conversations)"
+    },
+    "subject": {
+      "type": ["string", "null"],
+      "description": "Optional message subject (or reuse title)"
+    },
+    "fragments": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Fragment IDs contained in this message (e.g., '^abc', 'def') — conversation profile only; protocol payloads do not use fragments"
+    },
+    "content_type": {
+      "type": "string",
+      "description": "Mimetype of data.body — 'application/json' for protocol payloads",
+      "examples": ["application/json", "text/plain"]
+    },
+    "body": {
+      "type": "string",
+      "description": "The message payload. For protocol messages: a JSON string whose shape is named by metadata.protocol"
+    },
+    "remediationRequestProfile": {
       "type": "object",
+      "description": "Documentation profile (not data): the remediation.request.v1 convention — a Message minted by an app flag-button when an Artifact's recognition is bad, dispatched by the triage-lane timer (Soil change_log tail), answered by a superseding engine Document via the result_of relation. Causation uses ONLY existing relation kinds: Artifact —triggers→ Message ←result_of— Document. Completion state IS the relation graph (a live request with no result_of Document = pending; no mutable status field). data = {label, content_type: 'application/json', body: JSON string, sender: requesting principal}; metadata = {protocol: 'remediation.request.v1', lane: 'triage', from: <requesting principal>, derived_from: <source Attachment uuid, SG-9 — scopes inherit>, scopes: <inherited labels>}; body = {action: 'remediate', artifact_uuid, document_uuid, attachment_uuid, engine: 'glm-ocr', reason}.",
       "properties": {
-        "_type": {
-          "const": "Message"
-        },
-        "sender": {
-          "type": "string",
-          "description": "Name or identifier of the message sender",
-          "examples": ["Alice", "user@example.com", "+1234567890"]
-        },
-        "recipient": {
-          "type": ["string", "null"],
-          "description": "Optional recipient identifier"
-        },
-        "channel": {
-          "type": ["string", "null"],
-          "description": "Channel or conversation identifier",
-          "examples": ["#general", "direct-message", "support-ticket-123"]
-        },
-        "message_type": {
-          "type": "string",
-          "description": "Type of message",
-          "enum": ["text", "image", "file", "system", "emoji"]
-        },
-        "in_reply_to": {
-          "type": ["string", "null"],
-          "pattern": "^soil_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{12}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "UUID of message being replied to (for threaded conversations)"
-        },
-        "subject": {
-          "type": ["string", "null"],
-          "description": "Optional message subject (or reuse title)"
-        },
-        "fragments": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Fragment IDs contained in this message (e.g., '^abc', 'def')"
-        },
-        "required": ["sender"]
-      }
+        "action": { "const": "remediate" },
+        "artifact_uuid": { "type": "string", "description": "The flagged Artifact (core entity)" },
+        "document_uuid": { "type": ["string", "null"], "description": "The Document fact whose output was bad (null when none exists yet)" },
+        "attachment_uuid": { "type": "string", "description": "The source Attachment — the bytes the remediation engine re-reads" },
+        "engine": { "type": "string", "description": "The remediation engine to run (default 'glm-ocr' — the D7 recovery path)", "examples": ["glm-ocr"] },
+        "reason": { "type": "string", "description": "Free text: what the extraction got wrong" }
+      },
+      "required": ["action", "artifact_uuid", "attachment_uuid", "engine", "reason"]
     }
-  ],
-  "required": ["sender", "fragments"]
+  },
+  "required": ["sender"]
 }
