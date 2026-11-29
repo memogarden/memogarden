@@ -47,8 +47,8 @@ from pathlib import Path
 from system.soil import get_soil
 from system.soil.fact import generate_soil_uuid
 from system.soil.relation import SystemRelation
-from utils import uid
 from utils.attachments import AttachmentStore
+from utils.scope import resolve_scope_ref
 
 logger = logging.getLogger(__name__)
 
@@ -169,11 +169,22 @@ class SessionsImporter:
 
         Re-read per run and probed per line (see module docstring) — no
         watermark, exact for legacy files whose seq values reset across
-        pre-fix daemon restarts."""
+        pre-fix daemon restarts.
+
+        Compaction (heal 2026-11-29, register B7): when EVERY parseable
+        line is drained and the session is NOT open (no live appender),
+        the file truncates to zero — otherwise the probe cost stays
+        O(all history) per run forever. Seq continues from the manifest
+        across truncation (the shell's log seq persists), so the
+        (session, seq, ts) probe stays exact; a torn/malformed line never
+        became a fact and doesn't block compaction. Open sessions never
+        compact — the shell appends concurrently."""
         log = Path(sdir) / "events.jsonl"
         name = manifest["name"]
         if not log.is_file():
             return
+        parseable = 0
+        size_after_read = None
         try:
             with log.open() as f:
                 for line in f:
@@ -185,6 +196,7 @@ class SessionsImporter:
                     seq, ts = rec.get("seq"), rec.get("ts")
                     if not event or seq is None or ts is None:
                         continue
+                    parseable += 1
                     if event in EVENTS_SKIP:
                         continue
                     if self._event_drained(soil, name, seq, ts):
@@ -193,15 +205,35 @@ class SessionsImporter:
                         yield self._visit_fact(manifest, rec)
                     else:
                         yield self._event_fact(manifest, rec)
+            size_after_read = log.stat().st_size
         except OSError as e:
             logger.warning("could not read events for %s: %s", name, e)
+        if size_after_read is not None and parseable and manifest.get("state") != "open":
+            self._compact_events(log, manifest, size_after_read)
+
+    def _compact_events(self, log: Path, manifest: dict, expected_size: int) -> None:
+        """Truncate a fully-drained events log. Guards: nothing appended
+        since our read (size match) and the session STILL not open
+        (fresh manifest read — a rehydrate flips both signals and would
+        otherwise lose its first events). The residual non-atomic window
+        is accepted and documented (register B7): the probe stays exact,
+        so the worst case is one fresh line lost in a sub-millisecond
+        rehydrate-during-drain race."""
+        try:
+            if log.stat().st_size != expected_size:
+                return
+            fresh = self._manifest(log.parent)
+            if not fresh or fresh.get("state") == "open":
+                return
+            with log.open("w"):
+                pass
+            logger.info("compacted fully-drained events log for %s",
+                        manifest["name"])
+        except OSError as e:
+            logger.warning("could not compact events for %s: %s",
+                           manifest["name"], e)
 
     # ------------------------------------------------------------- scope
-
-    # §4.1 builtin aliases — parity with the runtime's policy resolver
-    # (_make_scope_resolver): policies address the builtin scopes by short
-    # name; "Personal" (renamed from "Private", 2026-11-19) — clean break.
-    BUILTIN_SCOPE_ALIASES = {"triage": "Triage / Untrusted", "personal": "Personal"}
 
     def _scope_uuid_for(self, manifest: dict) -> str | None:
         """manifest.scope → Scope uuid, cached per sync. None when the
@@ -214,37 +246,25 @@ class SessionsImporter:
         return self._scope_cache[ref]
 
     def _resolve_scope_uuid(self, ref: str) -> str | None:
-        """Resolve a session's scope ref the same way the runtime resolves
-        policy refs (_make_scope_resolver, api repo — providers cannot
-        import it, so the semantics are mirrored here): core_-prefixed or
-        bare uuid, builtin alias, then Scope label. Unknown → None +
-        warning: the facts fall to the operator's policy (triage default)
-        — visible failure beats silent mislabeling. A resolved-but-ungranted
-        scope instead fails the run loudly at write time (RFC-011 §4.5
-        enforcement): the sessions trigger key must hold a grant for any
-        scope sessions may begin in."""
+        """Resolve a session's scope ref via the SHARED grammar
+        (utils.scope.resolve_scope_ref — one grammar for the api runtime's
+        policy path and this lane; heal 2026-11-29 removed the verbatim
+        mirror). Unknown → None + warning: the facts fall to the
+        operator's policy (triage default) — visible failure beats silent
+        mislabeling. A resolved-but-ungranted scope instead fails the run
+        loudly at write time (RFC-011 §4.5 enforcement): the sessions
+        trigger key must hold a grant for any scope sessions may begin
+        in."""
         from system.core import get_core
 
-        plain = uid.strip_prefix(ref)
-        label = self.BUILTIN_SCOPE_ALIASES.get(ref, ref)
         with get_core() as core:
-            row = core._conn.execute(
-                "SELECT uuid FROM entity WHERE uuid IN (?, ?) AND type = 'Scope'",
-                (plain, uid.add_core_prefix(plain)),
-            ).fetchone()
-            if row is None:
-                row = core._conn.execute(
-                    "SELECT uuid FROM entity WHERE type = 'Scope' "
-                    "AND json_extract(data, '$.label') = ?",
-                    (label,),
-                ).fetchone()
-        if row is None:
+            uuid_val = resolve_scope_ref(core._conn, ref)
+        if uuid_val is None:
             logger.warning(
                 "session scope %r unresolved — facts drain policy-labeled "
                 "(triage default); fix the name or provision the scope", ref,
             )
-            return None
-        return row["uuid"]
+        return uuid_val
 
     def _scoped_metadata(self, manifest: dict, base: dict) -> dict:
         """SG-7: provider-set metadata.scopes wins over the operator's
