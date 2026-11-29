@@ -331,8 +331,14 @@ Learned 2026-11-20 (gmail-ingest-worker-massacre, sysinfo incidents/):
      - `isodatetime.to_timestamp(dt)` / `isodatetime.to_datetime(ts)`
    - **UUIDs**: `from utils import uid`
      - `uid.generate_uuid()` - UUID v4 (ONLY place that imports uuid4)
-     - Prefixes: `entity_` for Core Entities, `item_` for Soil Items;
-       the DB stores plain UUIDs, prefixes are added at the API layer
+     - Prefix conventions: `entity_` for Core Entities, `soil_` for Soil
+       Items — **TWO-PATH REALITY (verified 2026-11-29)**: `core.entity.create`
+       generates a PLAIN uuid (DB plain; API adds `core_` on responses), but
+       `generate_soil_uuid()` returns a **`soil_`-PREFIXED** uuid and
+       `item.uuid` stores it PREFIXED. Normalize at boundaries with
+       `uid.add_soil_prefix` / `strip_prefix`, and query with the AS-GIVEN
+       form (a stripped `WHERE uuid IN` misses prefixed rows). Scope labels:
+       facts = plain uuids in `metadata.scopes`, entities = `data.scopes`.
    - **Recurrence**: `from utils import recurrence`
      - `recurrence.validate_rrule()` / `generate_occurrences()` /
        `get_next_occurrence()`
@@ -363,6 +369,75 @@ Learned 2026-11-20 (gmail-ingest-worker-massacre, sysinfo incidents/):
 6. **Test everything**
    - Write tests before or alongside code
    - Use `isodatetime` for current time assertions in tests
+
+### Soil/Core gotchas (all hit live 2026-11-27/29)
+
+- **python sqlite3 legacy isolation opens an IMPLICIT transaction on the
+  first DML** — mixing it with explicit `BEGIN IMMEDIATE` strands the
+  transaction (commit skipped → every later writer fails, e.g.
+  TransactionCoordinator's BEGIN EXCLUSIVE). Use the `_explicit_txn`
+  pattern (system/core/fts.py): flip `isolation_level=None`, guarded
+  BEGIN, never touch a pre-existing transaction.
+- **`item_visible` (api/middleware/scope_access.py) is NOT flag-gated
+  internally** — calling it bare with enforcement OFF still hides labeled
+  rows from an unframed requester. Always guard first:
+  `enforcement_enabled() and not requester_has_all_scopes()` (the
+  `_visible()` helper pattern in api/v1/artifacts.py).
+- **JWT-only endpoints can never exercise the §4.5 403 gate over HTTP**
+  (SG-11 sovereignty) — tests must assert sovereignty, not denials.
+- **generate_soil_uuid returns PREFIXED uuids** (`soil_...`) stored
+  as-is in item.uuid — test expectations comparing `f"soil_{uuid}"`
+  double-prefix and fail; compare with `.endswith(uuid)` or normalize.
+- **Worktree × submodule** (system repo pins the root repo):
+  `git submodule update --init` inside the worktree; NEVER symlink the
+  gitlink path (git status dies); removal = delete the submodule clone
+  then `worktree remove --force`.
+
+### Soil/Core gotchas (all hit live 2026-11-27/29)
+
+- **python sqlite3 legacy isolation opens an IMPLICIT transaction on the
+  first DML** — mixing it with explicit `BEGIN IMMEDIATE` strands the
+  transaction (commit skipped → every later writer fails, e.g.
+  TransactionCoordinator's BEGIN EXCLUSIVE). Use the `_explicit_txn`
+  pattern (system/core/fts.py): flip `isolation_level=None`, guarded
+  BEGIN, never touch a pre-existing transaction.
+- **`item_visible` (api/middleware/scope_access.py) is NOT flag-gated
+  internally** — calling it bare with enforcement OFF still hides labeled
+  rows from an unframed requester. Always guard first:
+  `enforcement_enabled() and not requester_has_all_scopes()` (the
+  `_visible()` helper pattern in api/v1/artifacts.py).
+- **JWT-only endpoints can never exercise the §4.5 403 gate over HTTP**
+  (SG-11 sovereignty) — tests must assert sovereignty, not denials.
+- **generate_soil_uuid returns PREFIXED uuids** (`soil_...`) stored
+  as-is in item.uuid — test expectations comparing `f"soil_{uuid}"`
+  double-prefix and fail; compare with `.endswith(uuid)` or normalize.
+- **Worktree × submodule** (system repo pins the root repo):
+  `git submodule update --init` inside the worktree; NEVER symlink the
+  gitlink path (git status dies); removal = delete the submodule clone
+  then `worktree remove --force`.
+
+### Soil/Core gotchas (all hit live 2026-11-27/29)
+
+- **python sqlite3 legacy isolation opens an IMPLICIT transaction on the
+  first DML** — mixing it with explicit `BEGIN IMMEDIATE` strands the
+  transaction (commit skipped → every later writer fails, e.g.
+  TransactionCoordinator's BEGIN EXCLUSIVE). Use the `_explicit_txn`
+  pattern (system/core/fts.py): flip `isolation_level=None`, guarded
+  BEGIN, never touch a pre-existing transaction.
+- **`item_visible` (api/middleware/scope_access.py) is NOT flag-gated
+  internally** — calling it bare with enforcement OFF still hides labeled
+  rows from an unframed requester. Always guard first:
+  `enforcement_enabled() and not requester_has_all_scopes()` (the
+  `_visible()` helper pattern in api/v1/artifacts.py).
+- **JWT-only endpoints can never exercise the §4.5 403 gate over HTTP**
+  (SG-11 sovereignty) — tests must assert sovereignty, not denials.
+- **generate_soil_uuid returns PREFIXED uuids** (`soil_...`) stored
+  as-is in item.uuid — test expectations comparing `f"soil_{uuid}"`
+  double-prefix and fail; compare with `.endswith(uuid)` or normalize.
+- **Worktree × submodule** (system repo pins the root repo):
+  `git submodule update --init` inside the worktree; NEVER symlink the
+  gitlink path (git status dies); removal = delete the submodule clone
+  then `worktree remove --force`.
 
 7. **Document as you go**
    - Add docstrings to all functions
