@@ -144,14 +144,18 @@ curl -H "Authorization: Bearer $JWT" \
 curl -H "Authorization: Bearer $JWT" \
   "http://localhost:8600/api/v1/artifacts/search?q=sp+services&limit=50"
 # → {"mode": "lexical|keyword_fallback|recent", "q", "results":
-#     [{uuid, label, category, scopes, pages, seconds, updated_at, score?}],
+#     [{uuid, label, doc_class, scopes, pages, seconds, updated_at,
+#       score?, document, document_stale}],
 #     "offset", "limit", "next_offset", "has_more"}
 
 # Detail: full content + provenance + the source fact's summary
 curl -H "Authorization: Bearer $JWT" \
   "http://localhost:8600/api/v1/artifacts/core_<uuid>"
-# → {"artifact": {…, content, source, derived_from},
-#    "source_fact": {uuid, filename, mime_type, size, sha256, …}}
+# → {"artifact": {…, content, source, classification, derived_from},
+#    "source_fact": {uuid, filename, mime_type, size, sha256, …},
+#    "document": {uuid, live, superseded_by} | null}
+# document.live=false ⇒ the artifact was derived from a superseded
+# Document (stale — a remediation engine minted a successor).
 
 # Source file: the original PDF, streamed from the content-addressed
 # store (path resolved under the store root, never trusted verbatim)

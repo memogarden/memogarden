@@ -234,3 +234,72 @@ ratification (silence adopts recommendations; object per decision).
 Supersedes the morning draft recorded in the git history of this file.
 
 **END OF REGISTER**
+
+
+---
+
+## Addendum — 2026-11-29 (post-trial rulings; supersede D5/D10 details and add the remediation loop)
+
+Ratified by operator ruling during the access-interface and stage-2
+engagements (silent-adopt applies as before). Shipped same-day unless noted.
+
+### A1 — Ontology split: Document (generated) vs Artifact (created)
+The chain is now **File (Attachment fact) → Document fact → Artifact**:
+- **Document** (new fact type, `document.schema.json`): the ENGINE's
+  structured output for one ingested file — generated, supersedable,
+  never hand-edited. Bytes in the content-addressed store (sha-bound
+  store-ref; keeps multi-MB payloads out of item.data + FTS); fact =
+  hash-bound record. Generic fields on data (content_type mimetype,
+  format = payload schema id, pages, sha256/content_path/size);
+  docling-specific detail in metadata (engine, engine_version,
+  derived_from = SG-9 marker, scopes inherited Triage).
+- **Artifact** = CREATED work derived from the *current* Document
+  (`data.source.document_uuid` is the derivation link; file provenance
+  kept). Humans draft/edit artifacts; engines mint Documents. When a
+  Document is superseded, artifacts referencing it surface staleness in
+  the UI (reuses the fact's superseded_by column — no new ontology).
+
+### A2 — doc_class enum v2 (replaces D10's class list)
+`statement` (tabled transaction rows) · `overview` (account state at a
+point in time) · `bill` (bills+invoices = official payment requests;
+`receipt` reserved) · `notice` · `policy` · `document` (generic
+publications) · `unknown` (fallback) · `mixed` (edge value: overview-
+dominant with embedded transaction tables → **Triage**).
+**Filenames are NEVER a categorisation signal** (opaque names, innocent
+misnaming). The financial/non-financial routing field is DEFERRED — an
+agent at stage 3 decides extractability per document; tags may replace a
+single category field.
+
+### A3 — Stage-2 bootstrap: agent-in-the-loop (revises "no LLM in v1")
+Agent (GLM 5.3 Flash channel — D12 trusted-remote ruling) categorises a
+stratified sample content-only → operator confirms enum + labels → rules
+distilled (rules-v1, content-only, evidence-carrying) → applied corpus-
+wide (dry → wet). Classification (sensitivity) rides the existing triage
++ eval pipeline until bge+kNN5 confidence exists for documents. Rules
+shipped: mixed 184 · statement 142 · overview 36 · bill 8 · policy 2 ·
+notice 1 · document 1 · unknown 1 (wet-applied 2026-11-27).
+
+### A4 — Remediation loop (Message + relations + dispatcher)
+The remediation request is REIFIED as a `Message` fact (JSON mimetype,
+its own type — not a Note extension), routed on the **`triage` lane**
+(first minted lane; hierarchical-dot namespace TENTATIVE pending design
+review), related to its originator artifact via **`triggers`** (first
+prod user) and to its outcome via **`result_of`** (existing, 58,863
+rows). Dispatcher = **timer tail** (accepted: checkpointed incremental
+change_log sweep, budgeted, no daemon) routing
+`remediation.request.v1` to the GLM-OCR handler (D7 executed: docling
+scan-table detection is knob-exhausted — heron/egret/scale variants all
+tables=0 on the HDB-loan scan). Remediation is automated (program/LLM),
+never human-edited; mixed docs → Triage "to begin".
+
+### A5 — Access interface = trial exit (shipped)
+/api/v1/artifacts list/search/detail/file (+ staleness, doc_class
+filters) · /console/documents · entity_fts lexical plane · D9 closed.
+
+**Sequencing now:** operator labels on the 184 mixed + triage review →
+D6 varied-selection output review (v1 vs v2 documents side by side) →
+AttachmentStore backfill pass → stage-3 register (statement schema →
+candidate transactions → reconciliation).
+
+**END OF ADDENDUM**
+

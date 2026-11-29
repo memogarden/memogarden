@@ -198,7 +198,7 @@ These are related to MemoGarden but not part of the core system.
 - `pyproject.toml` - uv-pinned python 3.12 venv, docling 2.153.0 (layout-engine comparison verdict: 8.15 s/page, clean born-digital rows)
 - `README.md` - protocol + ops
 
-**Dependencies:** none on MemoGarden packages; called over the socket by `providers/docling-extractor/ingest_documents.py` (root repo), which watches `~/Documents` on `memogarden-docling-ingest.timer` (minutely): sha256 → AttachmentStore copy → Triage-scoped `Attachment` fact → `ingested/` mirror → worker conversion → Core `Artifact` (markdown, `data.scopes`, `data.source.attachment_uuid` linkage, `category="unknown"`). See `~/sysinfo/incidents/2026-11-26-memogarden-docling-documents-ingest.md`.
+**Dependencies:** none on MemoGarden packages; called over the socket by `providers/docling-extractor/ingest_documents.py` (root repo), which watches `~/Documents` on `memogarden-docling-ingest.timer` (minutely): sha256 → AttachmentStore copy → Triage-scoped `Attachment` fact → `ingested/` mirror → worker conversion → **`Document` fact** (engine output, store-ref JSON, `document.schema.json`) → Core `Artifact` derived from the Document (`data.source.document_uuid`; markdown content, doc_class rules-v1 + evidence, staleness via the Document's superseded_by). Mechanics: `providers/docling-extractor/HANDOVER.md`. See `~/sysinfo/incidents/2026-11-26-memogarden-docling-documents-ingest.md`.
 
 ### `memogarden-readly/`
 
