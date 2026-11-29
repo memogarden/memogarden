@@ -39,7 +39,8 @@ description: >
 #                          (sessions-importer; see download_captured event)
 #   <name>/screenshots/    STAGING: screenshot verb output, deleted on drain
 #   <name>/events.jsonl    fact-shaped event log (LAYER 2 vocabulary, local;
-#                          drain watermark = per-session seq)
+#                          probe-drained per (session, seq, ts); truncates once fully drained
+#                          and the session is not open — register B7)
 
 manifest:
   name:
