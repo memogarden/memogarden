@@ -103,6 +103,7 @@ git commit -m "feat: add semantic API"
 The `/docs` folder contains detailed technical documentation:
 
 - **[docs/repositories.md](docs/repositories.md)** - Complete repository structure, module breakdowns, and file listings
+- **[docs/agents.md](docs/agents.md)** - Agent operating handbook: knowledge planes, credential lanes, verification, citizenship rules (agent-facing)
 - **[docs/quickstart.md](docs/quickstart.md)** - Getting started guide
 - **[docs/deployment.md](docs/deployment.md)** - Deployment guide (RPi, Docker, etc.)
 - **[docs/configuration.md](docs/configuration.md)** - Configuration reference (environment variables, TOML)
