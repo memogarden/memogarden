@@ -1,0 +1,19 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "$id": "https://schemas.memogarden.net/items/document.schema.json",
+ "title": "Document (fact)",
+ "description": "The structured output of a document-understanding engine for one ingested file — GENERATED, never hand-edited. Docling's DoclingDocument today; a remediation engine (GLM-OCR table recovery, etc.) later minting a superseding Document instead of editing. Bytes live in the content-addressed store (sha256-bound); this fact is the hash-bound record. Artifacts are CREATED works derived from the current Document; when a Document is superseded, artifacts still referencing it are stale and surface that in the UI. Generic over engines: data.format names the payload schema (docling-specific detail lives in metadata).",
+ "type": "object",
+ "properties": {
+  "_type": { "const": "Document" },
+  "label": { "type": "string", "description": "Display name (e.g. the source file's name + .docling.json)" },
+  "content_type": { "const": "application/json", "description": "Mimetype of the store bytes, as Artifact.content_type does" },
+  "format": { "type": "string", "description": "The payload schema identifier (e.g. 'docling_document') — generic across engines; a remediation engine may mint a different format" },
+  "sha256": { "type": "string", "description": "SHA256 of the store bytes — the idempotency key and integrity reference" },
+  "content_path": { "type": "string", "description": "Store-relative path of the JSON bytes" },
+  "size": { "type": "integer", "description": "Byte size of the store bytes" },
+  "pages": { "type": "integer", "description": "Page count carried over from the extraction" }
+ },
+ "required": ["content_type", "format", "sha256", "content_path", "size"],
+ "additionalProperties": false
+}

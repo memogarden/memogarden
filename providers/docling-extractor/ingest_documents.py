@@ -51,11 +51,12 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from system.core import get_core
-from system.soil import get_soil
+from system.soil import Fact, generate_soil_uuid, get_soil
 from system.soil.database import create_email_item
 
 import doc_class
@@ -81,6 +82,11 @@ MAX_SINGLE_FILE_BYTES = 100 * 1024 * 1024
 MAX_PAGES = int(os.environ.get("DOCLING_MAX_PAGES", "150"))
 SMALL_TIMEOUT_S = int(os.environ.get("DOCLING_SOCK_TIMEOUT_S", "1800"))
 LARGE_S_PER_PAGE = int(os.environ.get("DOCLING_LARGE_S_PER_PAGE", "90"))
+# Stage-2: the document-mint backfill (legacy artifacts without a
+# Document fact) runs only in idle tail, under a per-tick wall budget.
+DOCUMENT_BACKFILL_BUDGET_S = int(
+    os.environ.get("DOCLING_DOCUMENT_BACKFILL_BUDGET_S", "480")
+)
 
 OK, FAILED, DEFERRED, DUP = "ok", "failed", "deferred", "dup"
 
@@ -183,10 +189,140 @@ def artifact_exists_for_fact(core, fact_uuid: str) -> str | None:
     return row["uuid"] if row else None
 
 
+def make_document_fact(soil, resp: dict, attachment_uuid: str, filename: str,
+                       sha: str, canonical_at: str, triage: str) -> tuple[str, str, int]:
+    """Capture the engine's structured output as a Document fact.
+
+    The DoclingDocument JSON bytes go into the content-addressed store
+    (sha-bound, like the source PDF); the fact is the hash-bound record —
+    mirroring the Attachment pattern keeps multi-megabyte engine payloads
+    out of item.data (and out of the full-text index). Generic fields on
+    data (format/content_type/pages); docling-specific detail lives in
+    metadata, per the operator's type ruling. Scope: inherited Triage.
+
+    Returns (document_fact_uuid, json_store_path, json_size).
+    """
+    payload = json.dumps(resp.get("document") or {}, ensure_ascii=False)
+    payload_bytes = payload.encode("utf-8")
+    dsha = hashlib.sha256(payload_bytes).hexdigest()
+    dest = STORE_ROOT / dsha[0:2] / dsha[2:4] / f"{dsha}.json"
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(payload_bytes)
+    rel_content_path = f"{dsha[0:2]}/{dsha[2:4]}/{dsha}.json"
+    # Idempotency: a crash between fact-mint and artifact-link must not
+    # double-mint on retry — one LIVE docling Document per source file.
+    existing = soil._get_connection().execute(
+        """SELECT uuid FROM item
+           WHERE _type = 'Document' AND superseded_by IS NULL
+             AND json_extract(metadata, '$.derived_from') = ?
+             AND json_extract(metadata, '$.engine') = 'docling'""",
+        (attachment_uuid,),
+    ).fetchone()
+    if existing is not None:
+        return existing["uuid"], dest, len(payload_bytes)
+    uuid = generate_soil_uuid()
+    soil.create_fact(Fact(
+        uuid=uuid,
+        _type="Document",
+        realized_at=datetime.now(timezone.utc).isoformat(),
+        canonical_at=canonical_at,
+        data={
+            "label": f"{filename}.docling.json",
+            "content_type": "application/json",
+            "format": "docling_document",
+            "sha256": dsha,
+            "content_path": rel_content_path,
+            "size": len(payload_bytes),
+            "pages": resp.get("pages"),
+        },
+        metadata={
+            "provider": "docling-extractor",
+            "source": "documents_watch",
+            "derived_from": attachment_uuid,
+            "engine": (resp.get("engine") or {}).get("name") or "docling",
+            "engine_version": (resp.get("engine") or {}).get("version") or "",
+            "scopes": [triage],
+        },
+        integrity_hash=None,
+        fidelity="full",
+    ))
+    return uuid, dest, len(payload_bytes)
+
+
+def link_artifact_to_document(artifact_uuid: str, document_uuid: str) -> None:
+    """Point a legacy artifact's source at its minted Document (the file
+    provenance fields stay). update_data re-chains the hash."""
+    with get_core() as core:
+        entity = core.entity.get_by_id(artifact_uuid)
+    data = entity.get("data") or {}
+    source = data.get("source") or {}
+    source["document_uuid"] = document_uuid
+    data["source"] = source
+    with get_core() as core:
+        core.entity.update_data(artifact_uuid, data)
+
+
+def missing_documents() -> list[dict]:
+    """Legacy artifacts whose source predates Document capture: live
+    Artifacts with a source attachment but no source.document_uuid,
+    joined with their fact's store path and file metadata."""
+    with get_core() as core:
+        pending = core._get_conn().execute(
+            """SELECT uuid AS artifact_uuid,
+                      json_extract(data, '$.source.attachment_uuid') AS att
+               FROM entity
+               WHERE type = 'Artifact' AND superseded_by IS NULL
+                 AND json_extract(data, '$.source.attachment_uuid') IS NOT NULL
+                 AND json_extract(data, '$.source.document_uuid') IS NULL"""
+        ).fetchall()
+        pending_atts = {r["att"] for r in pending}
+    out: list[dict] = []
+    if not pending_atts:
+        return out
+    with get_soil() as soil:
+        facts = soil._get_connection().execute(
+            """SELECT uuid AS attachment_uuid,
+                      json_extract(data, '$.sha256') AS sha,
+                      json_extract(data, '$.filename') AS filename,
+                      json_extract(data, '$.content_path') AS content_path,
+                      json_extract(metadata, '$.origin_path') AS origin_path,
+                      canonical_at
+               FROM item
+               WHERE _type = 'Attachment'
+                 AND json_extract(metadata, '$.source') = 'documents_watch'"""
+        ).fetchall()
+    by_uuid = {r["attachment_uuid"]: dict(r) for r in facts}
+    for att in sorted(pending_atts):
+        f = by_uuid.get(att)
+        if not f:
+            log(f"DOC-BACKFILL-SKIP {att[:13]} — source attachment not found")
+            continue
+        store_path = STORE_ROOT / f["content_path"]
+        if not store_path.exists():
+            log(f"DOC-BACKFILL-SKIP {f['filename']} — store copy missing")
+            continue
+        f["store_path"] = store_path
+        f["attachment_uuid"] = att
+        out.append(f)
+    return out
+
+
+def _artifact_uuid_for_attachment(core, att: str) -> str | None:
+    row = core._get_conn().execute(
+        """SELECT uuid FROM entity
+           WHERE type = 'Artifact' AND superseded_by IS NULL
+             AND json_extract(data, '$.source.attachment_uuid') = ?""",
+        (att,),
+    ).fetchone()
+    return row["uuid"] if row else None
+
+
 def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
-                  filename: str, triage: str, large: bool = False
-                  ) -> tuple[str, str]:
-    """Convert via the worker and create the Core Artifact.
+                  filename: str, triage: str, large: bool = False,
+                  canonical_at: str | None = None) -> tuple[str, str]:
+    """Convert via the worker; capture the engine output as a Document
+    fact; create the Core Artifact derived from that Document.
 
     Returns (OK | FAILED | DEFERRED, detail). DEFERRED = the document is
     over the page cap and this call is not an idle-phase slot — it does
@@ -206,6 +342,12 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
     if resp.get("status") != "ok":
         return FAILED, f"convert failed: {str(resp.get('error', '?'))[:160]}"
 
+    canonical = canonical_at or datetime.now(timezone.utc).isoformat()
+    with get_soil() as soil:
+        document_uuid, _doc_path, _doc_size = make_document_fact(
+            soil, resp, fact_uuid, filename, canonical, triage
+        )
+
     content = resp["markdown"]
     truncated = len(content) > MAX_CONTENT_CHARS
     if truncated:
@@ -219,7 +361,8 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
         "content": content,
         "content_type": "text/markdown",
         "scopes": [triage],
-        "source": {"attachment_uuid": fact_uuid, "sha256": sha,
+        "source": {"document_uuid": document_uuid,
+                   "attachment_uuid": fact_uuid, "sha256": sha,
                    "origin_path": rel},
         "category": "unknown",
         "doc_class": verdict["doc_class"],
@@ -418,6 +561,60 @@ def main() -> int:
             else:
                 failed += 1
                 log(f"ARTIFACT-FAILED(large) {f['filename']}: {detail}")
+
+    # Phase 4 — document-mint backfill: legacy artifacts whose source
+    # predates Document capture. Idle tail only, preemptible by fresh
+    # arrivals, under a per-tick wall budget (re-conversion costs ~1-2
+    # min/doc; the backlog drains over successive ticks). Each pass mints
+    # the Document fact and relinks the artifact's source to it.
+    backlog = missing_documents()
+    if backlog:
+        log(f"DOC-BACKFILL: {len(backlog)} artifact(s) without a Document — "
+            f"minting under a {DOCUMENT_BACKFILL_BUDGET_S}s budget")
+        deadline = time.monotonic() + DOCUMENT_BACKFILL_BUDGET_S
+        minted = 0
+        for f in backlog:
+            fresh = pending_new_pdfs()
+            if fresh:
+                log(f"DOC-BACKFILL-PAUSED: {len(fresh)} new document(s) "
+                    "arrived — backlog deferred to the next tick")
+                break
+            if time.monotonic() >= deadline:
+                log(f"DOC-BACKFILL: budget exhausted — "
+                    f"{len(backlog) - minted} left for later ticks")
+                break
+            try:
+                pages = page_count(f["store_path"])
+                timeout_s = max(
+                    SMALL_TIMEOUT_S,
+                    (pages or 0) * LARGE_S_PER_PAGE + 600,
+                )
+                resp = worker_convert(f["store_path"], timeout_s)
+                if resp.get("status") != "ok":
+                    failed += 1
+                    log(f"DOC-MINT-FAILED {f['filename']}: "
+                        f"{str(resp.get('error', '?'))[:140]}")
+                    continue
+                with get_soil() as soil:
+                    doc_uuid, _p, _s = make_document_fact(
+                        soil, resp, f["attachment_uuid"], f["filename"],
+                        f["canonical_at"], triage
+                    )
+                with get_core() as core:
+                    artifact_uuid = _artifact_uuid_for_attachment(
+                        core, f["attachment_uuid"]
+                    )
+                if artifact_uuid is None:
+                    failed += 1
+                    log(f"DOC-MINT-SKIP {f['filename']} — artifact vanished")
+                    continue
+                link_artifact_to_document(artifact_uuid, doc_uuid)
+                minted += 1
+                log(f"DOC-MINT {f['filename']} -> {doc_uuid[:13]}… "
+                    f"(artifact relinked)")
+            except Exception as e:  # noqa: BLE001 — one miss must not stop the run
+                failed += 1
+                log(f"DOC-MINT-ERROR {f['filename']}: {type(e).__name__}: {e}")
 
     log(f"done: {processed} artifacts ({healed} healed), {dups} dups, "
         f"{skipped} skipped, {deferred} deferred, {failed} failed")
