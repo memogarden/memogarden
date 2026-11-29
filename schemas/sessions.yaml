@@ -62,11 +62,38 @@ manifest:
   state:
     type: string
     required: true
-    enum: ["dehydrated", "open"]
+    enum: ["dehydrated", "open", "culled"]
     description: dehydrated = profile on disk, zero processes. open = a live
       browser holds the profile (single-flight, enforced by profile lock +
-      pid/cmdline identity check).
+      pid/cmdline identity check). culled = profile/custody/events destroyed,
+      manifest keeps only the open-tab URL list (`terrarium cull`; a culled
+      session rehydrates as fresh tabs from that list).
     example: "dehydrated"
+  culled_at:
+    type: string (ISO datetime, local)
+    required: false
+    description: Set by `terrarium cull`; pairs with state='culled'.
+  scope:
+    type: string | null
+    required: false
+    description: Session scope stamp (`terrarium begin --scope` / `terrarium
+      scope`). The drain resolves it (uuid / builtin alias / Scope label,
+      runtime-resolver parity) and stamps metadata.scopes on every fact it
+      yields — SG-7 provider-wins over the operator's scope policy. The
+      Session ENTITY stays null-scoped (session_entity rule: entities are
+      config, not content); data.scope records the stamp. An unresolved ref
+      drains policy-labeled (triage default) with a warning; a resolved-but-
+      ungranted scope fails the run at write time (RFC-011 §4.5) — the
+      sessions trigger key must hold the grant.
+  task:
+    type: object | null
+    required: false
+    description: Task linkage cache (`terrarium begin --task`), shape
+      {source, source_id, url} — source='tada', source_id=task uid. Local
+      display + drain parity only; the CANONICAL session↔task link is a
+      Core user_relation written by the memogarden CLI
+      (`memogarden link --session-name <name> <task-entity-uuid>` — the
+      entity appears on first drain).
   pid:
     type: int | null
     required: false
