@@ -2,10 +2,12 @@
 
 **Last verified:** 2026-11-29 · Companion to [AGENTS.md](../AGENTS.md), which maps the
 workspace; this is the day-to-day operating manual for AI agents working in MemoGarden.
-Agents of any harness (ZCode, Claude Code, MARS, …) are first-class users here. One
-discipline makes this document work: **when you verify a claim against the live system,
-bump its date stamp** — a stale stamp is worse than no stamp, because agents calibrate
-trust by them.
+Agents of any harness (ZCode, Claude Code, MARS, …) are first-class users here. Two
+stamp rules keep this document honest: **git owns last-touched** — never maintain a
+"Last Updated" field, it is redundant with history and rots — and docs carry only a
+**"Last verified"** stamp, bumped solely when someone actually checked the claims
+against the live system; a stale stamp is worse than none, because agents calibrate
+trust by it. `scripts/doc_staleness.sh` reports the gap.
 
 ## 1. The four knowledge planes
 
