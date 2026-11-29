@@ -222,17 +222,24 @@ curl -H "Authorization: Bearer $JWT" \
 
 # Detail: record + supersession chain (predecessors + successors) +
 # derived artifacts (live, labels only) + the remediation request(s)
-# this document answers (result_of)
+# this document answers (result_of) + source_file (the derived_from
+# Attachment — the original file the engine read)
 curl -H "Authorization: Bearer $JWT" \
   "http://localhost:8600/api/v1/documents/soil_<uuid>"
 # → {"document": {…}, "chain": [{uuid, label, engine, format, live,
 #     superseded_by}], "derived_artifacts": [{uuid, label, doc_class}],
-#    "requests": [{uuid, from, lane, protocol, body, realized_at}]}
+#    "requests": [{uuid, from, lane, protocol, body, realized_at}],
+#    "source_file": {uuid, filename, size, mime_type, realized_at}|null}
 
 # Payload: the engine's JSON bytes from the store (same containment
 # guard as the artifact /file endpoint)
 curl -OJ -H "Authorization: Bearer $JWT" \
   "http://localhost:8600/api/v1/documents/soil_<uuid>/payload"
+
+# File: the ORIGINAL file's bytes — the derived_from Attachment's store
+# content (PDF inline by the same allowlist, anything else opaque)
+curl -OJ -H "Authorization: Bearer $JWT" \
+  "http://localhost:8600/api/v1/documents/soil_<uuid>/file"
 ```
 
 The remediation loop (register 2026-11-29 addendum): operator flags an
