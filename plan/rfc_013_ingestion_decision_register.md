@@ -214,3 +214,48 @@ outcome) · statement-pipeline notes (non-email ingest path = this drain).
 4. Event drains: lifecycle/control facts (C4), visit history facts (C3).
 5. Session entity slice (C5) + reverse config sync.
 6. §G amendment pass.
+
+## H. Session lifecycle (2026-11-29/30 — the session-per-task slice)
+
+Operator-requested session management (begin / link-to-task / dehydrate /
+rehydrate / cull). Mechanics live in the sessions repo HANDOVER; these are
+the DECISIONS.
+
+- **H1 — Lifecycle vocabulary.** `begin` = create+open (auto-name
+  `s-<UTC YYYYMMDDHHMMSS>`); `dehydrate`/`rehydrate` are exact aliases of
+  close/open (one lifecycle, two words — mechanics already existed).
+  `cull` destroys profile/custody/events and leaves state='culled' with a
+  flat open-tab URL list; rehydration of a culled session navigates those
+  URLs as fresh tabs.
+- **H2 — Scope at begin (amends RFC-011 §4.8 for the sessions lane).**
+  `manifest.scope` (begin --scope / terrarium scope) is a PROVIDER-SET
+  label: the drain stamps `metadata.scopes` with the resolved uuid and
+  SG-7 provider-wins applies — the operator's begin choice beats the
+  registered scope policy for that session's facts. Unresolved ref fails
+  OPEN to the policy (triage default, logged); a resolved-but-ungranted
+  scope fails the run at write time (§4.5 enforcement) — the sessions
+  trigger key must hold the grant.
+- **H3 — The Session entity stays null-scoped.** The session_entity
+  config rule holds: scope/task/culled_at ride entity DATA as attributes,
+  never as labels (data.scope ≠ data.scopes).
+- **H4 — Task linkage is a Core user_relation, not manifest state.**
+  Canonical: `explicit_link` (Session entity → Task entity, or the
+  completed task's Event fact) with `metadata.link_purpose =
+  session_for_task`, written by the memogarden CLI. Refs are UUIDs — no
+  kind-prefix grammar that schema growth could stale. manifest.task is a
+  display cache. Resolved: completed tada tasks have no Task entity —
+  link the Event fact with target_type=item.
+- **H5 — One resolver.** The scope-ref grammar lives in
+  utils.scope.resolve_scope_ref; the api policy path and the sessions
+  lane both delegate (the importer's verbatim mirror was a silent-drift
+  risk).
+- **H6 — Events compaction (register B7).** A fully-drained events.jsonl
+  truncates when the session is not open (size-unchanged + fresh-manifest
+  guards; seq persists across truncation so the probe stays exact; torn
+  lines don't block; open sessions never compact — live appender). Kills
+  the O(all-history) probe per hourly run.
+- **H7 — The parity seam is a test now.** shell/src/items.cjs ↔ the
+  importer are locked by providers/sessions-importer/tests/
+  test_items_parity.py (shapes, ordering, etags, scope/task attrs). Found
+  three real drifts on its first runs — this seam had been held together
+  by comments.
