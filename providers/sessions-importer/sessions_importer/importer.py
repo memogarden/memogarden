@@ -47,6 +47,7 @@ from pathlib import Path
 from system.soil import get_soil
 from system.soil.fact import generate_soil_uuid
 from system.soil.relation import SystemRelation
+from utils import uid
 from utils.attachments import AttachmentStore
 
 logger = logging.getLogger(__name__)
@@ -101,6 +102,7 @@ class SessionsImporter:
             or Path.home() / ".local" / "share" / "memogarden" / "attachments"
         )
         self._soil_factory = get_soil  # tests swap this seam
+        self._scope_cache: dict = {}  # per-sync (reset in sync)
 
     # ------------------------------------------------------------------ sync
 
@@ -110,6 +112,7 @@ class SessionsImporter:
         presence-as-queue + dedup probes are the cursor."""
         store = AttachmentStore(self.store_root)
         soil = self._soil_factory()
+        self._scope_cache = {}
         pending: Path | None = None
 
         with soil:
@@ -193,6 +196,66 @@ class SessionsImporter:
         except OSError as e:
             logger.warning("could not read events for %s: %s", name, e)
 
+    # ------------------------------------------------------------- scope
+
+    # §4.1 builtin aliases — parity with the runtime's policy resolver
+    # (_make_scope_resolver): policies address the builtin scopes by short
+    # name; "Personal" (renamed from "Private", 2026-11-19) — clean break.
+    BUILTIN_SCOPE_ALIASES = {"triage": "Triage / Untrusted", "personal": "Personal"}
+
+    def _scope_uuid_for(self, manifest: dict) -> str | None:
+        """manifest.scope → Scope uuid, cached per sync. None when the
+        session carries no scope (facts drain policy-labeled)."""
+        ref = manifest.get("scope")
+        if not ref:
+            return None
+        if ref not in self._scope_cache:
+            self._scope_cache[ref] = self._resolve_scope_uuid(ref)
+        return self._scope_cache[ref]
+
+    def _resolve_scope_uuid(self, ref: str) -> str | None:
+        """Resolve a session's scope ref the same way the runtime resolves
+        policy refs (_make_scope_resolver, api repo — providers cannot
+        import it, so the semantics are mirrored here): core_-prefixed or
+        bare uuid, builtin alias, then Scope label. Unknown → None +
+        warning: the facts fall to the operator's policy (triage default)
+        — visible failure beats silent mislabeling. A resolved-but-ungranted
+        scope instead fails the run loudly at write time (RFC-011 §4.5
+        enforcement): the sessions trigger key must hold a grant for any
+        scope sessions may begin in."""
+        from system.core import get_core
+
+        plain = uid.strip_prefix(ref)
+        label = self.BUILTIN_SCOPE_ALIASES.get(ref, ref)
+        with get_core() as core:
+            row = core._conn.execute(
+                "SELECT uuid FROM entity WHERE uuid IN (?, ?) AND type = 'Scope'",
+                (plain, uid.add_core_prefix(plain)),
+            ).fetchone()
+            if row is None:
+                row = core._conn.execute(
+                    "SELECT uuid FROM entity WHERE type = 'Scope' "
+                    "AND json_extract(data, '$.label') = ?",
+                    (label,),
+                ).fetchone()
+        if row is None:
+            logger.warning(
+                "session scope %r unresolved — facts drain policy-labeled "
+                "(triage default); fix the name or provision the scope", ref,
+            )
+            return None
+        return row["uuid"]
+
+    def _scoped_metadata(self, manifest: dict, base: dict) -> dict:
+        """SG-7: provider-set metadata.scopes wins over the operator's
+        scope policy — manifest.scope (begin --scope / terrarium scope) is
+        that stamp. No manifest.scope or an unresolved ref → untouched
+        (the framework's policy path applies unchanged)."""
+        scope_uuid = self._scope_uuid_for(manifest)
+        if scope_uuid:
+            return {**base, "scopes": [scope_uuid]}
+        return base
+
     def _event_fact(self, manifest: dict, rec: dict) -> dict:
         """§12.1 control/lifecycle mirror (register C4): one SessionEvent
         fact kind, the envelope as data (event = discriminator), actor
@@ -201,7 +264,7 @@ class SessionsImporter:
             "type": "SessionEvent",
             "canonical_at": _iso(rec["ts"]),
             "data": rec,
-            "metadata": {
+            "metadata": self._scoped_metadata(manifest, {
                 "provider": "memogarden-sessions",
                 "source": "browser_session",
                 "stream": "events",
@@ -209,7 +272,7 @@ class SessionsImporter:
                 "machine": manifest.get("machine"),
                 "actor": rec.get("actor"),
                 "drained_at": _iso(time.time()),
-            },
+            }),
         }
 
     def _visit_fact(self, manifest: dict, rec: dict) -> dict:
@@ -228,7 +291,7 @@ class SessionsImporter:
                 "ts": rec.get("ts"),
                 "actor": rec.get("actor"),
             },
-            "metadata": {
+            "metadata": self._scoped_metadata(manifest, {
                 "provider": "memogarden-sessions",
                 "source": "browser_session",
                 "stream": "history",
@@ -236,7 +299,7 @@ class SessionsImporter:
                 "machine": manifest.get("machine"),
                 "account": manifest["name"],
                 "drained_at": _iso(time.time()),
-            },
+            }),
         }
 
     @staticmethod
@@ -283,6 +346,12 @@ class SessionsImporter:
             "created_at": manifest.get("created_at"),
             "state": manifest.get("state"),
             "last_opened_at": manifest.get("last_opened_at"),
+            "culled_at": manifest.get("culled_at"),
+            # begin --task/--scope stamps (config record — NOT data.scopes:
+            # the entity itself stays null-scoped, session_entity rule;
+            # the scope label is what the FACTS were stamped with).
+            "scope": manifest.get("scope"),
+            "task": manifest.get("task"),
             "etag": self._session_etag(manifest),
         }
         return {
@@ -450,7 +519,7 @@ class SessionsImporter:
                 "title": staged.name,  # searchable like other facts
                 "content_path": rel_path,
             },
-            "metadata": {
+            "metadata": self._scoped_metadata(manifest, {
                 "provider": "memogarden-sessions",
                 "source": "browser_session",
                 "stream": stream,
@@ -464,7 +533,7 @@ class SessionsImporter:
                 "captured_at": captured_at,
                 "storage_root": str(self.store_root),
                 "drained_at": now,
-            },
+            }),
         }
 
     @staticmethod
