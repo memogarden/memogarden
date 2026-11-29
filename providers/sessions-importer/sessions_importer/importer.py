@@ -549,7 +549,13 @@ class SessionsImporter:
                 # scope rules and triage relabels key on this.
                 "account": name,
                 "url": (event or {}).get("url"),
-                "downloaded_by": (event or {}).get("downloaded_by", "unknown"),
+                # the daemon's _save_download emits actor= (custody.cjs) —
+                # the drain read only downloaded_by= and stamped every
+                # Attachment 'unknown' (flagged by slice-1's renderer, fixed
+                # at the drain side 2026-11-30); actor fallback keeps both
+                # field generations draining correctly.
+                "downloaded_by": (event or {}).get("downloaded_by")
+                or (event or {}).get("actor") or "unknown",
                 "captured_at": captured_at,
                 "storage_root": str(self.store_root),
                 "drained_at": now,

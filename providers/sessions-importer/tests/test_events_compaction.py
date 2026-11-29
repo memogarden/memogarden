@@ -111,3 +111,22 @@ def test_run_interrupted_mid_file_leaves_log_intact(provider, make_session, monk
 
     assert state["seen"] == 2, "read aborted at the second line"
     assert sdir.joinpath("events.jsonl").read_text() != "", "interrupted run keeps the log"
+
+
+def test_downloaded_by_falls_back_to_actor(provider, make_session, drain):
+    """The daemon (custody.cjs) emits actor= on download_captured; the drain
+    read only downloaded_by= and stamped every Attachment 'unknown' — both
+    field generations now drain correctly (slice-1 renderer's flagged bug,
+    fixed at the drain side 2026-11-30)."""
+    sdir = make_session("provenance")
+    with (sdir / "events.jsonl").open("w") as f:
+        f.write(json.dumps({"ts": 1.0, "seq": 1, "event": "download_captured",
+                            "filename": "statement.pdf", "actor": "operator",
+                            "url": "https://example/s.pdf"}) + "\n")
+    (sdir / "downloads").mkdir(exist_ok=True)
+    (sdir / "downloads" / "statement.pdf").write_bytes(b"%PDF-1.5 fake")
+
+    facts = drain()
+
+    att = next(f for f in facts if f._type == "Attachment")
+    assert att.metadata["downloaded_by"] == "operator"
