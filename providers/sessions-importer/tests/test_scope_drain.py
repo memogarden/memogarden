@@ -87,8 +87,11 @@ def test_unresolved_scope_drains_policy_labeled(
 def test_builtin_alias_resolves_like_the_runtime(
     provider, make_session, drain, monkeypatch,
 ):
-    """triage/personal resolve through BUILTIN_SCOPE_ALIASES — the same
-    short names the runtime's policies use."""
+    """triage/personal resolve through the SHARED alias map
+    (utils.scope.BUILTIN_ALIASES) — the same short names the runtime's
+    policies use. Single source since the heal removed the mirror."""
+    from utils.scope import BUILTIN_ALIASES
+
     sdir = make_session("priv")
     manifest_path = sdir / "session.json"
     manifest = json.loads(manifest_path.read_text())
@@ -98,7 +101,7 @@ def test_builtin_alias_resolves_like_the_runtime(
     seen = {}
 
     def fake_resolve(ref):
-        seen["label"] = provider.BUILTIN_SCOPE_ALIASES.get(ref, ref)
+        seen["label"] = BUILTIN_ALIASES.get(ref, ref)
         return "core_scope_p"
 
     monkeypatch.setattr(provider, "_resolve_scope_uuid", fake_resolve)
