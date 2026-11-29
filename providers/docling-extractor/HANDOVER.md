@@ -23,11 +23,24 @@ incident (2026-11-26-memogarden-docling-documents-ingest.md).
      category="unknown" (categorisation deferred — stage-3 decides)
 ```
 
-Remediation (designed; build pending — see the remediation-loop HANDOFF in
-agent memory): flagged artifacts → Message fact (triage lane) → GLM-OCR
-handler → superseding Document → artifact re-derived. Documents supersede;
-artifacts re-derive; staleness surfaces via the Document fact's
-superseded_by (api rows/detail/filters + console badge/banner).
+Remediation (**LIVE 2026-11-30** — piece 4 of the remediation-loop
+HANDOFF in agent memory): flagged artifacts (artilab strip / POST
+/api/v1/artifacts/<uuid>/flag) → `Message` fact (protocol
+remediation.request.v1, lane triage) → **this lane**: the
+`memogarden-remediation-dispatch.{timer,service}` tick tails the Soil
+change_log from a checkpoint and routes requests to the GLM-OCR handler
+in `dispatch_remediation.py` → superseding Document (engine glm-ocr,
+format glm_ocr_document, `request_uuid` idempotency marker, scopes
+copied from the source Attachment) → old Document's `superseded_by`
+column set (THE staleness surface) → `document —result_of→ message` →
+artifact re-derived (content + doc_class re-run, source pointer moved
+to the live Document). Pending = live request with no result_of;
+failures pin the checkpoint and retry (3 → parked dead letter, state in
+`~/.local/share/memogarden/remediation/dispatch-state.json`). First-run
+checkpoint = current feed high-water (no history reprocessing).
+GLM-OCR: `/usr/bin/glmocr` (ollama, Vulkan-on-iGPU stable mode),
+pdftoppm 150 DPI renders, 240 s/page timeout, one retry per page;
+~1–2 min/page — budget 600 s/tick (`REMEDIATION_DISPATCH_BUDGET_S`).
 
 ## Files
 
@@ -41,7 +54,16 @@ superseded_by (api rows/detail/filters + console badge/banner).
   value → Triage). Filenames are NEVER a signal. 15 tests.
 - `backfill_doc_class.py` — one-shot doc_class backfill (dry/wet,
   idempotent by doc_class absence, --reclassify). WET-applied 2026-11-27.
-- `tests/test_doc_class.py` — run with the api venv:
+- `dispatch_remediation.py` — the triage-lane dispatcher + GLM-OCR
+  handler (units `memogarden-remediation-dispatch.{timer,service}`,
+  sysinfo manifest). Queue = change_log item-inserts with
+  protocol+lane; completion = the relation graph (result_of); writes
+  are the make_document_fact store-ref pattern. Gotchas baked in:
+  nested get_soil() breaks the context flag (reuse the tick's handle);
+  superseded_by lives on the PREDECESSOR; provider lane never imports
+  api code (SG-9 copied by hand).
+- `tests/test_doc_class.py` + `tests/test_dispatch_remediation.py` —
+  run with the api venv:
   `PYTHONPATH=providers/docling-extractor <api-venv>/bin/python -m pytest
   providers/docling-extractor/tests -q`
 
