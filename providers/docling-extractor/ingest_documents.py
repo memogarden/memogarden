@@ -462,7 +462,9 @@ def ingest_new_file(src: Path, triage: str) -> tuple[str, str | None, str, Path]
 
 
 def missing_artifacts() -> tuple[list[dict], list[dict]]:
-    """documents_watch facts without a live Artifact, split by page cap."""
+    """Live documents_watch facts without a live Artifact, split by page
+    cap (superseded Files are history — healing them re-mints duplicates,
+    the 2026-11-30 CSS20 lesson)."""
     with get_soil() as soil:
         facts = soil._get_connection().execute(
             """SELECT uuid,
@@ -472,6 +474,7 @@ def missing_artifacts() -> tuple[list[dict], list[dict]]:
                       json_extract(metadata, '$.origin_path') AS origin_path
                FROM item
                WHERE _type = 'File'
+                 AND superseded_by IS NULL
                  AND json_extract(metadata, '$.source') = 'documents_watch'"""
         ).fetchall()
     with get_core() as core:
