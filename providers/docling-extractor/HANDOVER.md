@@ -6,10 +6,21 @@ policy (design/intent → `plan/statement_ingestion_decision_register.md`
 phase states). Status source-of-truth updates land here + the sysinfo
 incident (2026-11-26-memogarden-docling-documents-ingest.md).
 
-## Pipeline (as of 2026-11-29)
+## Pipeline (as of 2026-12-01)
 
 ```
 ~/Documents/*.pdf (watch, minute timer memogarden-docling-ingest.{service,timer}, flock)
+  0. CONTENT DEDUPE GATE (issue #21, 2026-12-01, keyed on sha256):
+     a live Document+Artifact chain (any fact version) for the sha →
+     DUP — the file just moves to the mirror, NOTHING is minted (never
+     a parallel chain); only superseded facts for the sha → DUP too
+     (CSS20: history is not a mint queue); a live fact without a chain
+     → reuse it (that is the heal); nothing → mint. make_artifact
+     re-checks the sha guard so fresh/heal/idle-large paths are all
+     covered — the worker is never touched for a covered sha. Before
+     this gate the watch minted parallel chains per firing (871
+     Artifacts for 374 PDFs by 11-30; dedupe_artifacts.py was the
+     post-hoc heal racing the watch).
   1. sha256 → content-addressed copy (AttachmentStore: <h2>/<h4>/<sha>.pdf)
   2. File fact (Soil) — gmail shape, provider=docling, scopes=[Triage]
   3. mirror to ingested/ (relative path preserved)
@@ -26,6 +37,21 @@ incident (2026-11-26-memogarden-docling-documents-ingest.md).
      data.doc_class + data.classification (rules-v1, evidence-carrying),
      category="unknown" (categorisation deferred — stage-3 decides)
 ```
+
+Scope note on the gate: a File-fact amend (operator scope edit via the
+API) supersedes the fact but does NOT cascade to derived planes — the
+old behavior re-minted the chain through the heal (the accidental
+propagation behind issue #21's duplicate waves); now the successor fact
+is COVERED by the predecessor's chain and relabel propagation is the
+D8 chain-cascade's job (console chain edit), not the ingest's.
+
+Uuid guards (issue #21 audit, 2026-12-01): every lookup that matches a
+soil uuid against stored data matches BOTH forms (`uid_plain` /
+`uid_prefixed` IN-pairs) — the two-path reality bit once as the
+document_liveness query in dedupe_artifacts.py and was latent in the
+derived_from guard + missing_artifacts have-set. fact_exists_for_sha is
+LIVE-only now (the unfiltered version could hand back a superseded
+amend predecessor, minting chains into a dead lineage).
 
 Remediation (**LIVE 2026-11-30** — piece 4 of the remediation-loop
 HANDOFF in agent memory): flagged artifacts (artilab strip / POST
@@ -66,7 +92,10 @@ pdftoppm 150 DPI renders, 240 s/page timeout, one retry per page;
   nested get_soil() breaks the context flag (reuse the tick's handle);
   superseded_by lives on the PREDECESSOR; provider lane never imports
   api code (SG-9 copied by hand).
-- `tests/test_doc_class.py` + `tests/test_dispatch_remediation.py` —
+- `tests/test_doc_class.py`, `tests/test_dispatch_remediation.py`,
+  `tests/test_scope_inheritance.py`,
+  `tests/test_ingest_dedupe.py` (issue #21 invariant: double ingest →
+  one live chain per sha, second pass a no-op) —
   run with the api venv:
   `PYTHONPATH=providers/docling-extractor <api-venv>/bin/python -m pytest
   providers/docling-extractor/tests -q`

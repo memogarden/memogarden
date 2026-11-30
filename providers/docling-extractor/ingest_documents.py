@@ -4,6 +4,16 @@ The MemoGarden-aware half of the docling pipeline (the worker daemon in
 memogarden-docling/ is content-agnostic). Idempotent by sha256; designed
 to run every minute under a systemd timer and to catch up after downtime.
 
+Ingest-time content dedupe (issue #21, 2026-12-01): keyed on the content
+sha256, BEFORE anything is minted — a live Document+Artifact chain (any
+fact version) for the sha makes the file a DUP (moved to the mirror,
+nothing minted — never a parallel chain); facts that exist only as
+superseded history make it a DUP too (CSS20: history is not a mint
+queue); a live fact without a chain is the heal; otherwise the fact is
+minted. make_artifact re-checks the sha guard so every path (fresh,
+heal, idle-large) is covered, and the uuid guards match both prefix
+forms (the two-path reality).
+
 Two-phase scheduler (operator directive 2026-11-26: large documents are
 deferred so they cannot clog the pipeline, and ingested during idle
 periods; new documents always go first):
@@ -158,12 +168,64 @@ def file_scopes_or_triage(soil, file_uuid: str, triage: str | None) -> list[str]
     return [triage] if triage else []
 
 
+def uid_plain(uuid: str) -> str:
+    return uuid[5:] if uuid.startswith("soil_") else uuid
+
+
+def uid_prefixed(uuid: str) -> str:
+    return uuid if uuid.startswith("soil_") else f"soil_{uuid}"
+
+
 def fact_exists_for_sha(soil, sha: str) -> str | None:
+    """The LIVE documents_watch File fact for a content sha256 (issue #21
+    guard audit: the unfiltered query could hand back a superseded fact —
+    an amend successor coexists with its predecessor — and the chain then
+    minted into a dead lineage; the COMBINE STATEMENT_202406 artifact
+    6a8193d3 is that class live). Superseded facts are history: see
+    file_fact_history_exists."""
     row = soil._get_connection().execute(
         """SELECT uuid FROM item
            WHERE _type = 'File'
+             AND superseded_by IS NULL
              AND json_extract(data, '$.sha256') = ?
-             AND json_extract(metadata, '$.source') = 'documents_watch'""",
+             AND json_extract(metadata, '$.source') = 'documents_watch'
+           ORDER BY realized_at DESC
+           LIMIT 1""",
+        (sha,),
+    ).fetchone()
+    return row["uuid"] if row else None
+
+
+def file_fact_history_exists(soil, sha: str) -> bool:
+    """Facts exist for this sha but ALL are superseded (amend versions,
+    deliberate chain supersedes): CSS20 — history is not a mint queue, a
+    reappearing file must not re-ingest."""
+    row = soil._get_connection().execute(
+        """SELECT 1 FROM item
+           WHERE _type = 'File'
+             AND superseded_by IS NOT NULL
+             AND json_extract(data, '$.sha256') = ?
+             AND json_extract(metadata, '$.source') = 'documents_watch'
+           LIMIT 1""",
+        (sha,),
+    ).fetchone()
+    return row is not None
+
+
+def live_chain_for_sha(core, sha: str) -> str | None:
+    """THE content dedupe guard (issue #21): a live Artifact whose source
+    PDF sha256 == sha — the store is content-addressed, so one live
+    Document+Artifact chain per sha is the invariant the artifact-level
+    dedupe heal (dedupe_artifacts.py) enforces post-hoc; this guard stops
+    the mint at the source. Covers parallel-chain minting across fact
+    versions (an amended File fact whose predecessor's chain is live is
+    COVERED, not a mint queue)."""
+    row = core._get_conn().execute(
+        """SELECT uuid FROM entity
+           WHERE type = 'Artifact' AND superseded_by IS NULL
+             AND json_extract(data, '$.source.sha256') = ?
+           ORDER BY created_at
+           LIMIT 1""",
         (sha,),
     ).fetchone()
     return row["uuid"] if row else None
@@ -204,16 +266,6 @@ def mirror_move(src: Path, rel: Path) -> Path:
     return dest
 
 
-def artifact_exists_for_fact(core, fact_uuid: str) -> str | None:
-    row = core._get_conn().execute(
-        """SELECT uuid FROM entity
-           WHERE type = 'Artifact' AND superseded_by IS NULL
-             AND json_extract(data, '$.source.file_uuid') = ?""",
-        (fact_uuid,),
-    ).fetchone()
-    return row["uuid"] if row else None
-
-
 def make_document_fact(soil, resp: dict, file_uuid: str, filename: str,
                        sha: str, canonical_at: str, triage: str) -> tuple[str, str, int]:
     """Capture the engine's structured output as a Document fact.
@@ -238,12 +290,14 @@ def make_document_fact(soil, resp: dict, file_uuid: str, filename: str,
     rel_content_path = f"{dsha[0:2]}/{dsha[2:4]}/{dsha}.json"
     # Idempotency: a crash between fact-mint and artifact-link must not
     # double-mint on retry — one LIVE docling Document per source file.
+    # Two-path match (issue #21 guard audit): soil uuids travel prefixed
+    # and plain; a single-form match silently misses and re-mints.
     existing = soil._get_connection().execute(
         """SELECT uuid FROM item
            WHERE _type = 'Document' AND superseded_by IS NULL
-             AND json_extract(metadata, '$.derived_from') = ?
+             AND json_extract(metadata, '$.derived_from') IN (?, ?)
              AND json_extract(metadata, '$.engine') = 'docling'""",
-        (file_uuid,),
+        (uid_plain(file_uuid), uid_prefixed(file_uuid)),
     ).fetchone()
     if existing is not None:
         return existing["uuid"], dest, len(payload_bytes)
@@ -350,10 +404,18 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
     """Convert via the worker; capture the engine output as a Document
     fact; create the Core Artifact derived from that Document.
 
-    Returns (OK | FAILED | DEFERRED, detail). DEFERRED = the document is
-    over the page cap and this call is not an idle-phase slot — it does
-    not touch the worker, so it can never clog the pipeline.
+    Returns (OK | FAILED | DEFERRED | DUP, detail). DEFERRED = the
+    document is over the page cap and this call is not an idle-phase
+    slot — it does not touch the worker, so it can never clog the
+    pipeline. DUP = a live chain already covers this sha256 (issue #21
+    ingest-time content dedupe): skipped without touching the worker,
+    the mint being the bug this guard exists to stop.
     """
+    with get_core() as core:
+        covering = live_chain_for_sha(core, sha)
+    if covering:
+        return DUP, (f"live chain {covering[:13]}… already covers sha "
+                     f"{sha[:12]}… — skipped")
     pages = page_count(store_path)
     if pages is not None and pages > MAX_PAGES and not large:
         return DEFERRED, f"{pages} pages > cap {MAX_PAGES} — deferred to idle"
@@ -417,10 +479,21 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
 
 
 def ingest_new_file(src: Path, triage: str) -> tuple[str, str | None, str, Path]:
-    """Fresh-file path: fact + mirror, then convert if small.
+    """Fresh-file path: content-dedupe gate, then fact + mirror, then
+    convert if small (via make_artifact from the caller).
 
-    Returns (status, fact_uuid, sha, rel). status is OK (new fact) or DUP
-    (content already ingested — fact_uuid is the existing fact's uuid).
+    The gate (issue #21, keyed on content sha256):
+      - a live chain covers the sha → DUP; the file still leaves the
+        watch dir (a DUP left in place refires every minute) but nothing
+        is minted — never a parallel chain;
+      - only superseded facts exist for the sha → DUP too (CSS20:
+        history is not a mint queue);
+      - a live fact without a chain → reuse it (that is the heal);
+      - nothing → mint the fact.
+
+    Returns (status, fact_uuid, sha, rel). status is OK (fact minted or
+    reused) or DUP (nothing to do — fact_uuid is the covering live fact
+    when one exists, else None).
     """
     rel = src.relative_to(WATCH_DIR)
     sha = sha256_of(src)
@@ -428,10 +501,24 @@ def ingest_new_file(src: Path, triage: str) -> tuple[str, str | None, str, Path]
         src.stat().st_mtime, tz=timezone.utc
     ).isoformat()
 
-    fact_uuid = None
     with get_soil() as soil:
         fact_uuid = fact_exists_for_sha(soil, sha)
-        if not fact_uuid:
+        history = fact_uuid is None and file_fact_history_exists(soil, sha)
+    if fact_uuid is None and history:
+        mirror_move(src, rel)
+        log(f"DUP(history) {rel} — superseded chain holds sha {sha[:12]}…; "
+            "not re-ingesting (CSS20)")
+        return DUP, None, sha, rel
+    with get_core() as core:
+        covering = live_chain_for_sha(core, sha)
+    if covering:
+        mirror_move(src, rel)
+        log(f"DUP {rel} — live chain {covering[:13]}… covers sha "
+            f"{sha[:12]}… — skipped")
+        return DUP, fact_uuid, sha, rel
+
+    if not fact_uuid:
+        with get_soil() as soil:
             fact = create_email_item(
                 _type="File",
                 realized_at=datetime.now(timezone.utc).isoformat(),
@@ -478,8 +565,12 @@ def missing_artifacts() -> tuple[list[dict], list[dict]]:
                  AND json_extract(metadata, '$.source') = 'documents_watch'"""
         ).fetchall()
     with get_core() as core:
+        # Two-path normalization (issue #21 guard audit): compare PLAIN
+        # forms on both sides — a plain-form pointer in stored data would
+        # silently miss a prefixed fact uuid and re-list the fact as
+        # missing (re-minting via the heal).
         have = {
-            r["uuid"]
+            uid_plain(r["uuid"])
             for r in core._get_conn().execute(
                 """SELECT json_extract(data, '$.source.file_uuid') AS uuid
                    FROM entity
@@ -490,7 +581,7 @@ def missing_artifacts() -> tuple[list[dict], list[dict]]:
     small: list[dict] = []
     large: list[dict] = []
     for row in facts:
-        if row["uuid"] in have:
+        if uid_plain(row["uuid"]) in have:
             continue
         store_path = STORE_ROOT / row["content_path"]
         if not store_path.exists():
@@ -569,6 +660,9 @@ def main() -> int:
         if ok == OK:
             healed += 1
             log(f"ARTIFACT(healed) {f['filename']} -> {detail}")
+        elif ok == DUP:
+            dups += 1
+            log(f"ARTIFACT(healed-dup) {f['filename']} — {detail}")
         else:
             failed += 1
             log(f"ARTIFACT-FAILED {f['filename']}: {detail}")
@@ -589,6 +683,9 @@ def main() -> int:
             if ok == OK:
                 processed += 1
                 log(f"ARTIFACT(large) {f['filename']} -> {detail}")
+            elif ok == DUP:
+                dups += 1
+                log(f"ARTIFACT(large-dup) {f['filename']} — {detail}")
             else:
                 failed += 1
                 log(f"ARTIFACT-FAILED(large) {f['filename']}: {detail}")
