@@ -5,6 +5,11 @@ description: Workflow for creating new API endpoints in MemoGarden Core. Use whe
 
 # Writing a New API Endpoint
 
+> **ARCHIVED 2026-12-01 — AND STALE: taught the dead `memogarden-core`
+> package and the retired `get_core(atomic=True)` idiom.** The rewritten
+> canonical lives at `~/.zcode/skills/memogarden-api-endpoint/` (ZCode
+> harness). Keep this copy only as history; do not follow its code examples.
+
 ## Workflow
 
 Follow this step-by-step workflow when creating a new API endpoint:

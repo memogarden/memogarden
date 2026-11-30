@@ -8,6 +8,11 @@ description: SQLite schema modification workflow for MemoGarden — the two
 
 # Working with SQLite Schema
 
+> **ARCHIVED 2026-12-01** — canonical copy lives at
+> `~/.zcode/skills/memogarden-schema/` (ZCode harness) and continues to be
+> updated there (two-layer contract SOP pointer added). Don't "heal" this
+> copy as a stale-copy bug; diff against the canonical only to salvage.
+
 > **Rewritten 2026-11-28** — the previous version taught the dead
 > `memogarden-core` layout. This version reflects the verified mechanisms
 > (exercised by schema 20261128/20261129 on 2026-11-28).

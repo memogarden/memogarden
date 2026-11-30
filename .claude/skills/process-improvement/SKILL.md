@@ -5,6 +5,11 @@ description: Review errors/mistakes from session and propose process improvement
 
 # Process Improvement Skill
 
+> **ARCHIVED 2026-12-01** — canonical copy lives at
+> `~/.zcode/skills/process-improvement/` (ZCode harness; refreshed:
+> run_tests.sh, harness-neutral paths, closure interplay). Don't "heal" this
+> copy as a stale-copy bug; diff against the canonical only to salvage.
+
 Use this skill to review errors or mistakes from a development session and propose systemic improvements to prevent recurrence.
 
 ## When to Use

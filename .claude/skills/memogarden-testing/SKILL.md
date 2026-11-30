@@ -5,6 +5,11 @@ description: Testing philosophy, workflows, and best practices for MemoGarden Co
 
 # MemoGarden Testing
 
+> **ARCHIVED 2026-12-01** — canonical copy lives at
+> `~/.zcode/skills/memogarden-testing/` (ZCode harness; refreshed: dead link,
+> footer line count, worktree-runner note). Don't "heal" this copy as a
+> stale-copy bug; diff against the canonical only to salvage.
+
 ## Testing Philosophy
 
 **No Mocks or Monkeypatching**
