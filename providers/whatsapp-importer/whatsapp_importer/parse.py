@@ -1,0 +1,235 @@
+"""v1 content parser for WhatsApp Web DOM text (RFC-016 §9).
+
+The ``content`` verb gives the page as flat text — chat list first, then
+the open chat's message pane. v1 parses that stream heuristically
+(research-verified row patterns); v2 (sessions#2 query verb) replaces this
+with ``data-id``-keyed DOM enumeration. Every pattern here is pinned by a
+fixture test; when WhatsApp's DOM changes, the fixture fails first.
+
+Row grammar (research-verified, 2026-11-30):
+
+- date separators: "Today" / "Yesterday" / weekday / "17/11/2026" alone
+- timestamp lines: ``21:14`` alone — one per message, precedes its body
+- sender block: a name line, optionally ``"~M"``-style initials +
+  ``": "`` separator (groups; phone-number senders are just names)
+- own messages: ``You`` in the sender slot
+- attachments: ``"<filename>.pdf • 1 page"`` lines
+- reactions: ``"<actor> reacted  to:"`` + a quoted block
+- tombstones: "This message was deleted"
+- system rows: group renames / membership changes
+- reply rows: a quoted block (the original snippet) above the reply body
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+TS_RE = re.compile(r"^\d{1,2}:\d{2}(?:\s?(?:am|pm))?$", re.IGNORECASE)
+NOISE_RE = re.compile(r"^Type a message$")
+DATE_RE = re.compile(
+    r"^(?:Today|Yesterday|Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday"
+    r"|\d{1,2}/\d{1,2}/\d{2,4})$"
+)
+ATTACH_RE = re.compile(r"^(.+?\.\w{2,5})\s•\s(\d+)\s+page")
+TOMBSTONE_RE = re.compile(r"^This message was deleted\.?$")
+QUOTE_RE = re.compile(r"^\"$")
+REACTED_RE = re.compile(r"^(.+?)\s+reacted\s+to:\s*$")
+SENDER_COLON_RE = re.compile(r"^:\s*$")
+REPLY_ARROW_RE = re.compile(r"^\"(.+)\"$")
+
+KINDS = ("text", "image", "file", "audio", "sticker", "location", "system", "tombstone")
+
+
+@dataclass
+class ParsedRow:
+    kind: str = "text"
+    sender: str | None = None
+    ts: str | None = None           # as shown in the DOM, unparsed
+    body: str = ""
+    quote: str | None = None        # quoted original snippet (reply/react context)
+    reactions: list[dict] = field(default_factory=list)
+    attachments: list[dict] = field(default_factory=list)
+    tombstone_of: str | None = None  # native id of the deleted message (v2)
+
+
+@dataclass
+class ChatEntry:
+    """A chat-list row: name, timestamp, preview, unread count."""
+
+    name: str
+    ts: str | None = None
+    preview: str = ""
+    unread: int = 0
+
+
+def parse_chat_list(text: str) -> list[ChatEntry]:
+    """Parse the chat-list pane from page text.
+
+    The list rows follow the nav/filter chips; each entry is a name line,
+    a timestamp line, and a preview line. Heuristic: a known-filter-line
+    vocabulary is skipped; consecutive non-empty lines form entries.
+    """
+    filters = {
+        "All", "Unread", "Groups", "Favourites", "More lists", "Archived",
+        "Chats", "Calls", "Status", "Channels", "Communities", "Meta AI",
+        "Media", "You", "Menu", "New chat",
+    }
+    entries: list[ChatEntry] = []
+    lines = [ln.strip() for ln in text.splitlines()]
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        if not ln or ln in filters or TS_RE.match(ln) or ln.isdigit():
+            i += 1
+            continue
+        # entry start: a name line not followed by another name — collect
+        # up to 3 lines (name, ts, preview)
+        name = ln
+        ts = None
+        preview_parts: list[str] = []
+        j = i + 1
+        while j < len(lines) and len(preview_parts) < 1:
+            nxt = lines[j]
+            if nxt in filters:
+                break
+            if ts is None and (TS_RE.match(nxt) or DATE_RE.match(nxt)):
+                ts = nxt  # chat-list timestamps may be relative ("Yesterday")
+            else:
+                preview_parts.append(nxt)
+            j += 1
+        preview = " ".join(preview_parts)
+        unread = 0
+        m = re.search(r"\n(\d+)\s*$", text[i : j + 1])
+        if m:
+            unread = int(m.group(1))
+        entries.append(ChatEntry(name=name, ts=ts, preview=preview, unread=unread))
+        i = j
+    return entries
+
+
+def parse_message_pane(text: str) -> list[ParsedRow]:
+    """Parse the open chat's message pane from page text.
+
+    Rows are delimited by timestamp lines (one per message, preceding its
+    body). Between timestamps, special rows (reactions, tombstones,
+    attachments, system) are matched by pattern and attached to the
+    current or previous message per WhatsApp's DOM order.
+    """
+    lines = [ln for ln in (l.rstrip() for l in text.splitlines())]
+    rows: list[ParsedRow] = []
+    current: ParsedRow | None = None
+    pending_quote: str | None = None
+    pending_sender: str | None = None
+    in_quote = False
+
+    for idx, ln in enumerate(lines):
+        stripped = ln.strip()
+        if not stripped:
+            continue
+
+        if DATE_RE.match(stripped):
+            current = None  # date separator resets the message context
+            pending_quote = None
+            pending_sender = None
+            in_quote = False
+            continue
+
+        if NOISE_RE.match(stripped):
+            continue
+
+        if in_quote:
+            if stripped == '"':
+                in_quote = False
+            elif current is not None and current.quote is None:
+                current.quote = (current.quote + "\n" + stripped) if current.quote else stripped
+            continue
+
+        if TS_RE.match(stripped):
+            # the previous row's held line was its body, never a sender
+            if current is not None and pending_sender is not None and not current.body:
+                current.body = pending_sender
+            current = ParsedRow(ts=stripped)
+            rows.append(current)
+            pending_quote = None
+            pending_sender = None
+            continue
+
+        m = SENDER_COLON_RE.match(stripped)
+        if m and current is not None and current.sender is None and pending_sender:
+            current.sender = pending_sender
+            pending_sender = None
+            continue
+
+        m = TOMBSTONE_RE.match(stripped)
+        if m:
+            # a tombstone stands alone; drop the empty row its ts opened
+            if current is not None and not current.body and not current.attachments and not current.reactions:
+                rows.pop()
+            rows.append(ParsedRow(kind="tombstone", body=stripped))
+            current = rows[-1]
+            continue
+
+        m = ATTACH_RE.match(stripped)
+        if m:
+            if current is not None:
+                current.kind = "file"
+                current.attachments.append({"filename": m.group(1), "pages": int(m.group(2))})
+            continue
+
+        m = REACTED_RE.match(stripped)
+        if m:
+            actor = m.group(1)
+            current = ParsedRow(kind="text")
+            rows.append(current)
+            pending_quote = actor
+            in_quote = False
+            continue
+
+        if stripped == '"':
+            # quote block opening (reply/react context) or a one-line quote
+            if pending_quote is not None or (current is not None and current.quote is None):
+                in_quote = True
+                if current is not None and current.quote is None:
+                    current.quote = ""
+            continue
+
+        m = REPLY_ARROW_RE.match(stripped)
+        if m and current is not None and current.quote is None:
+            current.quote = m.group(1)
+            continue
+
+        # sender attribution: hold the line after a ts as the candidate
+        # sender (DOM order: ts, sender, ":", body); ONE line only — the
+        # second held line is the body beginning (direct chats have no ":")
+        if current is not None and current.sender is None and not current.body and pending_quote is None:
+            if pending_sender is None:
+                pending_sender = stripped
+                continue
+            # a second held line = the body beginning; fall through
+
+        # body line: attach to the current message if one is open
+        if current is not None:
+            # a line immediately before a ts is the NEXT message's sender —
+            # hold it for that row instead of appending here
+            nxt = next((lines[k].strip() for k in range(idx + 1, len(lines)) if lines[k].strip()), None)
+            if nxt is not None and TS_RE.match(nxt) and current.sender is not None:
+                pending_sender = stripped
+                continue
+            if pending_quote is not None and current.quote is None:
+                # the actor name is the reaction actor, not a sender
+                current.body = stripped
+                current.reactions.append({"actor": pending_quote, "emoji": None})
+                pending_quote = None
+            elif current.body:
+                current.body += "\n" + stripped
+            else:
+                current.body = stripped
+        # text before the first timestamp: chat header noise — dropped
+
+    # the last row's held line was its body, never a sender (no ":" or
+    # following ts came)
+    if current is not None and pending_sender is not None and not current.body:
+        current.body = pending_sender
+
+    return rows
