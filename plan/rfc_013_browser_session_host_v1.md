@@ -199,6 +199,18 @@ the implementation repo.
 - Events: `agent_request`, `operator_grant`, `operator_commandeer`
   (optional `reason` recorded on the event), `agent_release`,
   `transition_refused`, `dispatch_refused`.
+- **Amendment 2026-11-30 (tab claims, operator ruling):** the agent
+  gains **`claim`** (event `agent_claim`) — direct acquisition of an
+  UNCLAIMED tab, no grant round-trip; the shell notifies the operator's
+  desktop instead (visibility replaces the approve-first gate as the
+  default; `request`→`grant` remains the planned-handover path and the
+  polite one). In exchange the operator gains the **pin**: state
+  `claimed` via `operator_claim` / `operator_unclaim` (events of the same
+  names) — a claimed tab refuses both `agent_request` and `agent_claim`,
+  the grab-proof guarantee. Pinning from `pending` doubles as the request
+  denial. Request/claim refusals on a claimed tab are facts; the pin is
+  operator-sovereign and does not survive a daemon restart (parity with
+  grants).
 
 ### 12.2 Signaling — tab strip only
 
