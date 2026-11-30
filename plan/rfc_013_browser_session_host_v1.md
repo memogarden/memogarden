@@ -211,6 +211,24 @@ the implementation repo.
   denial. Request/claim refusals on a claimed tab are facts; the pin is
   operator-sovereign and does not survive a daemon restart (parity with
   grants).
+- **Amendment 2026-11-30, later (two-verb control, operator ruling —
+  SUPERSEDES the amendment above):** the claims design was verb bloat.
+  The machine collapses to **two verbs (`use`, `release`) over two states
+  (`open`, `held` — holder operator|agent)** with the operator above the
+  agent in an explicit hierarchy: your `use` of the agent's tab preempts
+  instantly and returns to it when you release; the agent's `use` of your
+  tab only QUEUES (notification + amber chip) and your release hands over
+  automatically (a blocking queue by default; an agent-specified timeout
+  withdraws the ask). An agent releasing while queued withdraws. Control
+  events collapse to `tab_used` / `tab_released` / `use_note` (the late
+  grab note — the take-over effects immediately, the reason follows).
+  Dispatch follows the same shape: agent input is allowed on OPEN tabs
+  (light, untracked, non-exclusive) and refused only on operator-held
+  tabs — exclusivity is exactly what `use` buys. `request`, `grant`,
+  `commandeer`, `claim`, and the pin all die as separate verbs; the
+  reason discipline and desktop notifications on agent moves stay.
+  Holds/queues do not survive a daemon restart (in-memory arbiter, as
+  before).
 
 ### 12.2 Signaling — tab strip only
 
