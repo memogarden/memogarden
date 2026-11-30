@@ -25,6 +25,13 @@ hashes and the trigger-fed change_log all apply.
 Usage:
   python3 scripts/rescope_finances_chains_20261130.py             # dry-run
   python3 scripts/rescope_finances_chains_20261130.py --execute
+  python3 scripts/rescope_finances_chains_20261130.py --execute --expect 12
+
+The first run swept exactly 58 chains (the 2026-11-30 triage dump). The
+script is re-runnable: --expect overrides the expected count (e.g. after
+the docling heal backlog re-dumps stragglers born under the old stamping
+code); without it, any count other than 58 aborts so a drifted corpus is
+looked at before writing.
 """
 
 import json
@@ -120,6 +127,10 @@ def fact_scope_ok(fact, uuid):
 
 def main():
     execute = "--execute" in sys.argv
+    expect = None
+    for i, arg in enumerate(sys.argv):
+        if arg == "--expect" and i + 1 < len(sys.argv):
+            expect = int(sys.argv[i + 1])
     url, key = load_agent_env()
 
     # Resolve scope label uuids from the registry (core.db Scope entities).
@@ -134,10 +145,14 @@ def main():
     TRIAGE_UUID = labels[TRIAGE_LABEL]
 
     chains = discover()
+    expected = expect if expect is not None else 58
     print(f"discovered {len(chains)} Finances-rooted chains "
-          f"(expecting 58); mode={'EXECUTE' if execute else 'DRY-RUN'}")
-    if len(chains) != 58:
-        print("!! chain count drifted from the 2026-11-30 trace — aborting")
+          f"(expecting {expected}); mode={'EXECUTE' if execute else 'DRY-RUN'}")
+    if len(chains) != expected:
+        print(f"!! chain count drifted from the expected {expected} — "
+              "aborting (pass --expect N after reviewing the dry-run)")
+        for c in chains[:10]:
+            print(f"  {c['origin_path']}")
         sys.exit(1)
 
     stamps_before = review_stamp_count()
@@ -146,7 +161,8 @@ def main():
         for c in chains[:8] + chains[-2:]:
             print(f"  {c['origin_path']}: doc {c['doc_uuid']} → amend; "
                   f"artifact {c['artifact_uuid']} → edit")
-        print(f"  … {len(chains) - 10} more")
+        if len(chains) > 10:
+            print(f"  … {len(chains) - 10} more")
         return
 
     done = 0
