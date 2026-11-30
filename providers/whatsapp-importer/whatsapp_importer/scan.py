@@ -28,11 +28,16 @@ from memogarden_sessions.bridge_agent import BridgeAgent
 from .parse import parse_chat_list
 from .staging import StagingMessage, write_staging
 
-# DOM-state signatures (research-verified 2026-11-30; M0 probe re-verifies)
+# DOM-state signatures (live-verified 2026-12-01 on the whatsapp session).
+# The logged-in signature is the CHAT LIST itself — the compose-box
+# placeholder markers ("Type a message") are NOT present in the current
+# WhatsApp Web DOM (first live-login finding; the placeholder-based check
+# reported "unknown" on a logged-in session).
 QR_SIGNATURES = (
-    "To use WhatsApp on your computer",  # login pane headline
+    "Scan the QR code",
+    "Link with phone number",
+    "To use WhatsApp on your computer",
     "Linked devices",
-    "Scan this QR code",
 )
 CONNECTING_SIGNATURES = (
     "Connecting…",
@@ -41,8 +46,9 @@ CONNECTING_SIGNATURES = (
     "Waiting for this message",
 )
 LOGGEDIN_SIGNATURES = (
-    "Type a message",          # compose placeholder = logged in
-    "Search or start a new chat",
+    "Messages and calls are end-to-end encrypted",  # per-chat e2e banner
+    "Unread",                                       # chat-list filter chips
+    "Archived",                                     # chat-list row
 )
 
 
