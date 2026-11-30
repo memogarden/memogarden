@@ -30,7 +30,9 @@ metadata.source="documents_watch", metadata.scopes=[Triage] (trial phase —
 unclassified content, operator decision 2026-11-26).
 
 `Artifact` entity: label/content/content_type per schema, data.scopes=
-[Triage], data.source={file_uuid, sha256, origin_path} (the linkage:
+the source File's current scope labels (SG-9 inheritance, Triage
+fallback — file_scopes_or_triage), data.source={file_uuid, sha256,
+origin_path} (the linkage:
 artifact -> fact; reverse lookups query
 json_extract(data,'$.source.file_uuid')), data.category="unknown"
 (categorisation is a later slice), data.extraction={engine, version,
@@ -133,6 +135,29 @@ def triage_scope_uuid(core) -> str | None:
     return row["uuid"] if row else None
 
 
+def file_scopes_or_triage(soil, file_uuid: str, triage: str | None) -> list[str]:
+    """SG-9 inheritance for the derived planes: a Document/Artifact is
+    born with its source File's CURRENT scope labels — never more visible
+    than its source (the remediation lane already does this by hand,
+    dispatch_remediation.py). Falls back to Triage when the source has no
+    labels: new files still ingest as Triage (operator decision
+    2026-11-26), but a re-run over a File the operator has already
+    decided now produces derived planes carrying the decision instead of
+    a fresh Triage stamp — the 2026-11-30 58-chain triage dump's root
+    cause. The D8 console cascade (memogarden-api feat/document-chain-
+    rescope) covers chains decided after the fact.
+    """
+    row = soil._get_connection().execute(
+        "SELECT metadata FROM item WHERE _type = 'File' AND uuid = ?",
+        (file_uuid,),
+    ).fetchone()
+    if row is not None:
+        scopes = json.loads(row["metadata"] or "{}").get("scopes") or []
+        if scopes:
+            return list(scopes)
+    return [triage] if triage else []
+
+
 def fact_exists_for_sha(soil, sha: str) -> str | None:
     row = soil._get_connection().execute(
         """SELECT uuid FROM item
@@ -198,7 +223,8 @@ def make_document_fact(soil, resp: dict, file_uuid: str, filename: str,
     mirroring the Attachment pattern (now File) keeps multi-megabyte engine payloads
     out of item.data (and out of the full-text index). Generic fields on
     data (format/content_type/pages); docling-specific detail lives in
-    metadata, per the operator's type ruling. Scope: inherited Triage.
+    metadata, per the operator's type ruling. Scope: inherited from the
+    source File's current labels (SG-9), Triage fallback.
 
     Returns (document_fact_uuid, json_store_path, json_size).
     """
@@ -242,7 +268,7 @@ def make_document_fact(soil, resp: dict, file_uuid: str, filename: str,
             "derived_from": file_uuid,
             "engine": (resp.get("engine") or {}).get("name") or "docling",
             "engine_version": (resp.get("engine") or {}).get("version") or "",
-            "scopes": [triage],
+            "scopes": file_scopes_or_triage(soil, file_uuid, triage),
         },
         integrity_hash=None,
         fidelity="full",
@@ -348,6 +374,8 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
             soil, resp, fact_uuid, filename, sha, canonical, triage
         )
 
+    with get_soil() as soil:
+        inherit_scopes = file_scopes_or_triage(soil, fact_uuid, triage)
     content = resp["markdown"]
     truncated = len(content) > MAX_CONTENT_CHARS
     if truncated:
@@ -360,7 +388,7 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
         "label": filename,
         "content": content,
         "content_type": "text/markdown",
-        "scopes": [triage],
+        "scopes": inherit_scopes,
         "source": {"document_uuid": document_uuid,
                    "file_uuid": fact_uuid, "sha256": sha,
                    "origin_path": rel},

@@ -16,9 +16,13 @@ incident (2026-11-26-memogarden-docling-documents-ingest.md).
   4. docling worker (unix socket, content-agnostic, memogarden-docling repo)
   5. Document fact (Soil, _type=Document) — engine output, store-ref JSON
      (data: content_type/format/sha256/content_path/size/pages;
-      metadata: engine, engine_version, derived_from=<attachment>, scopes)
+      metadata: engine, engine_version, derived_from=<file>,
+      scopes = the File's CURRENT labels with Triage fallback — SG-9
+      inheritance 2026-11-30; was an unconditional Triage stamp, which
+      dumped decided chains' derived planes into Triage)
   6. Artifact (Core entity) — markdown content (400k cap, truncated flag),
-     data.source = {document_uuid, attachment_uuid, sha256, origin_path},
+     data.source = {document_uuid, file_uuid, sha256, origin_path},
+     data.scopes = same inheritance as the Document (2026-11-30),
      data.doc_class + data.classification (rules-v1, evidence-carrying),
      category="unknown" (categorisation deferred — stage-3 decides)
 ```

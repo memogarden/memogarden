@@ -143,13 +143,29 @@ decided by D6's review — likely per-document fallback on quality
 signals, not a blanket pipeline stage. `tesseract` TSV stays the
 coordinates-of-last-resort.
 
-### D8 — Relabel cascade — KEPT (the slice after extraction ships)
+### D8 — Relabel cascade — IMPLEMENTED 2026-11-30 (branch, pre-merge)
 
 When a source is relabelled, its derived Artifact must follow (the
 console's family cascade covers `contained_by`, not `derived_from`/
 source-linkage children). Options unchanged; recommendation (a) extend
 the cascade stands. Note it now applies to **entity** relabels
 (`data.scopes`) rather than fact amends.
+
+Shipped as `memogarden-api` branch `feat/document-chain-rescope`
+(730ac79): `GET /api/v1/chains/<uuid>` resolves the
+File → Document(s) → Artifact(s) chain from any member (JWT, §4.5-
+gated, read-only — writes stay on /mg); the console shows the chain and
+offers the cascade on relabel/make-public (item inspector + triage
+lists, single and bulk). Undecided-only policy (Triage or unlabeled
+members follow; decided members are reported, never rewritten), and the
+cascade migrates `artifact.source.document_uuid` to amended Document
+uuids — the reference migration a bare amend omits. Prevention half in
+the root repo: the docling extractor now inherits the source File's
+current labels for Document/Artifact creation (SG-9, Triage fallback;
+`file_scopes_or_triage`) — the 2026-11-30 58-chain Triage dump
+(already-Finances Files whose derived planes were stamped Triage) was
+fixed data-side by `scripts/rescope_finances_chains_20261130.py` and
+cannot recur on re-ingest.
 
 ### D9 — Search integration — KEPT (the trial-exit slice)
 

@@ -240,6 +240,22 @@ curl -OJ -H "Authorization: Bearer $JWT" \
 # content (PDF inline by the same allowlist, anything else opaque)
 curl -OJ -H "Authorization: Bearer $JWT" \
   "http://localhost:8600/api/v1/documents/soil_<uuid>/file"
+
+# Chain (statement register D8): the File → Document(s) → Artifact(s)
+# lineage behind ANY member uuid (File fact, Document fact, or Artifact
+# entity) — what a scope decision will cascade to. Read-only; writes
+# stay on /mg (the console composes amend/edit from this response,
+# migrating artifact source.document_uuid to amended Document uuids).
+curl -s -H "Authorization: Bearer $JWT" \
+  "http://localhost:8600/api/v1/chains/soil_<uuid>"
+# → {"entry": {uuid, plane: fact|entity, role: file|document|artifact},
+#    "file": {uuid, label, origin_path, size, mime_type, scopes, live,
+#             realized_at}|null,
+#    "documents": [{uuid, label, engine, scopes, live, superseded_by,
+#                   realized_at}],
+#    "artifacts": [{uuid, label, doc_class, scopes, live, created_at}],
+#    "uniform_scopes": bool, "live_scopes": [uuids],
+#    "hidden_members": 0}
 ```
 
 The remediation loop (register 2026-11-29 addendum): operator flags an
