@@ -20,13 +20,21 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
+import subprocess
 import sys
+import time
 from pathlib import Path
 
-from memogarden_sessions.bridge_agent import BridgeAgent
+from memogarden_sessions.bridge_agent import BridgeAgent, BridgeError
 
-from .parse import parse_chat_list
+from .parse import CHAT_FILTERS, CHAT_NAME_CLASS_SIG, chat_rows_from_snapshot
 from .staging import StagingMessage, write_staging
+
+SESSIONS_ROOT = Path(
+    os.environ.get("MEMOGARDEN_SESSIONS_ROOT")
+    or Path.home() / ".local" / "share" / "memogarden" / "sessions"
+)
 
 # DOM-state signatures (live-verified 2026-12-01 on the whatsapp session).
 # The logged-in signature is the CHAT LIST itself — the compose-box
@@ -58,7 +66,8 @@ class ScanError(Exception):
 
 def dom_state(agent: BridgeAgent, session: str, tab: int) -> str:
     """Classify the tab: 'login' | 'connecting' | 'ready'."""
-    text = agent.content(session, tab)
+    raw = agent.content(session, tab)
+    text = raw.get('text', '') if isinstance(raw, dict) else str(raw)
     if any(sig in text for sig in QR_SIGNATURES):
         return "login"
     if any(sig in text for sig in CONNECTING_SIGNATURES):
@@ -68,24 +77,48 @@ def dom_state(agent: BridgeAgent, session: str, tab: int) -> str:
     raise ScanError("unknown DOM state — WhatsApp DOM changed? flag for triage")
 
 
-def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_entry) -> list[StagingMessage]:
-    """Click a chat, settle, parse its message pane into staging rows.
+def _css_escape(value: str) -> str:
+    """Escape a value for a CSS attribute selector."""
+    return value.replace("\\", "\\\\").replace('"', '\\"')
 
-    v1: content-parsing with (chat, sender, ts, body-prefix) heuristic keys.
-    v2 (sessions#2): the query verb enumerates [data-id] rows — drop-in.
+
+def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
+              row_ref: str | None = None) -> list[StagingMessage]:
+    """Click a chat row, settle, parse its message pane into staging rows.
+
+    Clicking: the a11y-snapshot ROW ref when resolvable (live finding
+    2026-12-01: clicking the name SPAN does not switch chats — the row
+    handler sits on the ancestor), else the CSS title selector.
+    chat_jid is still the DISPLAY NAME (the real JID needs row-level attrs).
     """
     from .parse import parse_message_pane
 
-    agent.click(session, tab, chat_entry.ref)  # click is a dispatch verb
-    content = agent.content(session, tab)
-    rows = parse_message_pane(content)
+    target = row_ref or '#pane-side span[title="{}"]'.format(_css_escape(chat_name))
+    agent.click(session, tab, target)
+    # Wait for the pane to actually switch (live finding 2026-12-01: a
+    # fixed 1s settle raced the render — later chats read the previous
+    # pane and got deduped away). Budget ~6s, then give up on this row.
+    text = None
+    for _ in range(6):
+        time.sleep(1)
+        raw = agent.content(session, tab)
+        candidate = raw.get("text", "") if isinstance(raw, dict) else str(raw)
+        if scan_chat.last_pane is None or candidate != scan_chat.last_pane:
+            text = candidate
+            break
+    if text is None:
+        return []  # pane never switched — row wasn't a chat (or click raced)
+    scan_chat.last_pane = text
+    rows = parse_message_pane(text)
     out: list[StagingMessage] = []
     for r in rows:
+        if not (r.body or r.ts or r.sender):
+            continue  # empty rows are parse noise, not messages (live finding)
         m = StagingMessage(
-            chat_jid=chat_entry.chat_jid,
-            chat_name=chat_entry.name,
-            chat_type=chat_entry.chat_type,
-            native_id=None,  # v1: data-id unreachable until sessions#2
+            chat_jid=chat_name,  # v1 identity: display name; v2: real JID
+            chat_name=chat_name,
+            chat_type="direct",  # v1 default; group detection rides sender rows in v2
+            native_id=None,  # v1: data-id unreachable until sessions#2 (now live!)
             sender_jid=None,
             sender_name=r.sender or "",
             ts=r.ts,
@@ -99,30 +132,155 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_entry) -> list[St
     return out
 
 
-def scan(session: str, staging_dir: Path, max_chats: int = 50) -> Path:
-    """One tick (RFC-016 §7): unpark → verify → scrape → staging → park."""
-    agent = BridgeAgent()
-    tabs = agent.tabs(session)
-    tab = next((t["id"] for t in tabs["tabs"] if "whatsapp" in (t.get("url") or "")), None)
-    if tab is None:
-        raise ScanError("no WhatsApp tab in session — rehydrate first")
+scan_chat.last_pane = None  # per-tick pane dedup (reset in scan())
 
-    state = dom_state(agent, session, tab)
-    if state == "login":
-        raise ScanError("QR screen — run the login flow (RFC-016 §6)")
-    if state == "connecting":
-        raise ScanError("phone offline / connecting — skip, retry next tick")
 
+def _manifest_state(session: str) -> str | None:
+    m = SESSIONS_ROOT / session / "session.json"
+    try:
+        return json.loads(m.read_text(encoding="utf-8")).get("state")
+    except (OSError, ValueError):
+        return None
+
+
+def ensure_open(session: str, timeout: float = 30.0) -> bool:
+    """Unpark the session if parked; True when WE opened it (park after).
+
+    Uses `terrarium open --background` (issue #3 v3): the window never
+    maps, so an opportunistic tick never overlays the operator's work.
+    """
+    if _manifest_state(session) == "open":
+        return False
+    subprocess.run(
+        ["terrarium", "open", session, "--background"],
+        check=True, capture_output=True, timeout=30,
+    )
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if _manifest_state(session) == "open":
+            return True
+        time.sleep(0.5)
+    raise ScanError(f"session '{session}' did not reach state=open within {timeout}s")
+
+
+def park(session: str) -> None:
+    """Park (dehydrate) the session — Variant B: ~zero RAM between ticks."""
+    subprocess.run(
+        ["terrarium", "close", session], check=False, capture_output=True, timeout=60
+    )
+
+
+def wait_for_state(agent: BridgeAgent, session: str, tab: int, timeout: float = 90.0) -> str:
+    """Poll until the DOM classifies (page load after unpark); 'unknown' on timeout.
+
+    dom_state raises ScanError on 'unknown' (mid-load text matches no
+    signature) — that is a retry condition here, not a flag (live tick
+    2026-12-01: the first post-unpark classification aborted the scan).
+    """
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            return dom_state(agent, session, tab)  # login / connecting / ready
+        except (BridgeError, ScanError):
+            pass  # page still loading / executeJS not ready yet
+        time.sleep(2)
+    return "unknown"
+
+
+def _wait_for_tab(agent: BridgeAgent, session: str, timeout: float = 20.0) -> int:
+    """Find the WhatsApp tab after unpark (tab ids renumber across opens)."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            tabs = agent.tabs(session)
+            tab = next(
+                (t["id"] for t in tabs["tabs"] if "whatsapp" in (t.get("url") or "")), None
+            )
+            if tab is not None:
+                return tab
+        except BridgeError:
+            pass  # shell.sock not accepting yet
+        time.sleep(1)
+    raise ScanError("no WhatsApp tab appeared after unpark")
+
+
+def discover_chats(agent: BridgeAgent, session: str, tab: int) -> list[str]:
+    """Enumerate chat names structurally via the query verb (live-verified).
+
+    Chat-name spans carry a `title` attribute and the `xnpuxes` class
+    signature (build-verified 2026-12-01); preview/timestamp spans share
+    the pane but not the signature. Returns display names in list order.
+    Falls back to snapshot-entry parsing when the signature matches 0
+    rows (WhatsApp DOM shift → the fallback's blocklist applies, and the
+    parse-noise findings from 12-01 apply to it).
+    """
+    try:
+        r = agent.query(session, tab, "#pane-side span[title]", limit=100,
+                        attrs=["title", "class"])
+        names: list[str] = []
+        seen: set[str] = set()
+        for m in r.get("matches", []):
+            attrs = m.get("attrs") or {}
+            title = (attrs.get("title") or "").strip()
+            if not title or title in seen:
+                continue
+            if CHAT_NAME_CLASS_SIG in (attrs.get("class") or ""):
+                seen.add(title)
+                names.append(title)
+        if names:
+            return names
+    except BridgeError:
+        pass  # fall through to the snapshot fallback
     snapshot = agent.snapshot(session, tab)
-    chats = parse_chat_list("\n".join(snapshot.get("text", "").splitlines()))
-    if not chats:
-        raise ScanError("no chat entries parsed — DOM changed? flag for triage")
+    return [row["name"] for row in chat_rows_from_snapshot(snapshot)]
 
-    messages: list[StagingMessage] = []
-    scanned_at = dt.datetime.now(dt.UTC).isoformat()
-    for entry in chats[:max_chats]:
-        messages.extend(scan_chat(agent, session, tab, entry))
-    return write_staging(staging_dir, messages, scanned_at)
+
+def _row_refs(agent: BridgeAgent, session: str, tab: int) -> dict[str, str]:
+    """Map chat display name -> a11y snapshot row ref (first line of the
+    entry name is the chat name)."""
+    snapshot = agent.snapshot(session, tab)
+    refs: dict[str, str] = {}
+    for e in snapshot.get("entries", []):
+        if e.get("tag") != "button":
+            continue
+        name = (e.get("name") or "").strip()
+        if name and name not in CHAT_FILTERS:
+            refs.setdefault(name.splitlines()[0].strip(), e["ref"])
+    return refs
+
+
+def scan(session: str, staging_dir: Path, max_chats: int = 50) -> Path:
+    """One tick (RFC-016 §7): unpark → verify → scrape → staging → park.
+
+    Parks ONLY when we opened the session — an operator-held open session
+    is used as found and left open.
+    """
+    agent = BridgeAgent()
+    we_opened = ensure_open(session)
+    try:
+        tab = _wait_for_tab(agent, session)
+        state = wait_for_state(agent, session, tab)
+        if state == "login":
+            raise ScanError("QR screen — run the login flow (RFC-016 §6)")
+        if state == "connecting":
+            raise ScanError("phone offline / connecting — skip, retry next tick")
+        if state == "unknown":
+            raise ScanError("DOM never classified after unpark — flag for triage")
+
+        chats = discover_chats(agent, session, tab)
+        if not chats:
+            raise ScanError("no chat names discovered — DOM changed? flag for triage")
+        refs = _row_refs(agent, session, tab)
+
+        messages: list[StagingMessage] = []
+        scanned_at = dt.datetime.now(dt.UTC).isoformat()
+        scan_chat.last_pane = None  # per-tick pane dedup
+        for name in chats[:max_chats]:
+            messages.extend(scan_chat(agent, session, tab, name, refs.get(name)))
+        return write_staging(staging_dir, messages, scanned_at)
+    finally:
+        if we_opened:
+            park(session)
 
 
 def main(argv: list[str] | None = None) -> int:

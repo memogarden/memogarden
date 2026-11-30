@@ -63,6 +63,41 @@ class ChatEntry:
     unread: int = 0
 
 
+# Nav/filter vocabulary — lines that are never chat rows (hoisted for
+# scan.py's snapshot-entry filter, which shares the same exclusion set).
+# Live-verified 2026-12-01: WhatsApp chat-NAME spans (in #pane-side)
+# carry this class-token; preview/timestamp spans do not. Re-verify per
+# DOM shift — fixture failure here means the signature moved.
+CHAT_NAME_CLASS_SIG = "xnpuxes"
+
+CHAT_FILTERS = frozenset({
+    "All", "Unread", "Groups", "Favourites", "More lists", "Archived",
+    "Chats", "Calls", "Status", "Channels", "Communities", "Meta AI",
+    "Media", "You", "Menu", "New chat",
+    # dialog/button vocabulary that leaked into the first live capture
+    # (2026-12-01 tick: "Close"/"Continue" clicked, message pane unchanged)
+    "Close", "Continue", "OK", "Cancel", "Done", "Next", "Back", "Save",
+})
+
+
+def chat_rows_from_snapshot(snapshot: dict) -> list[dict]:
+    """Chat-list rows from a bridge snapshot (entries carry click refs).
+
+    v1 click path: rows are snapshot entries (button-ish, name not in the
+    nav/filter vocabulary, not the search input). parse_chat_list remains
+    for text-only fixtures.
+    """
+    rows = []
+    for e in snapshot.get("entries", []):
+        if e.get("tag") not in ("button", "div"):
+            continue
+        name = (e.get("name") or "").strip()
+        if not name or name in CHAT_FILTERS or "Search" in name:
+            continue
+        rows.append(e)
+    return rows
+
+
 def parse_chat_list(text: str) -> list[ChatEntry]:
     """Parse the chat-list pane from page text.
 
@@ -70,11 +105,7 @@ def parse_chat_list(text: str) -> list[ChatEntry]:
     a timestamp line, and a preview line. Heuristic: a known-filter-line
     vocabulary is skipped; consecutive non-empty lines form entries.
     """
-    filters = {
-        "All", "Unread", "Groups", "Favourites", "More lists", "Archived",
-        "Chats", "Calls", "Status", "Channels", "Communities", "Meta AI",
-        "Media", "You", "Menu", "New chat",
-    }
+    filters = CHAT_FILTERS
     entries: list[ChatEntry] = []
     lines = [ln.strip() for ln in text.splitlines()]
     i = 0
