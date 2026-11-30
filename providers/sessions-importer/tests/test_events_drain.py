@@ -46,7 +46,7 @@ def test_page_visit_mirrors_as_page_visit(provider, make_session, drain):
 
 
 def test_download_captured_filtered(provider, make_session, drain):
-    """D2: folded into Attachment metadata, never its own fact."""
+    """D2: folded into File metadata, never its own fact."""
     sdir = make_session("dbs")
     _append_event(sdir, ts=3.0, seq=3, event="download_captured",
                   filename="statement.pdf", size=100, actor="operator")

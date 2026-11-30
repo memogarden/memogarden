@@ -108,7 +108,7 @@ def test_rerun_no_duplicate_relations(provider, make_session, drain):
 
 def test_backfill_links_only_the_sessions_fact_types(provider, make_session, drain):
     """The scan is typed so it can use the item type index instead of
-    reading every row's metadata. This importer only writes Attachment,
+    reading every row's metadata. This importer only writes File,
     SessionEvent and PageVisit facts, so a fact of another type that merely
     carries session metadata is not the importer's and must not be linked."""
     sdir = make_session("dbs")

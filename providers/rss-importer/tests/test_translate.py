@@ -208,7 +208,7 @@ class TestRevisionAndArtifacts:
         assert note["canonical_at"] == "2026-11-01T10:00:00+00:00"
 
     def test_feed_response_attachment(self):
-        fact = translate.feed_response_attachment_fact(
+        fact = translate.feed_response_file_fact(
             "http://f.example/x", "F", "2026-11-16T01:00:00+00:00",
             {"sha256": "ab" * 32, "size": 5, "content_path": "/tmp/x.xml"},
         )
@@ -219,7 +219,7 @@ class TestRevisionAndArtifacts:
         assert fact["data"]["size"] == 5
 
     def test_article_attachment_points_at_its_entry(self):
-        fact = translate.article_attachment_fact(
+        fact = translate.article_file_fact(
             "http://f.example/x", "urn:one", "http://f.example/post/1",
             "2026-11-16T01:00:00+00:00",
             {"sha256": "cd" * 32, "size": 9, "content_path": "/tmp/a.html"},

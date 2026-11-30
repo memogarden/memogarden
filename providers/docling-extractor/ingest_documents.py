@@ -30,9 +30,9 @@ metadata.source="documents_watch", metadata.scopes=[Triage] (trial phase —
 unclassified content, operator decision 2026-11-26).
 
 `Artifact` entity: label/content/content_type per schema, data.scopes=
-[Triage], data.source={attachment_uuid, sha256, origin_path} (the linkage:
+[Triage], data.source={file_uuid, sha256, origin_path} (the linkage:
 artifact -> fact; reverse lookups query
-json_extract(data,'$.source.attachment_uuid')), data.category="unknown"
+json_extract(data,'$.source.file_uuid')), data.category="unknown"
 (categorisation is a later slice), data.extraction={engine, version,
 seconds, pages, truncated}.
 
@@ -183,13 +183,13 @@ def artifact_exists_for_fact(core, fact_uuid: str) -> str | None:
     row = core._get_conn().execute(
         """SELECT uuid FROM entity
            WHERE type = 'Artifact' AND superseded_by IS NULL
-             AND json_extract(data, '$.source.attachment_uuid') = ?""",
+             AND json_extract(data, '$.source.file_uuid') = ?""",
         (fact_uuid,),
     ).fetchone()
     return row["uuid"] if row else None
 
 
-def make_document_fact(soil, resp: dict, attachment_uuid: str, filename: str,
+def make_document_fact(soil, resp: dict, file_uuid: str, filename: str,
                        sha: str, canonical_at: str, triage: str) -> tuple[str, str, int]:
     """Capture the engine's structured output as a Document fact.
 
@@ -217,7 +217,7 @@ def make_document_fact(soil, resp: dict, attachment_uuid: str, filename: str,
            WHERE _type = 'Document' AND superseded_by IS NULL
              AND json_extract(metadata, '$.derived_from') = ?
              AND json_extract(metadata, '$.engine') = 'docling'""",
-        (attachment_uuid,),
+        (file_uuid,),
     ).fetchone()
     if existing is not None:
         return existing["uuid"], dest, len(payload_bytes)
@@ -239,7 +239,7 @@ def make_document_fact(soil, resp: dict, attachment_uuid: str, filename: str,
         metadata={
             "provider": "docling-extractor",
             "source": "documents_watch",
-            "derived_from": attachment_uuid,
+            "derived_from": file_uuid,
             "engine": (resp.get("engine") or {}).get("name") or "docling",
             "engine_version": (resp.get("engine") or {}).get("version") or "",
             "scopes": [triage],
@@ -270,10 +270,10 @@ def missing_documents() -> list[dict]:
     with get_core() as core:
         pending = core._get_conn().execute(
             """SELECT uuid AS artifact_uuid,
-                      json_extract(data, '$.source.attachment_uuid') AS att
+                      json_extract(data, '$.source.file_uuid') AS att
                FROM entity
                WHERE type = 'Artifact' AND superseded_by IS NULL
-                 AND json_extract(data, '$.source.attachment_uuid') IS NOT NULL
+                 AND json_extract(data, '$.source.file_uuid') IS NOT NULL
                  AND json_extract(data, '$.source.document_uuid') IS NULL"""
         ).fetchall()
         pending_atts = {r["att"] for r in pending}
@@ -282,7 +282,7 @@ def missing_documents() -> list[dict]:
         return out
     with get_soil() as soil:
         facts = soil._get_connection().execute(
-            """SELECT uuid AS attachment_uuid,
+            """SELECT uuid AS file_uuid,
                       json_extract(data, '$.sha256') AS sha,
                       json_extract(data, '$.filename') AS filename,
                       json_extract(data, '$.content_path') AS content_path,
@@ -292,7 +292,7 @@ def missing_documents() -> list[dict]:
                WHERE _type = 'File'
                  AND json_extract(metadata, '$.source') = 'documents_watch'"""
         ).fetchall()
-    by_uuid = {r["attachment_uuid"]: dict(r) for r in facts}
+    by_uuid = {r["file_uuid"]: dict(r) for r in facts}
     for att in sorted(pending_atts):
         f = by_uuid.get(att)
         if not f:
@@ -303,7 +303,7 @@ def missing_documents() -> list[dict]:
             log(f"DOC-BACKFILL-SKIP {f['filename']} — store copy missing")
             continue
         f["store_path"] = store_path
-        f["attachment_uuid"] = att
+        f["file_uuid"] = att
         out.append(f)
     return out
 
@@ -312,7 +312,7 @@ def _artifact_uuid_for_attachment(core, att: str) -> str | None:
     row = core._get_conn().execute(
         """SELECT uuid FROM entity
            WHERE type = 'Artifact' AND superseded_by IS NULL
-             AND json_extract(data, '$.source.attachment_uuid') = ?""",
+             AND json_extract(data, '$.source.file_uuid') = ?""",
         (att,),
     ).fetchone()
     return row["uuid"] if row else None
@@ -362,7 +362,7 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
         "content_type": "text/markdown",
         "scopes": [triage],
         "source": {"document_uuid": document_uuid,
-                   "attachment_uuid": fact_uuid, "sha256": sha,
+                   "file_uuid": fact_uuid, "sha256": sha,
                    "origin_path": rel},
         "category": "unknown",
         "doc_class": verdict["doc_class"],
@@ -450,10 +450,10 @@ def missing_artifacts() -> tuple[list[dict], list[dict]]:
         have = {
             r["uuid"]
             for r in core._get_conn().execute(
-                """SELECT json_extract(data, '$.source.attachment_uuid') AS uuid
+                """SELECT json_extract(data, '$.source.file_uuid') AS uuid
                    FROM entity
                    WHERE type = 'Artifact' AND superseded_by IS NULL
-                     AND json_extract(data, '$.source.attachment_uuid') IS NOT NULL"""
+                     AND json_extract(data, '$.source.file_uuid') IS NOT NULL"""
             ).fetchall()
         }
     small: list[dict] = []
@@ -597,12 +597,12 @@ def main() -> int:
                     continue
                 with get_soil() as soil:
                     doc_uuid, _p, _s = make_document_fact(
-                        soil, resp, f["attachment_uuid"], f["filename"],
+                        soil, resp, f["file_uuid"], f["filename"],
                         f["sha"], f["canonical_at"], triage
                     )
                 with get_core() as core:
                     artifact_uuid = _artifact_uuid_for_attachment(
-                        core, f["attachment_uuid"]
+                        core, f["file_uuid"]
                     )
                 if artifact_uuid is None:
                     failed += 1

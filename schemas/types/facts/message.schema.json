@@ -54,16 +54,16 @@
     },
     "remediationRequestProfile": {
       "type": "object",
-      "description": "Documentation profile (not data): the remediation.request.v1 convention — a Message minted by an app flag-button when an Artifact's recognition is bad, dispatched by the triage-lane timer (Soil change_log tail), answered by a superseding engine Document via the result_of relation. Causation uses ONLY existing relation kinds: Artifact —triggers→ Message ←result_of— Document. Completion state IS the relation graph (a live request with no result_of Document = pending; no mutable status field). data = {label, content_type: 'application/json', body: JSON string, sender: requesting principal}; metadata = {protocol: 'remediation.request.v1', lane: 'triage', from: <requesting principal>, derived_from: <source Attachment uuid, SG-9 — scopes inherit>, scopes: <inherited labels>}; body = {action: 'remediate', artifact_uuid, document_uuid, attachment_uuid, engine: 'glm-ocr', reason}.",
+      "description": "Documentation profile (not data): the remediation.request.v1 convention — a Message minted by an app flag-button when an Artifact's recognition is bad, dispatched by the triage-lane timer (Soil change_log tail), answered by a superseding engine Document via the result_of relation. Causation uses ONLY existing relation kinds: Artifact —triggers→ Message ←result_of— Document. Completion state IS the relation graph (a live request with no result_of Document = pending; no mutable status field). data = {label, content_type: 'application/json', body: JSON string, sender: requesting principal}; metadata = {protocol: 'remediation.request.v1', lane: 'triage', from: <requesting principal>, derived_from: <source File uuid, SG-9 — scopes inherit>, scopes: <inherited labels>}; body = {action: 'remediate', artifact_uuid, document_uuid, file_uuid, engine: 'glm-ocr', reason}.",
       "properties": {
         "action": { "const": "remediate" },
         "artifact_uuid": { "type": "string", "description": "The flagged Artifact (core entity)" },
         "document_uuid": { "type": ["string", "null"], "description": "The Document fact whose output was bad (null when none exists yet)" },
-        "attachment_uuid": { "type": "string", "description": "The source Attachment — the bytes the remediation engine re-reads" },
+        "file_uuid": { "type": "string", "description": "The source File — the bytes the remediation engine re-reads" },
         "engine": { "type": "string", "description": "The remediation engine to run (default 'glm-ocr' — the D7 recovery path)", "examples": ["glm-ocr"] },
         "reason": { "type": "string", "description": "Free text: what the extraction got wrong" }
       },
-      "required": ["action", "artifact_uuid", "attachment_uuid", "engine", "reason"]
+      "required": ["action", "artifact_uuid", "file_uuid", "engine", "reason"]
     }
   },
   "required": ["sender"]

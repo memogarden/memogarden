@@ -152,7 +152,7 @@ class TickState:
 def parse_request(message_row) -> dict | None:
     """The remediation request body out of a Message fact row.
 
-    Returns {artifact_uuid, document_uuid, attachment_uuid, engine,
+    Returns {artifact_uuid, document_uuid, file_uuid, engine,
     reason} or None when the row is not a well-formed request (the lane
     filter already matched protocol+lane; this is the deeper shape
     check). Attachments are required — no source bytes, nothing to
@@ -165,13 +165,13 @@ def parse_request(message_row) -> dict | None:
         return None
     if not isinstance(body, dict) or body.get("action") != "remediate":
         return None
-    att = body.get("attachment_uuid")
+    att = body.get("file_uuid")
     if not att:
         return None
     return {
         "artifact_uuid": body.get("artifact_uuid"),
         "document_uuid": body.get("document_uuid"),
-        "attachment_uuid": att,
+        "file_uuid": att,
         "engine": body.get("engine") or "glm-ocr",
         "reason": body.get("reason") or "",
     }
@@ -264,7 +264,7 @@ def build_payload(att_data: dict, pages: list[dict], seconds: float,
         "schema_name": "GlmOcrDocument",
         "version": "1.0",
         "origin": {
-            "attachment_uuid": att_data.get("uuid") or "",
+            "file_uuid": att_data.get("uuid") or "",
             "filename": att_data.get("filename"),
             "sha256": att_data.get("sha"),
             "pages": len(pages),
@@ -442,7 +442,7 @@ def rederive_artifact(new_doc_uuid: str, att_uuid: str, old_doc_uuid: str | None
             row = core._get_conn().execute(
                 """SELECT uuid, data FROM entity
                    WHERE type = 'Artifact' AND superseded_by IS NULL
-                     AND json_extract(data, '$.source.attachment_uuid') IN (?, ?)""",
+                     AND json_extract(data, '$.source.file_uuid') IN (?, ?)""",
                 (uid_plain(att_uuid), uid_prefixed(att_uuid)),
             ).fetchone()
         if row is None:
@@ -518,7 +518,7 @@ def _handle(soil, msg_row, req: dict) -> dict:
     Raises nothing — failures come back as {status: 'failed', reason}.
     """
     msg_uuid = msg_row["uuid"]
-    att_row = load_attachment(soil, req["attachment_uuid"])
+    att_row = load_attachment(soil, req["file_uuid"])
     if att_row is None:
         return {"status": FAILED, "reason": "source attachment not found"}
     att_meta = json.loads(att_row["metadata"]) if att_row["metadata"] else {}

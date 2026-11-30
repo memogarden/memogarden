@@ -2,7 +2,7 @@
 `terrarium items`) vs sessions_importer (the real drain) over the SAME
 fixture session — the seam both sides of the RFC-013 §8 design rest on.
 
-Four hand-synced contracts lock here: Attachment/PageVisit/SessionEvent
+Four hand-synced contracts lock here: File/PageVisit/SessionEvent
 shapes + metadata, the entity upsert (scope/task/culled_at config attrs,
 etag), EVENTS_SKIP, and PARTIAL_SUFFIXES. Normalization is the CONTRACT:
 drained_at (placeholder null vs run time), storage_root (default vs
@@ -129,7 +129,7 @@ def test_items_renderer_matches_drain(provider, make_session, drain, tmp_path, m
     py_norm = _norm_drain(facts, drain.last_upserts)
 
     assert [x["type"] for x in js_norm] == [x["type"] for x in py_norm], \
-        "same proposal order: Attachment, SessionEvent, PageVisit, entity"
+        "same proposal order: File, SessionEvent, PageVisit, entity"
     for js, py in zip(js_norm, py_norm):
         assert js["kind"] == py["kind"]
         assert js["data"] == py["data"], (js.get("type"), js["data"], py["data"])

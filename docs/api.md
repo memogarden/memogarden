@@ -89,12 +89,12 @@ curl -H "Authorization: Bearer $JWT" \
   "http://localhost:8600/api/v1/triage?limit=200&sort=explore"
 
 # Single-fact inspector (unique item URL /item/<uuid> — console shell):
-# any historical uuid resolves forward through supersedes; attachments
+# any historical uuid resolves forward through supersedes; files
 # (contained family, collapsed to live versions) and parents/references
 # (contained_by + replies_to, kind-tagged) included. Facts only.
 curl -H "Authorization: Bearer $JWT" "http://localhost:8600/api/v1/items/soil_…"
 # → {"item": {uuid, type, canonical_at, data, metadata}, "chain": [...],
-#     "attachments": [...], "parents": [{uuid, kind, type, title, scopes}]}
+#     "files": [...], "parents": [{uuid, kind, type, title, scopes}]}
 
 # Item browse/search: scope/type filters; recent browse without q. A
 # query runs hybrid — lexical (FTS5 BM25) fused with ✨ semantic (the
@@ -124,7 +124,7 @@ children); decided children and parents are never rewritten.
 
 The document-ingestion stage (docling worker + watch) creates a Core
 `Artifact` entity per document — markdown content, provenance-linked to
-its `Attachment` fact (`data.source.attachment_uuid`), scope-labeled in
+its `File` fact (`data.source.file_uuid` — key renamed from attachment_uuid 2026-11-30), scope-labeled in
 `data.scopes`. Read surface (all JWT-only, §4.5-gated — advisory while
 `MEMOGARDEN_SCOPE_ENFORCEMENT` is off):
 
@@ -819,12 +819,12 @@ curl -H "Authorization: Bearer $JWT" \
   "http://localhost:8600/api/v1/triage?limit=200&sort=explore"
 
 # Single-fact inspector (unique item URL /item/<uuid> — console shell):
-# any historical uuid resolves forward through supersedes; attachments
+# any historical uuid resolves forward through supersedes; files
 # (contained family, collapsed to live versions) and parents/references
 # (contained_by + replies_to, kind-tagged) included. Facts only.
 curl -H "Authorization: Bearer $JWT" "http://localhost:8600/api/v1/items/soil_…"
 # → {"item": {uuid, type, canonical_at, data, metadata}, "chain": [...],
-#     "attachments": [...], "parents": [{uuid, kind, type, title, scopes}]}
+#     "files": [...], "parents": [{uuid, kind, type, title, scopes}]}
 
 # Item browse/search: scope/type filters; recent browse without q. A
 # query runs hybrid — lexical (FTS5 BM25) fused with ✨ semantic (the

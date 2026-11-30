@@ -115,7 +115,7 @@ def test_run_interrupted_mid_file_leaves_log_intact(provider, make_session, monk
 
 def test_downloaded_by_falls_back_to_actor(provider, make_session, drain):
     """The daemon (custody.cjs) emits actor= on download_captured; the drain
-    read only downloaded_by= and stamped every Attachment 'unknown' — both
+    read only downloaded_by= and stamped every File 'unknown' — both
     field generations now drain correctly (slice-1 renderer's flagged bug,
     fixed at the drain side 2026-11-30)."""
     sdir = make_session("provenance")

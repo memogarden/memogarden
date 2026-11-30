@@ -381,3 +381,19 @@ either layer is a bug; `file.schema.json` closed the oldest gap. Stale DDL
 comments in `soil.sql` corrected in the same slice.
 
 **END OF ADDENDUM**
+
+> **Pass-2 addendum (2026-11-30, manual reference review — operator-directed):**
+> every remaining `attachment` reference was reviewed by hand. Fact-references
+> renamed: the inspector response key `attachments` → `files` (+console JS),
+> document/artifact error copy ("no source file"), the remediation protocol
+> body key **`attachment_uuid` → `file_uuid`** (message.schema.json profile +
+> api/docling/artilab surfaces; data migrated: 434 Artifact entities'
+> `data.source.file_uuid` in core.db — entity hashes cover registry fields
+> only, so no chain re-sign; 1 live Message body re-signed via its data-only
+> hash; fresh backups `core.db.backup-pre-file-uuid-key-20261130`), rss fact
+> builders (`*_file_fact`), artilab UI copy. KEPT as non-fact references:
+> `AttachmentStore` class / `MEMOGARDEN_ATTACHMENT_STORE` / `attachments/`
+> store dir (storage names), gmail & MIME attachment vocabulary (the email
+> part concept), Email's `attachment_count`/`attachment_filenames` summary
+> pair, historical register/RFC prose. api `d0cf500` (735 tests) · docling
+> 28 · rss 68 · sessions 35+3 · artilab typecheck.

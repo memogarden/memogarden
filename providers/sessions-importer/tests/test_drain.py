@@ -1,4 +1,4 @@
-"""Drain behavior: staged file -> Attachment fact -> staged file deleted.
+"""Drain behavior: staged file -> File fact -> staged file deleted.
 Register items exercised: D1 (gmail parity), D2 (provenance folded),
 D3 (session,sha256 dedup), B3 (replay-safe), B6 (partials untouched),
 F2 (zero local retention)."""

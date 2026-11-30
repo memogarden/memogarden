@@ -34,22 +34,22 @@ class TestParseRequest:
 
     def test_valid_request(self):
         row = self._row({"action": "remediate", "artifact_uuid": "core_a",
-                         "document_uuid": "soil_d", "attachment_uuid": "soil_att",
+                         "document_uuid": "soil_d", "file_uuid": "soil_att",
                          "engine": "glm-ocr", "reason": "tables lost"})
         req = dr.parse_request(row)
         assert req == {"artifact_uuid": "core_a", "document_uuid": "soil_d",
-                       "attachment_uuid": "soil_att", "engine": "glm-ocr",
+                       "file_uuid": "soil_att", "engine": "glm-ocr",
                        "reason": "tables lost"}
 
     def test_engine_defaults_to_glm_ocr(self):
         req = dr.parse_request(self._row({"action": "remediate",
-                                          "attachment_uuid": "soil_att"}))
+                                          "file_uuid": "soil_att"}))
         assert req["engine"] == "glm-ocr"
         assert req["document_uuid"] is None
 
     def test_wrong_action_is_malformed(self):
         assert dr.parse_request(self._row({"action": "summarize",
-                                           "attachment_uuid": "x"})) is None
+                                           "file_uuid": "x"})) is None
 
     def test_missing_attachment_is_malformed(self):
         assert dr.parse_request(self._row({"action": "remediate"})) is None
@@ -65,7 +65,7 @@ class TestBuildPayload:
         att = {"uuid": "soil_att", "filename": "scan.pdf", "sha": "abc123"}
         payload = dr.build_payload(att, pages, 40.0, "glm-ocr:q8_0")
         assert payload["schema_name"] == "GlmOcrDocument"
-        assert payload["origin"] == {"attachment_uuid": "soil_att",
+        assert payload["origin"] == {"file_uuid": "soil_att",
                                      "filename": "scan.pdf", "sha256": "abc123",
                                      "pages": 1}
         assert payload["engine"]["model"] == "glm-ocr:q8_0"

@@ -467,7 +467,7 @@ class RssProvider:
         # Archive the raw response verbatim — only when it delivered
         # something (decision §8.2: provenance where provenance is due).
         stored = store.store_bytes(self._artifacts_dir, result.body, ".xml")
-        yield translate.feed_response_attachment_fact(
+        yield translate.feed_response_file_fact(
             feed_url, feed_title, realized_at, stored
         )
 
@@ -523,7 +523,7 @@ class RssProvider:
                 continue
             entry_id = translate.entry_identity(entry)
             stored = store.store_bytes(self._artifacts_dir, result.body, ".html")
-            yield translate.article_attachment_fact(
+            yield translate.article_file_fact(
                 feed_url, entry_id, link, realized_at, stored
             )
 

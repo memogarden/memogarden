@@ -248,7 +248,7 @@ def revision_note_fact(
     }
 
 
-def feed_response_attachment_fact(
+def feed_response_file_fact(
     feed_url: str,
     feed_title: str | None,
     fetched_at: str,
@@ -278,7 +278,7 @@ def feed_response_attachment_fact(
     }
 
 
-def article_attachment_fact(
+def article_file_fact(
     feed_url: str,
     entry_id: str,
     entry_link: str,
