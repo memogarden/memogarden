@@ -448,6 +448,39 @@ Learned 2026-11-20 (gmail-ingest-worker-massacre, sysinfo incidents/):
      writes = operator JWT-gated endpoints
    - API keys never mint credentials or reconfigure trust
 
+## UI/UX Work — Visual-Interaction Handbook (mandatory)
+
+For ANY UI/UX work (operator console, ArtiLab, Readly, Terrarium shell,
+operator-facing copy), the standing handbook at
+`~/sysinfo/visual-interaction-handbook/` (operator-accepted 2026-12-01)
+is the source of record — derived from the operator's raised bugs and
+rulings; every rule traces to a precedent incident:
+
+- [visual-interaction-guide.md](../../../../sysinfo/visual-interaction-handbook/visual-interaction-guide.md)
+  — read BEFORE designing: 12 principles (metadata-hideaway rule, ✨ U+2728
+  AI marker, interaction-triggered decoration only, mobile-first 390×844,
+  two-pane review pattern, anti-verb-bloat, presence-without-focus-theft),
+  interaction patterns, silent-failure CSS table, copy rules.
+- [verification-checklist.md](../../../../sysinfo/visual-interaction-handbook/verification-checklist.md)
+  — run BEFORE calling UI work done: screenshots phone+desktop × light+dark
+  (a11y snapshots are NOT a visual gate), the operator's recipe (click,
+  mouseover, scroll on every touched element), console.css rebuild + grep,
+  in-place-update check, pre-restart entanglement check.
+- [trajectory-analysis.md](../../../../sysinfo/visual-interaction-handbook/trajectory-analysis.md)
+  — the evidence base, for when a rule's "why" is needed.
+
+Non-negotiables (full detail in the handbook):
+
+1. **UI merges wait for operator lookover** — hand off with where-to-look,
+   screenshots (phone+desktop, light+dark), commit hash + deploy time.
+2. **All assets self-hosted** — the operator browses with uBlock; the
+   Tailwind CDN once shipped the console unstyled for a day.
+3. **Console template rewrites**: replay all `<script>` blocks together
+   (cross-block TDZ) and grep every `getElementById` target against the
+   rendered DOM before deploying.
+4. **Never verify inside the operator's live Terrarium session**; xdotool is
+   blind on native Wayland — drive Electron via Playwright `_electron`.
+
 ## Shell Command Best Practices
 
 ### Background Execution
