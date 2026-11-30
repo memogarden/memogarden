@@ -95,6 +95,20 @@ class TestCosmeticMarkers:
         assert header_markers(CLEAN) == []
         assert check_sgd_leak(CLEAN).status == "pass"
 
+    def test_deposits_summary_table_is_not_a_transaction_table(self):
+        # the Interest Earned value in the summary table must not enter
+        # the transaction sums (the batch-6 eval finding)
+        with_summary = CLEAN + """
+| Deposits | Currency Credit | Interest Earned^ | Charged^ | Balance |
+|---|---|---|---|---|
+| Current One Account 456-368-095-9 | SGD | 0.09 | - | 1,772.75 |
+| | Total (SGD) | | | 1,772.75 |
+"""
+        r = check_totals(with_summary)
+        assert r.status != "fail"
+        b = check_balance_continuity(with_summary)
+        assert b.status != "fail"
+
     def test_fx_rate_currency_codes_are_not_leaks(self):
         fx = CLEAN + """
 | Code | FX, Gold, Silver | Unit | FX/Price |
