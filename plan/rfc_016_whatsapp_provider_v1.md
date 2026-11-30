@@ -49,6 +49,7 @@ stays in it (provider contract, scope inheritance, change_log triggers).
 | Native ids | WhatsApp Web exposes stable per-message ids (`data-id`) → `native_id` in Message **data** |
 | Tombstones | Message facts (`message_type: system`, `metadata.tombstone_of`) — no delta type |
 | Entity types | **no new ones** — ConversationLog upsert per chat, Agent upsert per contact |
+| Replies | `Message.in_reply_to` (existing data field, Email precedent) — no new relation kind; native-id resolution in the importer with a pending queue for out-of-order referents |
 | Driver | deterministic script; an agent only for one-time research and exception triage |
 
 ## 3. Why a dedicated session (the login-per-profile fact)
@@ -200,7 +201,10 @@ failures inside the API process.
   message, timestamps ("21:14" / "Yesterday" / "17/11/2026"), attachment
   lines ("file.pdf • 1 page"), reactions ("X reacted to:" + quoted
   original), tombstone rows ("This message was deleted"), system rows
-  (group renames). Heuristic matching against per-chat cursors.
+  (group renames), **reply rows** (quoted-preview block above the reply
+  body — the quoted snippet + the DOM's replied-to id; v1 parses the
+  preview pair, v2 reads the referent id attribute directly). Heuristic
+  matching against per-chat cursors.
 - **v2 (issue #2)**: query verb enumerates `[data-id]` rows with
   attributes → exact id-keyed diffing, no heuristics. The primary
   design target; v1 exists because #2 is unmerged.
@@ -218,6 +222,7 @@ failures inside the API process.
  "native_id": "<data-id>", "sender_jid": "...", "sender_name": "...",
  "ts": "<iso>", "kind": "text|image|file|audio|sticker|location|system|tombstone",
  "body": "...", "tombstone_of": null|"<native_id>",
+ "reply_to_native_id": null|"<native_id>",
  "quote_preview": null|"...", "edited": false,
  "reactions": [{"emoji": "...", "actors": ["..."], "count": 1}],
  "attachments": [{"filename": "...", "pages": null}],
@@ -232,6 +237,7 @@ failures inside the API process.
 | Existing enum | `message_type`: text/image/file/system as today; kinds beyond the enum (sticker/voice/location) ride `metadata.kind` until the enum extends (descriptive schemas — no runtime change needed) |
 | Tombstone | Message fact, `message_type: system`, body "This message was deleted", `metadata.tombstone_of` — 1:1 with the DOM row |
 | Edit detected | new Message fact (same `native_id`, new `content_hash`) + **supersedes** relation to the prior fact — via the sanctioned coherence path; the superseded original persists (immutable memory) |
+| Reply | Message fact with `in_reply_to` = the referent Message's soil UUID (existing data field; no new relation kind — `system_relation`'s `replies_to` kind exists but would duplicate the same edge). Resolution: WhatsApp reply rows carry the referent's native id (`reply_to_native_id` in staging) → importer resolves native_id → soil UUID; the `quote_preview` cache rides metadata. Out-of-order referents (reply ingested before its referent, bounded scroll): pending map keyed by native_id; when the referent arrives, the reply fact is **superseded** with `in_reply_to` filled — the supersede mechanism already ratified for edits handles this uniformly |
 | Chat | ConversationLog upsert, key = `chat_jid`: data `{chat_type, title}`; metadata `{archived, pinned, muted}`. Group renames arrive as system rows → title update + system Message fact. `items` array maintenance deferred (association rides `channel`/`wa_chat_jid` for v1) |
 | Contact | Agent upsert, phone number as identifier (Message.sender examples already anticipate `+<number>`) |
 | Scope | `triage` (SG-7 provider-wins), session begun `--scope triage` |
