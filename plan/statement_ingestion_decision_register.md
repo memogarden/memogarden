@@ -355,9 +355,22 @@ docs, AGENTS/CLAUDE.
   = Document → Artifact derivation.
 - Codified in `schemas/types/facts/file.schema.json` → `provenanceProfile`.
 
-### B3 — Backfill metrics (migration of 2026-11-30)
-(filled at completion — see sysinfo incident
-`2026-11-30-attachment-file-rename.md` for the live tracking record)
+### B3 — Backfill metrics (migration of 2026-11-30, 09:13–09:17 +08:00)
+| step | result |
+|---|---|
+| pre-checkpoint | `wal_checkpoint(TRUNCATE)` clean (0\|0\|0) |
+| backup | 4.29GB file copy in 9.2s (`soil.db.backup-pre-file-rename-20261130`) |
+| **UPDATE** | **44,754 rows in 1.23s** (single `BEGIN IMMEDIATE` transaction) |
+| change_log | 16,903 → 61,657 (**+44,754**, one `item_change_update` per row, same txn) |
+| item_fts | 277,617 rows — unchanged (no UPDATE trigger; `data` untouched) |
+| integrity spot-check | 200/200 sampled rows re-hash to stored `integrity_hash` |
+| search_meta patch | 12,824 live entries Attachment→File; watermark 16,781 → 61,657 (= max seq; catch-up skips the spike, vectors/embed-cache untouched) |
+| downtime | ≈3.5 min (stop → backup → UPDATE → verify → patch → restart 4.1s) |
+| first-attempt note | initial run aborted on a parse error (`change_log.op` — the column is `kind`); SQLite auto-rolled the open transaction back; state verified byte-identical pre-migration, then re-ran clean |
+| post checks | triage regen 12s warm over pool 6,825 (100% coverage); semantic `type=File` serves via daemon; `/documents/<doc-uuid>/file` 200 application/pdf; docling cycle ran 0-dup against renamed rows |
+
+Full tracking record: sysinfo incident
+`2026-11-30-attachment-file-rename.md` (🟢 at completion).
 
 ### B4 — Two-layer schema SOP
 Documented in `schemas/README.md`: every entity & fact type MUST exist in
