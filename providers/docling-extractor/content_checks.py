@@ -144,18 +144,22 @@ def _col_map(header: list, body: list) -> dict:
 
 def _is_transaction_table(header: list, body: list) -> bool:
     """A table that looks like a transaction ledger: balance column
-    locatable AND (B/F row present OR withdrawal/deposit/balance words
-    in the header or first rows)."""
+    locatable AND (a BALANCE B/F row anywhere in the body, or an
+    explicit 'withdraw' column header).
+
+    The anchors matter: the summary table named 'Deposits | Currency |
+    Interest Earned^ | Charged^ | Balance' contains 'deposit' too, and
+    counting it polluted totals by exactly the Interest Earned value
+    (agent-verified against the PDFs, batch 6 of the 2026-11-30 eval).
+    """
     if len(body) < 2:
         return False
     cm = _col_map(header, body)
     if not cm:
         return False
-    joined = " ".join(header).lower() + " " + \
-        " ".join(c for r in body[:2] for c in r).lower()
-    if "balance b/f" in joined:
+    if any("balance b/f" in c.lower() for r in body for c in r):
         return True
-    return bool(re.search(r"withdrawal|deposit", joined))
+    return "withdraw" in " ".join(header).lower()
 
 
 def _row_skip(row: list, cm: dict) -> bool:
