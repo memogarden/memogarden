@@ -1,6 +1,6 @@
 # Agent Operating Handbook
 
-**Last verified:** 2026-11-29 · Companion to [AGENTS.md](../AGENTS.md), which maps the
+**Last verified:** 2026-12-01 · Companion to [AGENTS.md](../AGENTS.md), which maps the
 workspace; this is the day-to-day operating manual for AI agents working in MemoGarden.
 Agents of any harness (ZCode, Claude Code, MARS, …) are first-class users here. Two
 stamp rules keep this document honest: **git owns last-touched** — never maintain a
@@ -32,14 +32,15 @@ A new fact goes where it belongs — ask in order:
 2. Run/maintenance mechanics → the owning app's `HANDOVER.md`.
 3. Session handoff ("state + what's next") → memory file + an index line.
 4. Platform-wide truth → `docs/`.
-5. Agent workflow knowledge → skills: in-repo `.claude/skills/` for project workflows;
-   user-level skills canonical in `~/.zcode/skills/` with `~/.agents/skills/` symlinked
-   (repo is source of truth where a repo owns the skill — memogarden/terrarium pattern).
+5. Agent workflow knowledge → skills: canonical in `~/.zcode/skills/` with
+   `~/.agents/skills/` symlinked (repo `.claude/skills/` copies archived
+   2026-12-01; repo remains source of truth only where a repo owns the skill —
+   `memogarden` and `terrarium` pattern).
 6. Anything volatile past the session → memory; volatile past the next heal → HANDOVER.
 
 ## 2. Identity and credentials — the three lanes
 
-Verified on disk 2026-11-29; model per the operator's 2026-11-28 rulings (RFC-005/010
+Verified on disk 2026-12-01; model per the operator's 2026-11-28 rulings (RFC-005/010
 and the agent-key-storage record). **Never print or copy key material into docs, logs,
 or replies.** Agents authenticate with API keys, never operator JWTs.
 
@@ -47,7 +48,7 @@ or replies.** Agents authenticate with API keys, never operator JWTs.
 |---|---|---|---|
 | Operator (human) | JWT, sovereign | browser session only | everything; issuance is always explicit and JWT-gated — no lazy minting (RFC-010 invariant) |
 | Agent work | API key bound to a label, e.g. `js-xiaomi-zcode` | `~/.config/memogarden/agents.d/js-xiaomi-zcode.env` | grants only what the operator bound (currently 6); attribution travels with the label |
-| Trigger lanes | per-lane keys, e.g. `tada-serve`, heartbeat | `agents.d/tada-serve.env`, `agent.env` | ungranted **by design** — granting them collapses blast-radius and attribution |
+| Trigger lanes | per-lane keys, e.g. `tada-serve`, heartbeat | `agents.d/tada-serve.env`, `~/memogarden/.env` (never `~/.config/memogarden/agent.env` — collided with OpenRouter standing key 2026-11-30) | ungranted **by design** — granting them collapses blast-radius and attribution |
 
 Rulings that bind agents:
 
@@ -101,10 +102,8 @@ Reading order that orients without the PRD (PRD = when you need the design deep-
 - **Commit per repo.** Sibling repos have independent histories; run `git status`
   inside the repo you changed (AGENTS.md rule). Register write work with
   `awt register` (user-level protocol, see `~/sysinfo/PROTOCOLS.md`).
-- **Issues in the owning repo** — mechanics live in `api#NN`, `root#NN`, `system#NN`
-  style issues; RFCs reference the parking place, never inline it. Note:
-  `memogarden-sessions` has no remote yet — until published, agent memory is the only
-  parking place for its issue-class facts.
+- **Issues in the owning repo** — mechanics live in `api#NN`, `root#NN`, `system#NN`,
+  `sessions#NN` style issues; RFCs reference the parking place, never inline it.
 - **Queues are sacred.** If a heal-queue or handoff note ranks items with operator-call
   labels (P0/P1/P2), execute the non-operator items and leave operator-call items
   queued — a queue agents jump is a queue nobody trusts.
@@ -118,19 +117,13 @@ Reading order that orients without the PRD (PRD = when you need the design deep-
 
 ## 6. Findings queue — 2026-11-29 agent-experience survey
 
-Findings from a fresh-agent pass over the workspace (2026-11-29, meta session). Queued
-for the next heal, not yet executed:
+Findings from a fresh-agent pass over the workspace (2026-11-29, meta session).
+Pruned 2026-12-01 (resolved: #2 skill stamp/links, #3 `providers/README.md`, #5
+`memogarden-api/README.md`, #9 `~/.zcode/skills/` canonical move). Remaining:
 
 1. `docs/api.md` header says "Last Updated: 2026-11-06" while documenting 11-19
    console consolidation — bump the stamp (content is current; the stamp is the debt).
-2. `memogarden-client/skills/memogarden/SKILL.md` says "Last verified against the
-   deployed system: 2026-11-07" while containing features landed 11-29 — bump stamp,
-   re-verify the verb table.
-3. `providers/` — the ingestion heart (7 importers + docling-extractor) — has no
-   README at all; every other area of the workspace is documented.
 4. `triage-model/` is missing from the AGENTS.md repository inventory.
-5. `memogarden-api/README.md` points to `api/.env.example`; actual path is
-   `memogarden-api/.env.example`.
 6. `memogarden-api/api/handlers/core.py:660-670` — relation-delete path has a
    SECURITY NOTE + TODO: deletion does not verify the actor created the relation
    (needs `created_by` + authorization check). Agent-facing write path.
@@ -139,8 +132,3 @@ for the next heal, not yet executed:
 8. `docs/testing-guide.md` etc. date to Feb 2026 (pre-dates Scopes/SSE/deltas era);
    per the doc-layering ruling these are candidates for retirement or a pointer to
    `memogarden-api/tests/README.md`.
-9. User-level skill copy `~/.zcode/skills/memogarden-development` is stale vs the
-   in-repo `.claude/skills/memogarden-development` — replace copy with symlink (already
-   heal-queue P2; listed here for completeness).
-
-Each item is small. A single heal pass could clear all nine in one sitting.
