@@ -244,52 +244,94 @@ config:
       statement email lands) — surfaced human-visible, never auto-spawned.
 
 # ==============================================================================
-# AGENT VERB SURFACE (provisional — harvested from the 2026-11-15 live run;
-# transport = daemon unix socket; agent identity mapping lands with the API)
+# AGENT VERB SURFACE (shell era, updated 2026-12-01 — memogarden-sessions
+# PRs #23–#26; two-verb control per RFC-013 §12.1 as amended 2026-11-30.
+# Transport: daemon.sock → per-session shell.sock (fs perms = access control).
+# The 2026-11-15 composition-era harvest this replaced (elements,
+# inspect_listeners, click_at, paste, type_clipboard, grant, commandeer)
+# belongs to the LEGACY daemon stack — retiring by design, do not implement
+# against it. Mechanics of record: sessions repo HANDOVER.md +
+# shell/skill/terrarium/SKILL.md (the agent-facing template).
 # ==============================================================================
-verbs_introspection:      # UNGATED — control gates input, not reads
-  content:        {tab}                      # title/url/body text (4k)
-  elements:       {tab}                      # interactive elements + indices
-                                             #   (LIMITATION: main frame only;
-                                             #   misses handler-divs — snapshot
-                                             #   verb supersedes, see gaps)
-  inspect_listeners: {tab, selector}         # DevTools getEventListeners
-  downloads:      {name}                     # captured files
-  tabs:           {name}                     # per-tab control states
-  status:         {}                         # sessions + governed set
+verbs_introspection:      # UNGATED — you can always LOOK (RFC-013 §12.4)
+  tabs:           {session}                        # ids renumber — run first
+  snapshot:       {session, tab}                   # marked-walker refs (e1..eN,
+                                                   #   data-mg-ref), values,
+                                                   #   selection state + text
+                                                   #   (main frame only)
+  content:        {session, tab}                   # body innerText (untruncated;
+                                                   #   BLIND to .value fills)
+  query:          {session, tab, selector,         # PR#24: raw-DOM matches with
+                    limit<=500, attrs<=16, html}   #   ATTRIBUTES (data-*! e.g.
+                                                   #   WhatsApp per-message
+                                                   #   data-id — scraper delta
+                                                   #   key) + bounded text; a
+                                                   #   live snapshot ref rides
+                                                   #   in `ref` (click/fill it
+                                                   #   directly)
+  wait_for:       {session, tab,                   # PR#25: exactly one of
+                    kind: text|text-gone|          #   text/text-gone/selector/
+                    selector|quiet, value,         #   quiet; in-page 250ms
+                    timeout<=60}                   #   poll; expiry = structured
+                                                   #   {ok:false, timedOut} (may
+                                                   #   still land later — re-check)
+                                                   #   quiet never settles on
+                                                   #   live SPAs
+  screenshot:     {session, tab, out?, clip?}      # PR#26: CDP capture → PNG;
+                                                   #   default into <session>/
+                                                   #   screenshots/ — ALREADY a
+                                                   #   custody stream (drains as
+                                                   #   Attachment facts)
 
-verbs_dispatch:           # GATED — agent-held tabs only; refusals logged
-  navigate:       {tab, url}                 # POLICY PENDING (§12.6): entry/
-                                             #   public URLs only — direct goto
-                                             #   of authed deep-links trips bank
-                                             #   session-integrity defenses
-                                             #   (logged a user out, verified)
-  fill:           {tab, selector, value}
-  click:          {tab, selector}
-  click_at:       {tab, index}               # from the elements enumeration
-  paste:          {tab, selector}            # clipboard -> field INSIDE the
-                                             #   browser (bypasses paste-block;
-                                             #   only char count returns)
-  type_clipboard: {tab, selector}            # TRUSTED keystrokes (isTrusted=
-                                             #   true, 45ms) — defeats
-                                             #   keystroke-buffer auth (UOB);
-                                             #   secret lives in daemon memory
-                                             #   only, agent sees char count
+verbs_control:            # the TWO-VERB machine (§12.1 as amended 2026-11-30:
+                          #   asymmetry = hierarchy, not the verb set)
+  use:            {session, tab, reason?, wait?}   # open→acquire (operator
+                                                   #   pinged); operator-held→
+                                                   #   QUEUES (wait=None blocks
+                                                   #   until their release; N =
+                                                   #   withdraw after N s; 0 =
+                                                   #   queue non-blocking);
+                                                   #   agent-held→noop
+  release:        {session, tab}                   # let go → open; while only
+                                                   #   queued: withdraws the ask
+  new_tab:        {session, url?, reason?}         # born agent-held (a `use`
+                                                   #   at birth — no ask needed)
+  close_tab:      {session, tab}                   # agent-HELD only (closing is
+                                                   #   destructive, not "light")
+
+verbs_dispatch:           # GATED — refused ONLY on operator-held tabs; open
+                          #   tabs accept light, non-exclusive input
+                          #   (refusals are facts: dispatch_refused)
+  navigate:       {session, tab, url}              # POLICY PENDING (§12.6):
+                                                   #   direct goto of authed
+                                                   #   deep-links trips bank
+                                                   #   session-integrity
+                                                   #   defenses (verified) —
+                                                   #   in-app clicks only there
+  fill:           {session, tab, target, value}    # native value setter —
+                                                   #   React controlled inputs
+                                                   #   commit; fires input/change
+  click:          {session, tab, target}           # target = eN ref | CSS
+  press_key:      {session, tab, key,              # real keystrokes (isTrusted) —
+                    modifiers?, target?}           #   slider-bound/masked
+                                                   #   inputs; printable chars
+                                                   #   insert w/o keydown
+  set_files:      {session, tab, target,           # CDP DOM.setFileInputFiles;
+                    paths, index?}                 #   change events fire; fails
+                                                   #   honestly if DevTools open
 
 verbs_operator_only:      # never exposed to agents (sovereignty)
-  open / close / daemon start / daemon stop / grant / commandeer
+  open / close / dehydrate / rehydrate / cull / begin / scope  # lifecycle (JS CLI)
+  note:           {session, tab, reason}           # the operator's late grab
+                                                   #   note (typed AFTER a
+                                                   #   one-click take-over)
+  # grant / commandeer / request_tab RETIRED 2026-11-30 (verb bloat —
+  # use/release + the hierarchy subsume them)
 
-# RESOLVED (2026-11-16 slice, verified in verbs smoke):
-#   snapshot {tab}: a11y-ish tree with STABLE REFS, all frames (cross-origin
-#     included); refs addressable as target='ref:eN' or bare 'eN'/'f1eN' —
-#     supersedes the elements/click_at pair as primary introspection
-#   frames: every dispatch verb loops main frame -> all other frames
-#   wait_for {tab, text|selector, timeout}: per-frame polling
-#   new_tab/close_tab: Exhibit B branching; agent-created tabs auto-grant
-#     to the agent; agents close only agent-held tabs
-#   screenshot {tab, full_page}: PNG into <session>/screenshots/
 # REMAINING:
 #   - navigation policy encoding: entry-only goto vs in-app click graph
-#     (RFC-013 §12.6 deferred)
-#   - operator UI surface for send/grant/commandeer (deferred with the
-#     operator->agent handover affordance)
+#     (RFC-013 §12.6 deferred — authed SPAs are in-app clicks only today)
+#   - full CDP accessibility snapshot: DEFERRED until `query` proves
+#     insufficient (iframes are unreachable in snapshot/query today)
+#   - MCP adapter + Core document-facts wiring: deferred until the verb
+#     cluster landed (it has — #23–#26, 2026-11-30/12-01)
