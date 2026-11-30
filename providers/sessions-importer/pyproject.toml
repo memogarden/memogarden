@@ -1,7 +1,7 @@
 [tool.poetry]
 name = "sessions-importer"
 version = "0.1.0"
-description = "MemoGarden sessions Importer — drain the browser session staging cache into Soil as Attachment facts (RFC-013 §8)"
+description = "MemoGarden sessions Importer — drain the browser session staging cache into Soil as File facts (RFC-013 §8)"
 authors = ["MemoGarden Contributors"]
 readme = "README.md"
 packages = [{include = "sessions_importer"}]

@@ -1,4 +1,4 @@
-"""Integrity verification: Attachment facts vs the files on disk.
+"""Integrity verification: File facts vs the files on disk.
 
 The store is content-addressed and the facts carry each file's sha256, so
 mutation detection is a full re-hash: every fact's file must exist and hash
@@ -37,7 +37,7 @@ class VerifyReport:
         return len(self.missing) + len(self.mutated) + len(self.orphaned)
 
     def summary(self) -> str:
-        lines = [f"Checked {self.checked} Attachment facts: {self.ok} ok, {self.problems} problem(s)."]
+        lines = [f"Checked {self.checked} File facts: {self.ok} ok, {self.problems} problem(s)."]
         for uuid, path in self.missing:
             lines.append(f"  MISSING  {uuid}: {path}")
         for uuid, path, detail in self.mutated:
@@ -48,12 +48,12 @@ class VerifyReport:
 
 
 def verify_attachments(soil: Soil, store_root: Path) -> VerifyReport:
-    """Re-hash every Attachment fact's file; list orphaned files. Read-only."""
+    """Re-hash every File fact.s file; list orphaned files. Read-only."""
     report = VerifyReport()
     root = Path(store_root)
 
     with soil:
-        facts = soil.list_items(_type="Attachment", limit=1_000_000)
+        facts = soil.list_items(_type="File", limit=1_000_000)
 
     claimed: set[str] = set()
     for fact in facts:

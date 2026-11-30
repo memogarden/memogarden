@@ -494,7 +494,7 @@ class GmailProvider:
             )
 
     def create_relations(self, fact) -> list:
-        """Containment + threading: an Attachment fact links `contained_by`
+        """Containment + threading: a File fact links `contained_by`
         its email; an Email fact gets replies_to when it replies to a
         stored mail — and, reverse-linked, when stored replies await this
         fact.
@@ -524,9 +524,9 @@ class GmailProvider:
                 metadata=None,
             )
 
-        # Attachments (RFC-012 §4.9): contained_by the email that carried
+        # Files (RFC-012 §4.9; type renamed from Attachment 2026-11-30): contained_by the email that carried
         # them — same relation the retired CLI pass used to create.
-        if (getattr(fact, "_type", "") or "") == "Attachment":
+        if (getattr(fact, "_type", "") or "") == "File":
             parent = (fact.metadata or {}).get("email_uuid")
             if parent:
                 relations.append(_relation("contained_by", fact.uuid, parent))

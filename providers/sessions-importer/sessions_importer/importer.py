@@ -5,7 +5,7 @@ staging dirs (<sessions_root>/<name>/{downloads,screenshots}) and appends
 fact-shaped events (§12.1 control/lifecycle vocabulary + page_visited)
 to events.jsonl. This provider drains BOTH:
 
-- staged files -> gmail-parity Attachment facts in MemoGarden's shared
+- staged files -> gmail-parity File facts in MemoGarden's shared
   content-addressed store, then the staged copy is deleted. The cache is
   a STAGING AREA, not a residence: steady state is drained and
   near-empty (register D-3: zero local retention post-drain; undrained
@@ -26,12 +26,12 @@ Drain semantics (register B2/B3/B6 + C3/C4):
   files contain duplicate seq values across pre-fix daemon restarts, so
   the drain re-reads each file and probes every line — cheap at this
   scale, and exact for both legacy and new files.
-- download_captured is FILTERED (D2): it folds into the Attachment
+- download_captured is FILTERED (D2): it folds into the File
   fact's metadata and never becomes its own fact.
 
 Provenance (register C1/D2): the download_captured event carries
 url/captured_at/downloaded_by/size/content_type; the drain folds it into
-the Attachment fact's metadata. Files captured before provenance existed
+the File fact.s metadata. Files captured before provenance existed
 (mtime-only) drain with captured_at from the file and url=None.
 """
 
@@ -58,7 +58,7 @@ PARTIAL_SUFFIXES = (".crdownload", ".part", ".tmp")
 # Staged artifact dirs that drain, and their metadata.stream values.
 STREAM_DIRS = (("downloads", "downloads"), ("screenshots", "screenshots"))
 
-# D2: folded into Attachment metadata — never mirrored as a fact.
+# D2: folded into File metadata — never mirrored as a fact.
 EVENTS_SKIP = ("download_captured",)
 
 
@@ -405,7 +405,7 @@ class SessionsImporter:
         slice (backfill mandate, register C5). UNIQUE(kind, source,
         target) + the NOT EXISTS probe make reruns no-ops.
 
-        The scan is typed: this importer only writes Attachment, SessionEvent
+        The scan is typed: this importer only writes File, SessionEvent
         and PageVisit facts, and `json_extract(metadata, …)` alone forces a
         read of every item row's metadata — past every email body. The
         type filter lets it use the item type index (measured on the
@@ -415,7 +415,7 @@ class SessionsImporter:
         session = manifest["name"]
         rows = soil._get_connection().execute(
             """SELECT uuid FROM item
-               WHERE _type IN ('Attachment', 'SessionEvent', 'PageVisit')
+               WHERE _type IN ('File', 'SessionEvent', 'PageVisit')
                  AND json_extract(metadata, '$.session') = ?
                  AND json_extract(metadata, '$.provider') = 'memogarden-sessions'
                  AND NOT EXISTS (
@@ -511,7 +511,7 @@ class SessionsImporter:
         makes at-least-once replay harmless.)"""
         row = soil._get_connection().execute(
             """SELECT uuid FROM item
-               WHERE _type = 'Attachment'
+               WHERE _type = 'File'
                  AND json_extract(metadata, '$.session') = ?
                  AND json_extract(data, '$.sha256') = ?
                LIMIT 1""",
@@ -529,7 +529,7 @@ class SessionsImporter:
         now = _iso(time.time())
         mime = (event or {}).get("content_type") or _guess_mime(staged.name)
         return {
-            "type": "Attachment",
+            "type": "File",
             "canonical_at": captured_at,
             "data": {
                 "filename": staged.name,
@@ -551,7 +551,7 @@ class SessionsImporter:
                 "url": (event or {}).get("url"),
                 # the daemon's _save_download emits actor= (custody.cjs) —
                 # the drain read only downloaded_by= and stamped every
-                # Attachment 'unknown' (flagged by slice-1's renderer, fixed
+                # downloaded_by 'unknown' (flagged by slice-1's renderer, fixed
                 # at the drain side 2026-11-30); actor fallback keeps both
                 # field generations draining correctly.
                 "downloaded_by": (event or {}).get("downloaded_by")

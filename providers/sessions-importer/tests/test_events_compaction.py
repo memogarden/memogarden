@@ -128,5 +128,5 @@ def test_downloaded_by_falls_back_to_actor(provider, make_session, drain):
 
     facts = drain()
 
-    att = next(f for f in facts if f._type == "Attachment")
+    att = next(f for f in facts if f._type == "File")
     assert att.metadata["downloaded_by"] == "operator"

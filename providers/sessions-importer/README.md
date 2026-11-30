@@ -22,7 +22,7 @@ Decisions of record: `plan/rfc_013_ingestion_decision_register.md`
   before yielding; a replay never duplicates a fact.
 - **Provenance folded** (D2/C1): the daemon's `download_captured` event
   (url, captured_at, downloaded_by, size, content type) becomes the
-  Attachment fact's metadata. Pre-provenance files drain with
+  File fact's metadata. Pre-provenance files drain with
   `captured_at` from file mtime, `url=None`, `downloaded_by=unknown`.
 - **Partials untouched** (B6): `.crdownload` / `.part` / `.tmp` skipped.
 - **Loss-free** (D-3): undrained captures are never evicted; the cache

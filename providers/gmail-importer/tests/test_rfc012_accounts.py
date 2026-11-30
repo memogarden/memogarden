@@ -318,7 +318,7 @@ class TestAttachmentRouting:
         assert by_email[legacy_uuid]["metadata"]["account"] is None
         # persistence stays the runtime's job
         with soil:
-            assert soil.list_items(_type="Attachment", limit=10) == []
+            assert soil.list_items(_type="File", limit=10) == []
         store_yielded(soil, items)  # runtime simulation accepts the shape
 
     def test_account_filter_scopes_candidates(self, routed_soil, tmp_path):

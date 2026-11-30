@@ -212,7 +212,7 @@ class TestRevisionAndArtifacts:
             "http://f.example/x", "F", "2026-11-16T01:00:00+00:00",
             {"sha256": "ab" * 32, "size": 5, "content_path": "/tmp/x.xml"},
         )
-        assert fact["type"] == "Attachment"
+        assert fact["type"] == "File"
         assert fact["metadata"]["artifact"] == "feed-response"
         assert fact["metadata"]["feed"] == "http://f.example/x"
         assert fact["data"]["content_path"] == "/tmp/x.xml"

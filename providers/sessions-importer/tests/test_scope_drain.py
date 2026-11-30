@@ -50,7 +50,7 @@ def test_scoped_session_stamps_all_fact_kinds(provider, make_session, drain):
     facts = drain()
 
     kinds = {f._type: f for f in facts}
-    assert set(kinds) == {"Attachment", "PageVisit", "SessionEvent"}
+    assert set(kinds) == {"File", "PageVisit", "SessionEvent"}
     for fact in facts:
         assert fact.metadata["scopes"] == [HOUSEHOLD], fact._type
 

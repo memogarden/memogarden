@@ -143,7 +143,7 @@ class AttachmentExtractor:
                         json_extract(metadata, '$.gmail_message_id') AS mid,
                         json_extract(data, '$.filename') AS filename
                  FROM item
-                 WHERE _type = 'Attachment'"""
+                 WHERE _type = 'File'"""
         params: list = []
         if account_filter is not None:
             sql += " AND json_extract(metadata, '$.account') = ?"
@@ -309,7 +309,7 @@ class AttachmentExtractor:
         now = datetime.now(timezone.utc).isoformat()
         self._log(f"prepared {filename} -> {rel_path} (sha256 {digest[:12]}...)")
         return {
-            "type": "Attachment",
+            "type": "File",
             "data": {
                 "filename": filename,
                 "mime_type": part.get("mimeType", ""),

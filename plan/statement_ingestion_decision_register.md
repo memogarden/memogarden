@@ -11,7 +11,7 @@ recommendation; silence in a review pass adopts the recommendation.
 
 - **The ingestion stage is LIVE.** `memogarden-docling` worker + the
   `~/Documents` watch (trial): 375 PDFs/118 MB ingested as Triage-scoped
-  `Attachment` facts, converted to Core `Artifact` entities (markdown,
+  `File` facts (renamed from `Attachment` 2026-11-30, see Addendum B1), converted to Core `Artifact` entities (markdown,
   provenance-linked). Ops record:
   `~/sysinfo/incidents/2026-11-26-memogarden-docling-documents-ingest.md`.
 - **Engine decided by experiment**: Docling 2.153.0 over
@@ -19,7 +19,7 @@ recommendation; silence in a review pass adopts the recommendation.
   integrity 0% vs 17% damaged; scans comparable) —
   `~/sysinfo/incidents/2026-11-26-doclayout-engine-comparison.md`.
 - **The larger corpus still waits**: 4,904 PDFs (2.1 GB) already stored as
-  `Attachment` facts from gmail + sessions; none extracted yet. The trial
+  `File` facts from gmail + sessions; none extracted yet. The trial
   covers `~/Documents` only; the AttachmentStore backfill pass is one
   slice away (same extractor logic, heartbeat-scheduled).
 - **Prerequisites all shipped**: RFC-011 labels/policies, SG-9 (fact-level;
@@ -107,7 +107,7 @@ type. What shipped in the trial:
   capped at 400k chars with an `extraction.truncated` flag),
   `content_type` (`text/markdown`; this pre-existing required field IS
   the mimetype field — it describes the artifact's own content, while the
-  source PDF's mime lives on the `Attachment` fact).
+  source PDF's mime lives on the `File` fact).
 - Provenance: `data.source = {attachment_uuid, sha256, origin_path}` —
   mirrors SG-9's marker convention. Reverse lookups query
   `json_extract(data,'$.source.attachment_uuid')`. The
@@ -184,7 +184,7 @@ local/trusted restriction). Stored as Artifact `data.category` /
 `unknown`-category or unclassified Artifacts get **Triage** scope and
 join the triage queue (the review selection — same flow as every other
 untrusted item). Classified Artifacts **inherit their source's scope**
-(SG-9-style via `data.scopes` from the source Attachment's labels).
+(SG-9-style via `data.scopes` from the source File's labels).
 Invariant: **a derived Artifact is never more visible than its source,
 and never less reviewed than an unclassified item.** Trial phase: all
 Artifacts are Triage (nothing is classified yet).
@@ -244,7 +244,7 @@ Ratified by operator ruling during the access-interface and stage-2
 engagements (silent-adopt applies as before). Shipped same-day unless noted.
 
 ### A1 — Ontology split: Document (generated) vs Artifact (created)
-The chain is now **File (Attachment fact) → Document fact → Artifact**:
+The chain is now **File fact → Document fact → Artifact** (file tier renamed from `Attachment` 2026-11-30, Addendum B1):
 - **Document** (new fact type, `document.schema.json`): the ENGINE's
   structured output for one ingested file — generated, supersedable,
   never hand-edited. Bytes in the content-addressed store (sha-bound
@@ -303,3 +303,68 @@ candidate transactions → reconciliation).
 
 **END OF ADDENDUM**
 
+
+---
+
+## Addendum — 2026-11-30 (Attachment → File rename; schema two-layer SOP)
+
+Ratified by operator ruling during the triage-model engagement ("Let's
+rename Attachment to File here to prevent future confusion… payoff is
+semantic, not behavioral; run the backfill and hold off on further schema
+changes until that is done"). Shipped same-day.
+
+### B1 — Fact-type rename: `Attachment` → `File`
+The soil fact type `_type='Attachment'` is now `File`. Rationale: the name
+implied contained-by-another-item, but containment is the `contained_by`
+**relation's** job; the fact is the FILE-TIER record — bytes in the
+content-addressed store plus metadata — whatever the source (email part,
+browser download, folder watch). All 44,754 rows (12,824 live / 31,930
+superseded) retyped in one transaction, including superseded history
+(supersedes-chain consistency). Pre-approved enabling facts: `compute_hash`
+covers `data` only (no hash impact); no CHECK constraint on `_type`; no
+`item_fts` UPDATE trigger (lexical index untouched; `data` unchanged);
+`item_change_update` fires per row → 44,754 change_log rows, skipped by the
+search catch-up via the `index_state.json` watermark; `search_meta.json`
+type strings patched in place — chunk text is `data`-derived so vectors and
+the embed hash cache stay valid (NO re-embed). `?type=Attachment` remains
+accepted forever as an alias (the `?type=` gate silently drops unknown
+values, which would otherwise degrade to "all types"). `AttachmentStore`
+(class), `MEMOGARDEN_ATTACHMENT_STORE` (env), and the `attachments/` store
+dir are storage names — NOT the fact type; unchanged. `File` is not added
+to `BASELINE_ITEM_TYPES` (semantic add verb) — same posture as before.
+Full sweep inventory: api (735 tests), system (345), search (17), gmail
+(111) / rss (68) / sessions (35, incl. the terrarium `items parity` JS
+contract — memogarden-sessions `shell/src/items.cjs` emits the type string)
+providers, docling, artilab (comments), triage-model, schemas comments,
+docs, AGENTS/CLAUDE.
+
+### B2 — Metadata + containment conventions (recorded for consistency)
+- The FILE FACT's metadata is the home for acquisition provenance —
+  including future transport-level details (inline-vs-attachment
+  disposition, Content-ID) if ever fetched. The `contained_by` relation row
+  stays BARE (structural edge; `system_relation.evidence/metadata JSON`
+  columns exist but stay unused until a consumer needs them).
+- Email facts carry only the summary pair
+  `attachment_count`/`attachment_filenames` — never per-part detail; gmail
+  part ids live on the File fact (`gmail_message_id`, `gmail_attachment_id`).
+- Containment representation (unchanged, now documented): `contained_by`
+  system_relation = the edge (gmail provider.py ~:527); `metadata.email_uuid`
+  = the denormalized pointer used for coverage scans and relation planning;
+  relations pin capture-time versions (system#11) and resolve forward via
+  supersedes; folder files (docling watch) have NO contained_by — lineage
+  = Document → Artifact derivation.
+- Codified in `schemas/types/facts/file.schema.json` → `provenanceProfile`.
+
+### B3 — Backfill metrics (migration of 2026-11-30)
+(filled at completion — see sysinfo incident
+`2026-11-30-attachment-file-rename.md` for the live tracking record)
+
+### B4 — Two-layer schema SOP
+Documented in `schemas/README.md`: every entity & fact type MUST exist in
+BOTH layers — `schemas/sql/*.sql` (storage seed a fresh install initializes
+from; executescript'd at boot) and `schemas/types/{facts,entities}/*.schema.json`
+(descriptive shape contract; not runtime-enforced). A type missing from
+either layer is a bug; `file.schema.json` closed the oldest gap. Stale DDL
+comments in `soil.sql` corrected in the same slice.
+
+**END OF ADDENDUM**

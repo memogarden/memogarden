@@ -107,7 +107,7 @@ class TestAttachmentExtractor:
         assert api.fetched_messages == ["18abc123"]  # via stored gmail_message_id
         assert len(items) == 1
         item = items[0]
-        assert item["type"] == "Attachment"
+        assert item["type"] == "File"
         assert item["data"]["filename"] == "invoice.pdf"
         assert item["data"]["sha256"]
         assert item["metadata"]["email_uuid"] == email_uuid
@@ -123,7 +123,7 @@ class TestAttachmentExtractor:
 
         # and nothing was persisted by the extractor itself
         with importer.soil:
-            assert importer.soil.list_items(_type="Attachment", limit=10) == []
+            assert importer.soil.list_items(_type="File", limit=10) == []
             rows = importer.soil._get_connection().execute(
                 "SELECT count(*) AS n FROM system_relation WHERE kind = 'contained_by'"
             ).fetchone()
@@ -177,7 +177,7 @@ class TestAttachmentExtractor:
         items, _ = _drain(importer, store, FakeAttachmentApi())
         store_yielded(importer.soil, items)
         with importer.soil:
-            facts = importer.soil.list_items(_type="Attachment", limit=10)
+            facts = importer.soil.list_items(_type="File", limit=10)
             conn = importer.soil._get_connection()
             conn.execute("DELETE FROM system_relation WHERE source = ?", (facts[0].uuid,))
             conn.execute("DELETE FROM item WHERE uuid = ?", (facts[0].uuid,))
@@ -225,7 +225,7 @@ class TestAttachmentExtractor:
         assert stats["downloaded"] == 0
         assert items == []
         with importer.soil:
-            assert importer.soil.list_items(_type="Attachment", limit=10) == []
+            assert importer.soil.list_items(_type="File", limit=10) == []
 
     def test_deleted_at_source_email_skipped(self, importer_with_email, store):
         from gmail_importer.gmail_api import GmailApiError
@@ -267,7 +267,7 @@ class TestAttachmentExtractor:
         assert api2.fetched_messages == []        # zero network
         with importer.soil:
             # still exactly one live attachment fact per instance
-            live = [f for f in importer.soil.list_items(_type="Attachment", limit=10)
+            live = [f for f in importer.soil.list_items(_type="File", limit=10)
                     if not f.superseded_by]
         assert len(live) == 1
         assert live[0].metadata["email_uuid"] == email_uuid  # original parent kept

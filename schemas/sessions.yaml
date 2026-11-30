@@ -150,7 +150,7 @@ lifecycle_facts:          # per session
                                 #   captured_at, downloaded_by (arbiter tab
                                 #   state: operator|agent|unknown), session,
                                 #   machine. The drain folds this event into
-                                #   the Attachment fact's metadata (gmail-
+                                #   the File fact's metadata (gmail-
                                 #   parity kind; D2) — never a separate fact.
                                 #   Drain path PROVEN live on UOB (2026-11-18:
                                 #   first real drain, sha256-verified).
@@ -173,7 +173,7 @@ lifecycle_facts:          # per session
 #                 partials (.crdownload/.part/.tmp) never drain
 #                 loss-free: undrained captures are never evicted (D-3)
 #                 zero local retention post-drain; empty dirs pruned (F2)
-#   fact shape:   gmail-parity Attachment; data {filename, mime_type, size,
+#   fact shape:   gmail-parity File; data {filename, mime_type, size,
 #                 sha256, title, content_path}; metadata {provider=
 #                 memogarden-sessions, source=browser_session, stream=
 #                 downloads|screenshots, session, machine, account=<session>,
@@ -189,7 +189,7 @@ lifecycle_facts:          # per session
 #                 heartbeat drains if the trigger misses or Core was down.
 #   planned streams: PageVisit facts (per-navigation, ALL sessions — C3) and
 #                 the full §12.1 SessionEvent mirror incl. refusals (C4);
-#                 download_captured is folded into Attachment metadata and
+#                 download_captured is folded into File metadata and
 #                 never mirrored as a SessionEvent (D2).
 #                 BOTH IMPLEMENTED 2026-11-19 (provider e29f438; daemon visit
 #                 capture 73f8a03): events re-read per run with (session,

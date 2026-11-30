@@ -13,10 +13,10 @@ Design: plan/rss_provider_research.md (decisions recorded 2026-11-16).
   wall-clock budget (the runtime has no timeout — a hung sync would hold the
   single-flight lock until restart, so bounded sockets + budget are
   mandatory), 410 → gone, 404 streak → tombstone, Retry-After honored.
-- New entries yield as Entry facts; a raw-response Attachment fact lands with
+- New entries yield as Entry facts; a raw-response File fact lands with
   them (provenance, decision §8.2); publisher edits yield revision Note
   facts (§8.3); opted-in feeds additionally fetch one page per new entry as
-  article Attachment facts (§4.5).
+  article File facts (§4.5).
 - Per-feed failures are swallowed (gmail _fetch_batch pattern): there is no
   partial-success run status, so the state store records per-feed health and
   only a wholesale failure raises.
@@ -182,11 +182,11 @@ class RssProvider:
 
     def create_relations(self, fact) -> list:
         """Link yielded facts to their parents (contained_by), mirroring the
-        Attachment→Email and Note→Task precedents:
+        File→Email (ex-Attachment) and Note→Task precedents:
             Entry      -> Subscription (by metadata.feed = data.xml_url)
             Note       -> Entry         (revision notes, by feed + entry_id)
-            Attachment -> Subscription (feed-response archives, by feed)
-            Attachment -> Entry         (article archives, by feed + entry_id)
+            File -> Subscription (feed-response archives, by feed)
+            File -> Entry         (article archives, by feed + entry_id)
         Resolutions are projected json_extract lookups against the runtime's
         already-committed rows (the per-fact commit contract)."""
         kind = getattr(fact, "_type", None)
@@ -212,7 +212,7 @@ class RssProvider:
                 " ORDER BY canonical_at ASC LIMIT 1",
                 (feed_url, metadata["entry_id"]),
             )
-        elif kind == "Attachment" and feed_url and metadata.get("artifact"):
+        elif kind == "File" and feed_url and metadata.get("artifact"):
             if metadata["artifact"] == "feed-response":
                 target_query = (
                     "SELECT uuid FROM item WHERE _type = 'Subscription'"
@@ -426,7 +426,7 @@ class RssProvider:
         now: datetime,
     ) -> Iterator[dict]:
         """Yield new Entry facts, revision Notes, the archived-response
-        Attachment, and (for opted-in feeds) article Attachments; then reset
+        Files, and (for opted-in feeds) article Files; then reset
         the feed's health and advance its schedule."""
         realized_at = now.isoformat()
         new_entries = []

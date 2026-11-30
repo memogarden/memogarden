@@ -47,7 +47,7 @@ class TestVerify:
     def test_mutated_file_detected(self, extracted):
         importer, store = extracted
         with importer.soil:
-            fact = importer.soil.list_items(_type="Attachment", limit=1)[0]
+            fact = importer.soil.list_items(_type="File", limit=1)[0]
         path = store.root / fact.data["content_path"]
         path.write_bytes(b"%PDF-1.4 TAMPERED CONTENT")
         report = verify_attachments(importer.soil, store.root)
@@ -58,7 +58,7 @@ class TestVerify:
     def test_missing_file_detected(self, extracted):
         importer, store = extracted
         with importer.soil:
-            fact = importer.soil.list_items(_type="Attachment", limit=1)[0]
+            fact = importer.soil.list_items(_type="File", limit=1)[0]
         (store.root / fact.data["content_path"]).unlink()
         report = verify_attachments(importer.soil, store.root)
         assert len(report.missing) == 1
@@ -80,7 +80,7 @@ class TestVerify:
         soil = importer.soil
         with soil:
             soil.create_fact(Fact(
-                uuid=generate_soil_uuid(), _type="Attachment",
+                uuid=generate_soil_uuid(), _type="File",
                 realized_at=datetime.now(timezone.utc).isoformat(),
                 canonical_at=datetime.now(timezone.utc).isoformat(),
                 fidelity="full", data={"filename": "x.pdf"}, metadata={},

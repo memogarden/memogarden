@@ -11,7 +11,7 @@ incident (2026-11-26-memogarden-docling-documents-ingest.md).
 ```
 ~/Documents/*.pdf (watch, minute timer memogarden-docling-ingest.{service,timer}, flock)
   1. sha256 → content-addressed copy (AttachmentStore: <h2>/<h4>/<sha>.pdf)
-  2. Attachment fact (Soil) — gmail shape, provider=docling, scopes=[Triage]
+  2. File fact (Soil) — gmail shape, provider=docling, scopes=[Triage]
   3. mirror to ingested/ (relative path preserved)
   4. docling worker (unix socket, content-agnostic, memogarden-docling repo)
   5. Document fact (Soil, _type=Document) — engine output, store-ref JSON

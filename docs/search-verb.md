@@ -153,7 +153,7 @@ Implemented the `search` verb for semantic search and discovery across entities 
 
 `index_lag` appears only when a semantic plane shaped the answer
 (`strategy` is `semantic` or `hybrid`): how many indexed-type items
-(Email, Attachment, Note, Entry, Event) changed after the watermark the
+(Email, File, Note, Entry, Event) changed after the watermark the
 semantic index reflects. The index only catches up when the embed daemon
 wakes, so `0` means current and a non-zero figure means recently created
 or superseding items may be missing from the ranking. Relabels and

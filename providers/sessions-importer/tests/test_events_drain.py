@@ -94,4 +94,4 @@ def test_mixed_drain_files_and_events(provider, make_session, drain):
 
     facts = drain()
     kinds = sorted(f._type for f in facts)
-    assert kinds == ["Attachment", "SessionEvent"]
+    assert kinds == ["File", "SessionEvent"]

@@ -1,0 +1,22 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "$id": "https://schemas.memogarden.net/items/file.schema.json",
+ "title": "File (fact)",
+ "description": "The FILE-TIER record: bytes in the content-addressed store (sha256-bound) plus their metadata. Type renamed from 'Attachment' to 'File' (2026-11-30 operator ruling): 'Attachment' implied contained-by-another-item, but containment is the contained_by RELATION's job — an email-attached file, a browser download, and a folder-watched document are all Files; only their provenance metadata differs. Containment: providers create a contained_by system_relation edge (File -> Email / Entry / Subscription / session parent); gmail additionally denormalizes metadata.email_uuid (the coverage-scan + relation-planning pointer). Relations pin capture-time versions (system#11) — readers resolve forward through supersedes; folder files (docling watch) have no container at all — their lineage runs through Document -> Artifact derivation. SCHEMAS IN THIS FAMILY ARE DESCRIPTIVE — insert is not enforced; the runtime is indifferent (_type is a string).",
+ "type": "object",
+ "properties": {
+  "_type": { "const": "File" },
+  "filename": { "type": "string", "description": "Original file name (gmail part filename / staged name / watch-folder name)" },
+  "mime_type": { "type": "string", "description": "Mimetype as captured (gmail part mimeType / guessed / hardcoded per source)" },
+  "size": { "type": "integer", "description": "Byte size of the store bytes" },
+  "sha256": { "type": "string", "description": "SHA256 of the store bytes — the idempotency key and integrity reference" },
+  "content_path": { "type": "string", "description": "Store-relative path of the bytes (shard digest[:2] convention, AttachmentStore)" },
+  "title": { "type": "string", "description": "Searchable display name — every writer sets it (gmail: = filename; docling: filename stem)" }
+ },
+ "required": ["filename", "mime_type", "size", "sha256", "content_path", "title"],
+ "additionalProperties": false,
+ "provenanceProfile": {
+  "type": "object",
+  "description": "Documentation profile (not data): metadata is NOT validated (soil.sql: 'Provider-specific metadata'). CONVENTION (operator, 2026-11-30): the FILE FACT's metadata is the home for acquisition provenance — including transport-level details (inline-vs-attachment disposition, Content-ID) if ever fetched. The contained_by relation row stays BARE (structural edge only; evidence/metadata columns exist but stay unused until a consumer needs them). Email facts carry only the summary pair attachment_count/attachment_filenames — never per-part detail. Writer variants observed: gmail = {provider:'google', source:'gmail_api', email_uuid, gmail_message_id, gmail_attachment_id, account, storage_root, fetched_at}; memogarden-sessions = {provider:'memogarden-sessions', source:'browser_session', stream, session, machine, account, url, downloaded_by, captured_at, drained_at, storage_root, scopes?}; docling = {provider:'docling', source:'documents_watch', storage_root, fetched_at, origin_path, scopes:[Triage]}."
+ }
+}

@@ -141,7 +141,7 @@ metadata:
 # ==============================================================================
 # contained_by   Entry --contained_by--> Subscription   (its feed)
 # contained_by   Note (revision) --contained_by--> Entry (publisher edits)
-# contained_by   Attachment --contained_by--> Entry     (full-fetched article)
+# contained_by   File --contained_by--> Entry     (full-fetched article)
 
 # ==============================================================================
 # canonical_at RULE

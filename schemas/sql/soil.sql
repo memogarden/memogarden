@@ -6,7 +6,8 @@
 -- - item: Polymorphic timeline with JSON data field
 -- - system_relation: Immutable structural facts
 -- - change_log: Trigger-maintained write feed (monotonic seq per DB)
--- - Type-specific schemas in /schemas/types/items/*.schema.json
+-- - Type-specific shape contracts in /schemas/types/{facts,entities}/*.schema.json
+--   (two-layer SOP: storage seed here, contract there — see schemas/README.md)
 
 -- ============================================================================
 -- SCHEMA METADATA
@@ -30,7 +31,7 @@ INSERT OR IGNORE INTO _schema_metadata VALUES
 
 CREATE TABLE IF NOT EXISTS item (
     uuid TEXT PRIMARY KEY,              -- soil_ prefix
-    _type TEXT NOT NULL,                -- 'Note', 'Message', 'Email', etc.
+    _type TEXT NOT NULL,                -- 'Note', 'Message', 'Email', 'File' (ex-Attachment), etc.
     realized_at TEXT NOT NULL,          -- ISO 8601 (system time)
     canonical_at TEXT NOT NULL,         -- ISO 8601 (user time)
     integrity_hash TEXT,                -- SHA256 of content
@@ -38,7 +39,8 @@ CREATE TABLE IF NOT EXISTS item (
     superseded_by TEXT,
     superseded_at TEXT,
     
-    -- Type-specific data (validated by /schemas/types/items/{_type}.schema.json)
+    -- Type-specific data (shape contract: /schemas/types/facts/{_type}.schema.json —
+    -- descriptive, not runtime-enforced; see schemas/README.md)
     data JSON NOT NULL,
     
     -- Provider-specific metadata (not validated)

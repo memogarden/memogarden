@@ -504,7 +504,7 @@ def load_attachment(soil, att_uuid: str):
     conn = soil._get_connection()
     return conn.execute(
         "SELECT uuid, data, metadata FROM item "
-        "WHERE _type = 'Attachment' AND uuid IN (?, ?)",
+        "WHERE _type = 'File' AND uuid IN (?, ?)",
         (uid_plain(att_uuid), uid_prefixed(att_uuid)),
     ).fetchone()
 

@@ -9,7 +9,7 @@ deferred so they cannot clog the pipeline, and ingested during idle
 periods; new documents always go first):
 
   Phase 1 (fresh)   — new PDFs in the watch root: sha256 → AttachmentStore
-                      copy → `Attachment` fact (Triage, trial phase) → move
+                      copy → `File` fact (renamed from Attachment 2026-11-30) (Triage, trial phase) → move
                       to the `ingested/` mirror → convert if small. Large
                       files (> DOCLING_MAX_PAGES) get their fact + mirror
                       slot and are DEFERRED.
@@ -24,7 +24,7 @@ periods; new documents always go first):
                       monster. The client timeout for a large conversion
                       scales with its page count so it can complete.
 
-`Attachment` fact shape mirrors the gmail facts (filename, mime_type,
+`File` fact (renamed from Attachment 2026-11-30) shape mirrors the gmail facts (filename, mime_type,
 size, sha256, title, content_path) with metadata.provider="docling",
 metadata.source="documents_watch", metadata.scopes=[Triage] (trial phase —
 unclassified content, operator decision 2026-11-26).
@@ -136,7 +136,7 @@ def triage_scope_uuid(core) -> str | None:
 def fact_exists_for_sha(soil, sha: str) -> str | None:
     row = soil._get_connection().execute(
         """SELECT uuid FROM item
-           WHERE _type = 'Attachment'
+           WHERE _type = 'File'
              AND json_extract(data, '$.sha256') = ?
              AND json_extract(metadata, '$.source') = 'documents_watch'""",
         (sha,),
@@ -195,7 +195,7 @@ def make_document_fact(soil, resp: dict, attachment_uuid: str, filename: str,
 
     The DoclingDocument JSON bytes go into the content-addressed store
     (sha-bound, like the source PDF); the fact is the hash-bound record —
-    mirroring the Attachment pattern keeps multi-megabyte engine payloads
+    mirroring the Attachment pattern (now File) keeps multi-megabyte engine payloads
     out of item.data (and out of the full-text index). Generic fields on
     data (format/content_type/pages); docling-specific detail lives in
     metadata, per the operator's type ruling. Scope: inherited Triage.
@@ -289,7 +289,7 @@ def missing_documents() -> list[dict]:
                       json_extract(metadata, '$.origin_path') AS origin_path,
                       canonical_at
                FROM item
-               WHERE _type = 'Attachment'
+               WHERE _type = 'File'
                  AND json_extract(metadata, '$.source') = 'documents_watch'"""
         ).fetchall()
     by_uuid = {r["attachment_uuid"]: dict(r) for r in facts}
@@ -405,7 +405,7 @@ def ingest_new_file(src: Path, triage: str) -> tuple[str, str | None, str, Path]
         fact_uuid = fact_exists_for_sha(soil, sha)
         if not fact_uuid:
             fact = create_email_item(
-                _type="Attachment",
+                _type="File",
                 realized_at=datetime.now(timezone.utc).isoformat(),
                 canonical_at=canonical_at,
                 fidelity="full",
@@ -443,7 +443,7 @@ def missing_artifacts() -> tuple[list[dict], list[dict]]:
                       json_extract(data, '$.content_path') AS content_path,
                       json_extract(metadata, '$.origin_path') AS origin_path
                FROM item
-               WHERE _type = 'Attachment'
+               WHERE _type = 'File'
                  AND json_extract(metadata, '$.source') = 'documents_watch'"""
         ).fetchall()
     with get_core() as core:

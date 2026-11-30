@@ -211,7 +211,7 @@ typed into (artifacts are the CREATED layer above them). JWT-only,
 §4.5-gated, same shape as the artifact surface:
 
 ```bash
-# List: ?engine= & ?derived_from= (source Attachment uuid) & ?live=
+# List: ?engine= & ?derived_from= (source File uuid) & ?live=
 # true|false|all (default all) filters
 curl -H "Authorization: Bearer $JWT" \
   "http://localhost:8600/api/v1/documents?live=true&limit=50"
@@ -223,7 +223,7 @@ curl -H "Authorization: Bearer $JWT" \
 # Detail: record + supersession chain (predecessors + successors) +
 # derived artifacts (live, labels only) + the remediation request(s)
 # this document answers (result_of) + source_file (the derived_from
-# Attachment — the original file the engine read)
+# File (ex-Attachment) — the original file the engine read)
 curl -H "Authorization: Bearer $JWT" \
   "http://localhost:8600/api/v1/documents/soil_<uuid>"
 # → {"document": {…}, "chain": [{uuid, label, engine, format, live,
@@ -236,7 +236,7 @@ curl -H "Authorization: Bearer $JWT" \
 curl -OJ -H "Authorization: Bearer $JWT" \
   "http://localhost:8600/api/v1/documents/soil_<uuid>/payload"
 
-# File: the ORIGINAL file's bytes — the derived_from Attachment's store
+# File: the ORIGINAL file's bytes — the derived_from File's store
 # content (PDF inline by the same allowlist, anything else opaque)
 curl -OJ -H "Authorization: Bearer $JWT" \
   "http://localhost:8600/api/v1/documents/soil_<uuid>/file"
@@ -377,7 +377,7 @@ operator action. Tokens live only in HACM
 on the host — the API stores the credential *reference* (`{platform}:{subject}`)
 and never sees OAuth material. Facts carry `metadata.account` (the verified
 subject), which the provider scope policy can match for per-account labeling.
-Attachment facts flow through the same runtime seam (RFC-012 §4.9, 2026-11-20)
+File facts flow through the same runtime seam (type renamed from Attachment 2026-11-30) (RFC-012 §4.9, 2026-11-20)
 and are scope-stamped identically to their account's effective policy.
 An account may also carry its own **scope policy override**
 (`provider_accounts.scope_policy`, `{rules, default}` in the RFC-011 §4.8

@@ -45,8 +45,8 @@ def test_first_sweep_archives_and_ingests(soil, state_path, feed_server, artifac
     # one archived response + two entries (decision §8.2: provenance where
     # provenance is due)
     assert types.count("Entry") == 2
-    assert types.count("Attachment") == 1
-    attachment = next(f for f in facts if f._type == "Attachment")
+    assert types.count("File") == 1
+    attachment = next(f for f in facts if f._type == "File")
     assert attachment.metadata["artifact"] == "feed-response"
     # the archived bytes are verbatim
     with open(attachment.data["content_path"], "rb") as fh:
@@ -139,7 +139,7 @@ def test_full_fetch_opt_in_archives_article_pages(soil, state_path, feed_server,
     provider._states.save(states)
 
     facts = run_sync(provider, soil)
-    articles = [f for f in facts if f._type == "Attachment" and f.metadata["artifact"] == "article"]
+    articles = [f for f in facts if f._type == "File" and f.metadata["artifact"] == "article"]
     assert len(articles) == 1
     assert articles[0].metadata["entry_id"] == "urn:1"
 
@@ -149,7 +149,7 @@ def test_full_fetch_opt_in_archives_article_pages(soil, state_path, feed_server,
     provider2 = make_provider(soil, state_path, artifacts_dir=artifacts_dir)
     facts2 = run_sync(provider2, soil)
     assert not any(
-        f._type == "Attachment" and f.metadata.get("artifact") == "article"
+        f._type == "File" and f.metadata.get("artifact") == "article"
         for f in facts2
     )
 
@@ -342,7 +342,7 @@ def test_relations_wire_entries_and_artifacts(soil, state_path, feed_server, art
     facts = run_sync(provider, soil)
 
     entries = [f for f in facts if f._type == "Entry"]
-    attachments = [f for f in facts if f._type == "Attachment"]
+    attachments = [f for f in facts if f._type == "File"]
     assert len(entries) == 1 and len(attachments) == 1
 
     # verify relations through the soil relation table
@@ -373,7 +373,7 @@ def test_per_feed_errors_do_not_fail_the_run(
     provider = make_provider(soil, state_path, artifacts_dir=artifacts_dir)
     facts = run_sync(provider, soil)  # no exception
     types = [f._type for f in facts]
-    assert "Entry" in types and "Attachment" in types
+    assert "Entry" in types and "File" in types
 
 
 # ---------------------------------------------------------------------------

@@ -254,11 +254,11 @@ def feed_response_attachment_fact(
     fetched_at: str,
     stored: dict,
 ) -> dict:
-    """Build the Attachment fact for an archived raw feed response — the
+    """Build the File fact for an archived raw feed response — the
     gmail full-email analogue ("as served by the publisher at time T").
     `stored` comes from store.store_bytes ({sha256, size, content_path})."""
     return {
-        "type": "Attachment",
+        "type": "File",
         "data": {
             "filename": f"feed-response-{stored['sha256'][:12]}.xml",
             "mime_type": "application/xml",
@@ -285,11 +285,11 @@ def article_attachment_fact(
     realized_at: str,
     stored: dict,
 ) -> dict:
-    """Build the Attachment fact for a full-fetched article page — a separate
+    """Build the File fact for a full-fetched article page — a separate
     document linked contained_by its Entry, never merged into Entry.data
     (decision 2026-11-16)."""
     return {
-        "type": "Attachment",
+        "type": "File",
         "data": {
             "filename": f"article-{stored['sha256'][:12]}.html",
             "mime_type": "text/html",

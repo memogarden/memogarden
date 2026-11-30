@@ -4,7 +4,7 @@ Ingests the operator's RSS/Atom feed subscriptions into MemoGarden as
 **Entry** facts (schemas/entry.yaml), with the subscription list itself held
 as operator-authored **Subscription** facts (schemas/subscription.yaml,
 seeded via `memogarden import opml`). Raw feed responses and (opt-in)
-full-fetched articles are archived in Soil as Attachment facts. Registered
+full-fetched articles are archived in Soil as File facts. Registered
 provider name: `rss`.
 
 Design of record: `plan/rss_provider_research.md` (decisions recorded
@@ -23,9 +23,9 @@ pass a rachelbythebay feed-reader audit.
   entries link to are never crawled; enclosures are pointers, never
   downloaded.
 - **Archived artifacts**: every 200 response that delivered new entries is
-  archived verbatim as an Attachment fact (`contained_by` the Subscription) —
+  archived verbatim as an File fact (`contained_by` the Subscription) —
   "as served by the publisher at time T". Opted-in feeds additionally fetch
-  one page per NEW entry as article Attachment facts (`contained_by` the
+  one page per NEW entry as article File facts (`contained_by` the
   Entry): default OFF, new-entries-only, fetched-once.
 - **Revisions**: a known `entry_id` re-served with a newer `updated` AND a
   different content hash yields a revision Note fact (`contained_by` the
