@@ -152,15 +152,18 @@ the cascade stands. Note it now applies to **entity** relabels
 (`data.scopes`) rather than fact amends.
 
 Shipped as `memogarden-api` branch `feat/document-chain-rescope`
-(730ac79): `GET /api/v1/chains/<uuid>` resolves the
-File → Document(s) → Artifact(s) chain from any member (JWT, §4.5-
-gated, read-only — writes stay on /mg); the console shows the chain and
-offers the cascade on relabel/make-public (item inspector + triage
-lists, single and bulk). Undecided-only policy (Triage or unlabeled
-members follow; decided members are reported, never rewritten), and the
-cascade migrates `artifact.source.document_uuid` to amended Document
-uuids — the reference migration a bare amend omits. Prevention half in
-the root repo: the docling extractor now inherits the source File's
+(730ac79 + chain-granular follow-up): `GET /api/v1/chains/<uuid>`
+resolves the File → Document(s) → Artifact(s) chain from any member
+(JWT, §4.5-gated, read-only — writes stay on /mg); the console shows
+the chain and applies the decision to it on relabel/make-public (item
+inspector + triage lists, single and bulk). **Chain-granular policy
+(operator confirmation 2026-11-30): a triage re-scope applies to the
+ENTIRE live chain — the chain is one logical document; members already
+in the destination are no-ops; per-item overrides happen out-of-band
+(/mg amend/edit on one uuid), never through triage** — and the cascade
+migrates `artifact.source.document_uuid` to amended Document uuids
+(the reference migration a bare amend omits). Prevention half in the
+root repo: the docling extractor now inherits the source File's
 current labels for Document/Artifact creation (SG-9, Triage fallback;
 `file_scopes_or_triage`) — the 2026-11-30 58-chain Triage dump
 (already-Finances Files whose derived planes were stamped Triage) was
