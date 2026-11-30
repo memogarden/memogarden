@@ -5,6 +5,12 @@ description: Development environment setup, running the API server, architectura
 
 # MemoGarden Development
 
+> **ARCHIVED 2026-12-01** — the canonical copy of this skill now lives at
+> `~/.zcode/skills/memogarden-development/` (ZCode harness) and continues to
+> be updated there. This copy is frozen for the retiring Claude harness —
+> don't "heal" it as a stale-copy bug; diff against the canonical only to
+> salvage content.
+
 ## Starting Work on a Task
 
 When beginning work on any MemoGarden task:
