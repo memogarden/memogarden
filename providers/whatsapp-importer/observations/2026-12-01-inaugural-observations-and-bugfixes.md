@@ -91,5 +91,12 @@ Fix timestamps recorded above are the correlation boundary: facts with
 - **Fix boundary for the backfill**: affected rows = whatsapp facts
   with `canonical_at` < 2026-12-01T02:31:48Z (the pre-F3/F4 drain).
   Post-fix batch (>=02:31:48Z): 11 facts, 2 noise (pre-F5), 0 after.
-- **Backfill**: awaiting the next hourly watch (run 2/12) green, then
-  the operator-called supersede/retire pass on the affected ~50.
+- **Backfill EXECUTED (2026-12-01 ~09:10 +08, operator-authorized after
+  run 2/12 green)**: 63 facts retired via the retraction successor
+  `soil_6263aec4` (61 classified + 2 post-batch empties for a clean end
+  state) — tool: `tools/backfill_retire_junk.py` (dry-run default,
+  committed for audit). End state: 105 whatsapp facts → 42 live /
+  63 superseded (collapsed from views, history preserved); 0 empty-
+  bodied live; the 32 provisional single-copy attributions stand until
+  a --real-clicks re-capture supersedes them with correct chat
+  attribution.
