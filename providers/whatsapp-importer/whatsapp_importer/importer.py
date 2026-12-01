@@ -116,6 +116,7 @@ class WhatsappImporter:
                 "content_type": "text/plain",
                 "body": m.body,
                 "sent_at": m.ts,  # as-shown string; tz-less by source
+                "edited": m.edited,
                 "quote_preview": m.quote_preview,
             },
             "metadata": self._scoped_metadata({

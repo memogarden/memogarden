@@ -140,3 +140,31 @@ class TestStaging:
     def test_atomic_write_leaves_no_tmp(self, tmp_path):
         write_staging(tmp_path, [self._msg()], "2026-11-30T13:00:00+00:00")
         assert list(tmp_path.glob("tmp*")) == []
+
+
+class TestInauguralFixes:
+    """F3/F4 — the first live drain's findings (observations doc, 12-01)."""
+
+    def test_ts_only_rows_are_skipped(self):
+        # chat-list timestamps parsed as rows: ts but no body/sender.
+        # The parser keeps empty ts-rows (faithful extraction); the
+        # staging layer (scan_chat's noise skip) drops them — F3 tightens
+        # that skip so ts-only rows no longer count as content.
+        rows = parse_message_pane("NYJC CHOIR\n18:26\n09:47\n13:19\nreal body here\nType a message")
+        assert [r.body for r in rows if r.body] == ["real body here"]
+        assert any(r.body == "" and r.ts for r in rows)  # parser keeps them; staging filters
+
+    def test_edited_prefix_normalized(self):
+        # v1.5 limitation: only the "Edited<time>" marker strips; any
+        # sender name the DOM mashed into the body line remains (the
+        # sender is unknowable from flat text alone).
+        rows = parse_message_pane("Alice\n14:30\nEdited13:47 Su Min Toh You I'll need the docs by Friday\nType a message")
+        assert len(rows) == 1
+        assert rows[0].edited is True
+        assert "I'll need the docs by Friday" in rows[0].body
+        assert not rows[0].body.startswith("Edited")
+
+    def test_unedited_row_untouched(self):
+        rows = parse_message_pane("Alice\n14:30\nplain body, no marker\nType a message")
+        assert rows[0].edited is False
+        assert rows[0].body == "plain body, no marker"

@@ -37,6 +37,7 @@ QUOTE_RE = re.compile(r"^\"$")
 REACTED_RE = re.compile(r"^(.+?)\s+reacted\s+to:\s*$")
 SENDER_COLON_RE = re.compile(r"^:\s*$")
 REPLY_ARROW_RE = re.compile(r"^\"(.+)\"$")
+EDITED_RE = re.compile(r"^Edited\d{1,2}:\d{2}\s*")
 
 KINDS = ("text", "image", "file", "audio", "sticker", "location", "system", "tombstone")
 
@@ -46,6 +47,7 @@ class ParsedRow:
     kind: str = "text"
     sender: str | None = None
     ts: str | None = None           # as shown in the DOM, unparsed
+    edited: bool = False            # WhatsApp "Edited<time>" marker seen
     body: str = ""
     quote: str | None = None        # quoted original snippet (reply/react context)
     reactions: list[dict] = field(default_factory=list)
@@ -229,6 +231,15 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
         if m and current is not None and current.quote is None:
             current.quote = m.group(1)
             continue
+
+        # F4: WhatsApp "Edited<time>" markers lead edited bodies — flag
+        # the row and strip the marker so the body stays clean.
+        edited_match = EDITED_RE.match(stripped)
+        if edited_match and current is not None:
+            current.edited = True
+            stripped = EDITED_RE.sub("", stripped, count=1).strip()
+            if not stripped:
+                continue
 
         # sender attribution: hold the line after a ts as the candidate
         # sender (DOM order: ts, sender, ":", body); ONE line only — the

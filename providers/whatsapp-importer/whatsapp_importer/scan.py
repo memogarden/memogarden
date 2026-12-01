@@ -128,7 +128,7 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     rows = parse_message_pane(text)
     out: list[StagingMessage] = []
     for r in rows:
-        if not (r.body or r.ts or r.sender):
+        if not (r.body or r.sender):  # ts-only rows are chat-list noise (F3)
             continue  # empty rows are parse noise, not messages (live finding)
         m = StagingMessage(
             chat_jid=chat_name,  # v1 identity: display name; v2: real JID
@@ -138,6 +138,7 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
             sender_jid=None,
             sender_name=r.sender or "",
             ts=r.ts,
+            edited=r.edited,
             kind=r.kind,
             body=r.body,
             tombstone_of=r.tombstone_of,
