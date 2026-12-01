@@ -316,10 +316,14 @@ verbs_dispatch:           # GATED — refused ONLY on operator-held tabs; open
                                                    #   a REAL pointer sequence
                                                    #   (sendInputEvent→CDP
                                                    #   fallback; sentinel-graded
-                                                   #   delivery — mapped windows
-                                                   #   only: nothing trusted
-                                                   #   reaches an unmapped
-                                                   #   window); selectors stay
+                                                   #   delivery; works on
+                                                   #   unmapped background
+                                                   #   windows too — the shell
+                                                   #   ships allow-pre-commit-
+                                                   #   input, 3fc30d4, because
+                                                   #   paint holding otherwise
+                                                   #   suppresses input forever
+                                                   #   there); selectors stay
                                                    #   synthetic el.click()
                                                    #   unless real_click=true;
                                                    #   results carry mode/via/
