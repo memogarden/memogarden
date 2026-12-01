@@ -298,19 +298,31 @@ class SessionsImporter:
     def _visit_fact(self, manifest: dict, rec: dict) -> dict:
         """Per-navigation history (register C3): generically shaped
         PageVisit (url/title/ts + metadata.source discipline) so other
-        sources (e.g. readly reads) can subsume the kind later."""
+        sources (e.g. readly reads) can subsume the kind later.
+
+        webNavigation-shape enrichment (shell 2026-12-01), drained when
+        present, omitted otherwise (facts stay minimal — legacy events
+        drain unchanged):
+        - in_page: SPA transition (did-navigate-in-page, not a fresh load)
+        - dom_ready_ms: ms from nav commit to DOM-ready
+        - frame_hosts / frame_hosts_total: distinct cross-origin subframe
+          hosts the visit pulled in (capped list, truthful total)"""
         visited_at = rec.get("visited_at") or _iso(rec["ts"])
+        data = {
+            "url": rec.get("url"),
+            "title": rec.get("title"),
+            "visited_at": visited_at,
+            "seq": rec.get("seq"),
+            "ts": rec.get("ts"),
+            "actor": rec.get("actor"),
+        }
+        for key in ("in_page", "dom_ready_ms", "frame_hosts", "frame_hosts_total"):
+            if rec.get(key) is not None:
+                data[key] = rec[key]
         return {
             "type": "PageVisit",
             "canonical_at": visited_at,
-            "data": {
-                "url": rec.get("url"),
-                "title": rec.get("title"),
-                "visited_at": visited_at,
-                "seq": rec.get("seq"),
-                "ts": rec.get("ts"),
-                "actor": rec.get("actor"),
-            },
+            "data": data,
             "metadata": self._scoped_metadata(manifest, {
                 "provider": "memogarden-sessions",
                 "source": "browser_session",

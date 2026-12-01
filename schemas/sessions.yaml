@@ -197,6 +197,17 @@ lifecycle_facts:          # per session
 #                 B4, exact for legacy files whose seq reset across pre-fix
 #                 daemon restarts). Scope policy LIVE: events/history
 #                 streams unscoped (null rules), default triage (D-4).
+#                 PageVisit enrichment (2026-12-01, shell
+#                 feat/nav-lifecycle-enrichment): optional webNavigation-
+#                 shape data fields — in_page (SPA transition),
+#                 dom_ready_ms (nav-commit → DOM-ready), frame_hosts +
+#                 frame_hosts_total (distinct cross-origin subframe hosts,
+#                 list capped at 24) — drained when present, omitted
+#                 otherwise (legacy events drain unchanged). Failed
+#                 navigations stay SessionEvent (load_failed), never
+#                 PageVisit; visit actor now reflects the navigating
+#                 actor (agent navigate/new_tab) instead of hardcoded
+#                 'operator'.
 #   session entity: IMPLEMENTED 2026-11-19 (register C5, provider 4414bba):
 #                 every session upserts as a Core `Session` entity (ENTITY_
 #                 UPSERTS contract, natural key (source=memogarden-sessions,

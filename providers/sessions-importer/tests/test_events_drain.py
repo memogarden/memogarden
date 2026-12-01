@@ -55,6 +55,63 @@ def test_download_captured_filtered(provider, make_session, drain):
     assert facts == []
 
 
+def test_enriched_page_visit_carries_webnav_fields(provider, make_session, drain):
+    """webNavigation-shape enrichment (shell 2026-12-01): in_page /
+    dom_ready_ms / frame_hosts drain into PageVisit data."""
+    sdir = make_session("uob")
+    _append_event(sdir, ts=6.0, seq=6, event="page_visited",
+                  url="https://pib.uob.com.sg/login",
+                  title="UOB | Login", visited_at="2026-11-19T10:05:00",
+                  actor="agent", session="uob", machine="laptop",
+                  in_page=True, dom_ready_ms=412,
+                  frame_hosts=["www.google.com", "fonts.gstatic.com"],
+                  frame_hosts_total=2)
+
+    facts = drain()
+    assert len(facts) == 1
+    fact = facts[0]
+    assert fact.data["in_page"] is True
+    assert fact.data["dom_ready_ms"] == 412
+    assert fact.data["frame_hosts"] == ["www.google.com", "fonts.gstatic.com"]
+    assert fact.data["frame_hosts_total"] == 2
+    assert fact.data["actor"] == "agent"       # navigation provenance rides too
+
+
+def test_legacy_page_visit_stays_minimal(provider, make_session, drain):
+    """Events without the enrichment fields (pre-2026-12-01 shell) drain
+    unchanged — no fabricated keys."""
+    sdir = make_session("dbs")
+    _append_event(sdir, ts=2.5, seq=2, event="page_visited",
+                  url="https://dbs.com.sg", title="DBS",
+                  visited_at="2026-11-19T10:00:00", actor="operator",
+                  session="dbs", machine="laptop")
+
+    facts = drain()
+    assert len(facts) == 1
+    data = facts[0].data
+    assert "in_page" not in data
+    assert "dom_ready_ms" not in data
+    assert "frame_hosts" not in data
+    assert "frame_hosts_total" not in data
+
+
+def test_load_failed_mirrors_as_session_event(provider, make_session, drain):
+    """Main-frame load failures (ERR_ABORTED filtered shell-side) drain as
+    SessionEvent facts — failed navigations are never PageVisits."""
+    sdir = make_session("dbs")
+    _append_event(sdir, ts=7.0, seq=7, event="load_failed",
+                  url="https://down.test/x", error_code=-102,
+                  error="ERR_CONNECTION_REFUSED")
+
+    facts = drain()
+    assert len(facts) == 1
+    fact = facts[0]
+    assert fact._type == "SessionEvent"
+    assert fact.data["event"] == "load_failed"
+    assert fact.data["error_code"] == -102
+    assert fact.data["url"] == "https://down.test/x"
+
+
 def test_legacy_duplicate_seq_both_drain(provider, make_session, drain):
     """Pre-seq-persistence files: seq resets across daemon restarts. Both
     runs' events must drain (ts disambiguates), and the rerun drains none."""
