@@ -51,7 +51,10 @@ opportunistic: phone offline → skip; QR screen → skip + login flow
   window makes the compositor MAP it — one popup per click (#27×#28
   conflict, documented on #28). Default OFF: quiet ticks scrape the
   already-open chat only. Pane slicing (rfind the open chat's name)
-  keeps chat-list previews out of the parse.
+  keeps chat-list previews out of the parse. Transient UI vocabulary
+  ("Loading…" mid-render rows) is blocklisted — the inaugural 12-01
+  backfill retired all 61 v1 parse-noise facts via sanctioned supersede
+  (42 live / 63 superseded).
 - Reactions are a metadata aggregate (operator ruling); edits supersede.
 
 ## Tests
