@@ -40,6 +40,22 @@ def test_upsert_shape_natural_key_and_etag(provider, make_session, drain):
     assert up["metadata"]["stream"] == "session_entity"
 
 
+def test_upsert_uses_manifest_label_when_present(provider, make_session, drain):
+    sdir = make_session("s-20261201011233", machine="laptop")
+    manifest_path = sdir / "session.json"
+    m = json.loads(manifest_path.read_text())
+    m["label"] = "Investments"
+    manifest_path.write_text(json.dumps(m))
+
+    drain()
+
+    up = drain.last_upserts[0]
+    assert up["key"]["session"] == "s-20261201011233"
+    assert up["data"]["session"] == "s-20261201011233"
+    assert up["data"]["label"] == "Investments"
+    assert up["data"]["title"] == "Investments"
+
+
 def test_etag_changes_with_manifest(provider, make_session):
     sdir = make_session("dbs")
     manifest = json.loads((sdir / "session.json").read_text())

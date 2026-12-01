@@ -369,12 +369,18 @@ class SessionsImporter:
         config, not content)."""
         name = manifest["name"]
         machine = manifest.get("machine")
+        raw_label = manifest.get("label")
+        display_label = (
+            raw_label.strip()
+            if isinstance(raw_label, str) and raw_label.strip()
+            else name
+        )
         data = {
             "source": "memogarden-sessions",
             "session": name,
             "machine": machine,
-            "label": name,
-            "title": name,  # searchable like other entities
+            "label": display_label,
+            "title": display_label,  # searchable like other entities
             "created_at": manifest.get("created_at"),
             "state": manifest.get("state"),
             "last_opened_at": manifest.get("last_opened_at"),
