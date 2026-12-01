@@ -177,12 +177,12 @@ class WhatsappImporter:
         (sessions-importer pattern — a commit failure leaves the file)."""
         soil = self._soil_factory()
         self._scope_cache = {}
-        existing = self._existing_index(soil)
         chats: dict[str, dict] = {}
         new_chats: set[str] = set()  # chats that contributed ≥1 new fact
         pending: Path | None = None
 
         with soil:
+            existing = self._existing_index(soil)
             for path in sorted(self.staging_dir.glob("scan-*.json")):
                 if pending is not None:
                     pending.unlink(missing_ok=True)  # ack: previous file committed
