@@ -141,6 +141,10 @@ class WhatsappImporter:
             "type": "ConversationLog",
             "key": {"source": "whatsapp", "chat": chat_jid},
             "data": {
+                # natural-key fields live IN data (runtime convention —
+                # find_by_data queries data; first run failed without them)
+                "source": "whatsapp",
+                "chat": chat_jid,
                 "parent_uuid": None,
                 "items": [],  # RFC-016 §10.2: association rides channel; items deferred
                 "chat_type": chat_type,
