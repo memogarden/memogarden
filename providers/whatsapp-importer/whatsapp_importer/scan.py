@@ -94,7 +94,16 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     from .parse import parse_message_pane
 
     target = row_ref or '#pane-side span[title="{}"]'.format(_css_escape(chat_name))
-    agent.click(session, tab, target)
+    # real_click=False (default): synthetic clicks are pure JS — zero
+    # compositor involvement, zero popups, but WhatsApp rows don't
+    # activate (sessions#28) → only the already-open chat scrapes per
+    # tick. --real-clicks opts into trusted pointer dispatch for full
+    # multi-chat scraping; LIVE CONFLICT (12-01): trusted input on a
+    # never-mapped window makes the compositor MAP it — the operator
+    # sees popups per click (#27 never-map × #28 real-input). Until
+    # resolved server-side, multi-chat ticks run only when the operator
+    # accepts the visual interruption.
+    agent.click(session, tab, target, real_click=(row_ref is None and scan_chat.real_clicks))
     # Wait for the pane to actually switch (live finding 2026-12-01: a
     # fixed 1s settle raced the render — later chats read the previous
     # pane and got deduped away). Budget ~6s, then give up on this row.
@@ -109,6 +118,13 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     if text is None:
         return []  # pane never switched — row wasn't a chat (or click raced)
     scan_chat.last_pane = text
+    # Slice to the message pane: the content verb returns BOTH panes, and
+    # the chat list's preview rows parse as messages (live finding: every
+    # chat inherited 1069_Voyage's latest via its list preview). The pane
+    # header repeats the open chat's name AFTER the list — cut there.
+    header_idx = text.rfind(chat_name)
+    if header_idx > 0:
+        text = text[header_idx:]
     rows = parse_message_pane(text)
     out: list[StagingMessage] = []
     for r in rows:
@@ -132,6 +148,7 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     return out
 
 
+scan_chat.real_clicks = False  # --real-clicks flips this in scan()
 scan_chat.last_pane = None  # per-tick pane dedup (reset in scan())
 
 
@@ -249,7 +266,8 @@ def _row_refs(agent: BridgeAgent, session: str, tab: int) -> dict[str, str]:
     return refs
 
 
-def scan(session: str, staging_dir: Path, max_chats: int = 50) -> Path:
+def scan(session: str, staging_dir: Path, max_chats: int = 50,
+         real_clicks: bool = False) -> Path:
     """One tick (RFC-016 §7): unpark → verify → scrape → staging → park.
 
     Parks ONLY when we opened the session — an operator-held open session
@@ -274,6 +292,7 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50) -> Path:
 
         messages: list[StagingMessage] = []
         scanned_at = dt.datetime.now(dt.UTC).isoformat()
+        scan_chat.real_clicks = real_clicks
         scan_chat.last_pane = None  # per-tick pane dedup
         for name in chats[:max_chats]:
             messages.extend(scan_chat(agent, session, tab, name, refs.get(name)))
@@ -291,9 +310,14 @@ def main(argv: list[str] | None = None) -> int:
         default=str(Path.home() / ".local" / "share" / "memogarden" / "whatsapp-staging"),
     )
     ap.add_argument("--max-chats", type=int, default=50)
+    ap.add_argument("--real-clicks", action="store_true",
+                    help="trusted pointer dispatch for multi-chat scraping — "
+                         "WARNING: the window maps on screen per click "
+                         "(#27×#28 conflict, sessions issue tracker)")
     args = ap.parse_args(argv)
     try:
-        path = scan(args.session, Path(args.staging_dir), max_chats=args.max_chats)
+        path = scan(args.session, Path(args.staging_dir), max_chats=args.max_chats,
+                    real_clicks=args.real_clicks)
     except ScanError as e:
         print(f"skip-and-flag: {e}", file=sys.stderr)
         return 1

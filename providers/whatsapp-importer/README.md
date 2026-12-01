@@ -46,10 +46,12 @@ opportunistic: phone offline → skip; QR screen → skip + login flow
 - **native_id = null**; content-keyed dedup `(chat, sender, ts, prefix)`
   + `content_hash`. The schema carries `native_id` for the v2 swap
   (sessions#2 query verb is live — data-id reachable, wiring pending).
-- **One chat per click semantics**: synthetic clicks can't activate
-  WhatsApp rows (sessions#28) — row-activation waits on the bridge's
-  real-input dispatch. Discovery + staging run fully; deep-history
-  (scroll) and multi-chat scraping activate once #28 lands.
+- **Multi-chat scraping = opt-in (`--real-clicks`)**: sessions#28 landed
+  real-input dispatch (0.1.0-15), but trusted input on a never-mapped
+  window makes the compositor MAP it — one popup per click (#27×#28
+  conflict, documented on #28). Default OFF: quiet ticks scrape the
+  already-open chat only. Pane slicing (rfind the open chat's name)
+  keeps chat-list previews out of the parse.
 - Reactions are a metadata aggregate (operator ruling); edits supersede.
 
 ## Tests
