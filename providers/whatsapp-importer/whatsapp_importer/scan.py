@@ -127,9 +127,16 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
         text = text[header_idx:]
     rows = parse_message_pane(text)
     out: list[StagingMessage] = []
+    noise_prefixes = (
+        "Your personal messages are end-to-end",
+        "Messages and calls are end-to-end",
+    )
     for r in rows:
         if not (r.body or r.sender):  # ts-only rows are chat-list noise (F3)
-            continue  # empty rows are parse noise, not messages (live finding)
+            continue
+        body_head = (r.body or "").strip()
+        if body_head.startswith(noise_prefixes) or body_head.startswith("reacted"):
+            continue  # e2e banners / bare reacted-fragments (drain finding 12-01)  # empty rows are parse noise, not messages (live finding)
         m = StagingMessage(
             chat_jid=chat_name,  # v1 identity: display name; v2: real JID
             chat_name=chat_name,
