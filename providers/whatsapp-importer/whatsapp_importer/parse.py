@@ -79,6 +79,9 @@ CHAT_FILTERS = frozenset({
     # dialog/button vocabulary that leaked into the first live capture
     # (2026-12-01 tick: "Close"/"Continue" clicked, message pane unchanged)
     "Close", "Continue", "OK", "Cancel", "Done", "Next", "Back", "Save",
+    # transient mid-load chat-name (12-01 real-clicks tick: 16 rows
+    # attributed to a "Loading…" placeholder during pane switches)
+    "Loading…", "Loading",
 })
 
 
