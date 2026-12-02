@@ -170,7 +170,11 @@ lifecycle_facts:          # per session
 #                 ack-after-commit (staged file deleted only after its fact
 #                   is durably committed; crash-safe, never in `finally`)
 #                 (session, sha256) dedup — at-least-once is harmless
-#                 partials (.crdownload/.part/.tmp) never drain
+#                 partials (.crdownload/.part/.tmp) never drain — .part is
+#                 also the shell's staging suffix since 2026-12-02 (custody
+#                 promotes atomically on completion; a seen .part is never
+#                 a whole file, and the shell sweeps crashed leftovers at
+#                 attach)
 #                 loss-free: undrained captures are never evicted (D-3)
 #                 zero local retention post-drain; empty dirs pruned (F2)
 #   fact shape:   gmail-parity File; data {filename, mime_type, size,
@@ -178,6 +182,11 @@ lifecycle_facts:          # per session
 #                 memogarden-sessions, source=browser_session, stream=
 #                 downloads|screenshots, session, machine, account=<session>,
 #                 url, downloaded_by, captured_at, storage_root, drained_at}
+#                 + forwarded-from-download_captured when present
+#                 (2026-12-02 custody parity; legacy events lack the keys):
+#                 url_chain, mime (engine-reported), etag, initiator_origin
+#                 (blob: downloads attribute to the embedding origin),
+#                 page_url, page_title, tab
 #   scoping:      all downloads -> Triage (runtime fail-closed default; D-4);
 #                 Finances scope = manual triage destination; metadata.account
 #                 (session name) stamped for future rules and relabeling

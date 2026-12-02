@@ -546,6 +546,36 @@ class SessionsImporter:
         captured_at = (event or {}).get("captured_at") or _iso(staged.stat().st_mtime)
         now = _iso(time.time())
         mime = (event or {}).get("content_type") or _guess_mime(staged.name)
+        meta = {
+            "provider": "memogarden-sessions",
+            "source": "browser_session",
+            "stream": stream,
+            "session": name,
+            "machine": manifest.get("machine"),
+            # RFC-012 attribution: the session IS the account handle;
+            # scope rules and triage relabels key on this.
+            "account": name,
+            "url": (event or {}).get("url"),
+            # the daemon's _save_download emits actor= (custody.cjs) —
+            # the drain read only downloaded_by= and stamped every
+            # downloaded_by 'unknown' (flagged by slice-1's renderer, fixed
+            # at the drain side 2026-11-30); actor fallback keeps both
+            # field generations draining correctly.
+            "downloaded_by": (event or {}).get("downloaded_by")
+            or (event or {}).get("actor") or "unknown",
+            "captured_at": captured_at,
+            "storage_root": str(self.store_root),
+            "drained_at": now,
+        }
+        # 2026-12-02 custody parity: the shell's download_captured carries
+        # richer provenance (engine mime, redirect chain, etag, initiator
+        # origin for blob: attribution, host page context, tab) — forward
+        # each when present; legacy events simply lack the keys.
+        for key in ("url_chain", "mime", "etag", "initiator_origin",
+                    "page_url", "page_title", "tab"):
+            value = (event or {}).get(key)
+            if value is not None:
+                meta[key] = value
         return {
             "type": "File",
             "canonical_at": captured_at,
@@ -557,27 +587,7 @@ class SessionsImporter:
                 "title": staged.name,  # searchable like other facts
                 "content_path": rel_path,
             },
-            "metadata": self._scoped_metadata(manifest, {
-                "provider": "memogarden-sessions",
-                "source": "browser_session",
-                "stream": stream,
-                "session": name,
-                "machine": manifest.get("machine"),
-                # RFC-012 attribution: the session IS the account handle;
-                # scope rules and triage relabels key on this.
-                "account": name,
-                "url": (event or {}).get("url"),
-                # the daemon's _save_download emits actor= (custody.cjs) —
-                # the drain read only downloaded_by= and stamped every
-                # downloaded_by 'unknown' (flagged by slice-1's renderer, fixed
-                # at the drain side 2026-11-30); actor fallback keeps both
-                # field generations draining correctly.
-                "downloaded_by": (event or {}).get("downloaded_by")
-                or (event or {}).get("actor") or "unknown",
-                "captured_at": captured_at,
-                "storage_root": str(self.store_root),
-                "drained_at": now,
-            }),
+            "metadata": self._scoped_metadata(manifest, meta),
         }
 
     @staticmethod
