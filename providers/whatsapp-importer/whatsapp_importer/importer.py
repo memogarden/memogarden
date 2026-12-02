@@ -26,6 +26,7 @@ null, so the Agent natural key would be a display name (weak identity).
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
@@ -80,22 +81,64 @@ class WhatsappImporter:
         self.scope_ref = config.get("scope", "triage")
         self._soil_factory = get_soil  # tests swap this seam
         self._scope_cache: dict = {}  # per-sync (reset in sync)
+        self._chat_scope_cache: dict[str, list[str] | None] = {}  # per-sync
 
     # ------------------------------------------------------------------ scope
 
-    def _scoped_metadata(self, base: dict) -> dict:
+    def _resolve_scope_uuid(self, ref: str) -> str | None:
+        from system.core import get_core
+
+        with get_core() as core:
+            return resolve_scope_ref(core._conn, ref)
+
+    def _resolve_chat_scopes(self, chat_jid: str) -> list[str] | None:
+        """Look up a WhatsApp ConversationLog's current scopes in Core.
+
+        Returns a list (possibly ``[]`` when explicitly triaged as
+        unclassified/noise) when the chat entity exists and carries a
+        ``scopes`` list; ``None`` otherwise (fall back to ``self.scope_ref``).
+        """
+        from system.core import get_core
+
+        with get_core() as core:
+            stored = core.entity.find_by_data(
+                "ConversationLog",
+                {"source": "whatsapp", "chat": chat_jid},
+            )
+        if not stored:
+            return None
+        data = stored.get("data")
+        if isinstance(data, str):
+            data = json.loads(data) if data else {}
+        scopes = (data or {}).get("scopes")
+        if isinstance(scopes, list):
+            return list(scopes)
+        return None
+
+    def _chat_scopes_for(self, chat_jid: str) -> list[str] | None:
+        if chat_jid not in self._chat_scope_cache:
+            self._chat_scope_cache[chat_jid] = self._resolve_chat_scopes(chat_jid)
+        return self._chat_scope_cache[chat_jid]
+
+    def _scoped_metadata(self, base: dict, *, chat_jid: str | None = None) -> dict:
         """SG-7: provider-set metadata.scopes wins over the operator's
-        default policy. Unresolved ref → untouched metadata (the scope
-        machinery logs it; the facts stay in the ordinary triage flow)."""
+        default policy.
+
+        When ``chat_jid`` is supplied (Message facts), inherit the chat's
+        current ConversationLog scopes from Core (including explicit ``[]``
+        for noise/unclassified chats); absent/undecided chats fall back to
+        ``self.scope_ref`` (default ``"triage"``).
+        """
         if not self.scope_ref:
             return base
+        if chat_jid:
+            chat_scopes = self._chat_scopes_for(chat_jid)
+            if chat_scopes is not None:
+                return {**base, "scopes": chat_scopes}
         if self.scope_ref in self._scope_cache:
             scope_uuid = self._scope_cache[self.scope_ref]
         else:
-            from system.core import get_core
-
-            with get_core() as core:
-                scope_uuid = resolve_scope_ref(core._conn, self.scope_ref)
+            scope_uuid = self._resolve_scope_uuid(self.scope_ref)
             self._scope_cache[self.scope_ref] = scope_uuid
         if not scope_uuid:
             return base
@@ -143,7 +186,7 @@ class WhatsappImporter:
                 "heuristic_key": list(heuristic_key(m)),
                 "scanned_at": scanned_at,
                 **({"supersedes": supersedes} if supersedes else {}),
-            }),
+            }, chat_jid=m.chat_jid),
         }
 
     def _chat_upsert(self, chat_jid: str, chat_name: str, chat_type: str) -> dict:
@@ -192,6 +235,7 @@ class WhatsappImporter:
         (sessions-importer pattern — a commit failure leaves the file)."""
         soil = self._soil_factory()
         self._scope_cache = {}
+        self._chat_scope_cache = {}
         chats: dict[str, dict] = {}
         new_chats: set[str] = set()  # chats that contributed ≥1 new fact
         pending: Path | None = None

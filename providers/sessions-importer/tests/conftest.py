@@ -57,6 +57,7 @@ def provider(sessions_root, tmp_path) -> SessionsImporter:
     # the runtime's upsert would have satisfied it (entity uuid returned).
     p._session_entity_uuid = (
         lambda name, machine: f"core_session_{name}-{machine}")
+    p._resolve_wa_chat_scopes = lambda chat_jid: None
     return p
 
 

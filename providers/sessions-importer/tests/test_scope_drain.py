@@ -193,3 +193,85 @@ def test_resolve_via_real_core_semantics(tmp_path, monkeypatch, caplog):
     assert p._resolve_scope_uuid("household") is None      # case-sensitive, like the runtime
     assert p._resolve_scope_uuid("nope") is None
     assert "unresolved" in caplog.text and "nope" in caplog.text
+
+
+def _download_event(sdir, filename: str, *, annotations: dict | None = None,
+                    seq: int = 10, ts: float = 10.0):
+    rec = {
+        "ts": ts, "seq": seq, "event": "download_captured",
+        "filename": filename, "actor": "agent",
+    }
+    if annotations is not None:
+        rec["annotations"] = annotations
+    with (sdir / "events.jsonl").open("a") as f:
+        f.write(json.dumps(rec) + "\n")
+
+
+def test_whatsapp_annotated_file_inherits_chat_scopes_over_session_triage(
+    provider, make_session, drain,
+):
+    """Files downloaded from WhatsApp carry metadata.annotations.wa_chat_jid.
+    A classified ConversationLog's scopes override the shared whatsapp
+    session's manifest.scope = 'triage', while non-annotated facts in the
+    same session keep manifest.scope."""
+    triage = "core_scope_triage000000000000000000000000000000000000"
+    sdir = make_session("whatsapp")
+    manifest_path = sdir / "session.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["scope"] = "triage"
+    manifest_path.write_text(json.dumps(manifest))
+
+    _stage(sdir, "invoice.pdf", b"%PDF-1.5 invoice")
+    _download_event(sdir, "invoice.pdf", annotations={
+        "wa_chat_jid": "1069_Voyage", "wa_message_id": "m1",
+    }, seq=1, ts=1.0)
+
+    _stage(sdir, "noise.pdf", b"%PDF-1.5 noise")
+    _download_event(sdir, "noise.pdf", annotations={
+        "wa_chat_jid": "Teresa Chee", "wa_message_id": "m2",
+    }, seq=2, ts=2.0)
+
+    _stage(sdir, "unknown.pdf", b"%PDF-1.5 unknown")
+    _download_event(sdir, "unknown.pdf", annotations={
+        "wa_chat_jid": "Unknown Chat", "wa_message_id": "m3",
+    }, seq=3, ts=3.0)
+
+    _visit(sdir, seq=4, ts=4.0)
+
+    _stub_resolution(provider, {"triage": triage})
+    calls = []
+    chat_map = {
+        "1069_Voyage": [HOUSEHOLD],
+        "Teresa Chee": [],  # explicitly cleared/noise
+    }
+    provider._resolve_wa_chat_scopes = lambda cid: calls.append(cid) or chat_map.get(cid)
+
+    facts = drain()
+    files = {f.data["filename"]: f for f in facts if f._type == "File"}
+    visits = [f for f in facts if f._type == "PageVisit"]
+
+    assert files["invoice.pdf"].metadata["scopes"] == [HOUSEHOLD]
+    assert files["noise.pdf"].metadata["scopes"] == []
+    assert files["unknown.pdf"].metadata["scopes"] == [triage]
+    assert visits[0].metadata["scopes"] == [triage]
+    assert calls == ["1069_Voyage", "Teresa Chee", "Unknown Chat"]
+
+
+def test_whatsapp_chat_scope_cache_is_per_sync(provider, make_session, drain):
+    sdir = make_session("whatsapp")
+    _stage(sdir, "a.pdf", b"%PDF-1.5 aaa")
+    _download_event(sdir, "a.pdf", annotations={"wa_chat_jid": "1069_Voyage"}, seq=1, ts=1.0)
+    _stage(sdir, "b.pdf", b"%PDF-1.5 bbb")
+    _download_event(sdir, "b.pdf", annotations={"wa_chat_jid": "1069_Voyage"}, seq=2, ts=2.0)
+
+    calls = []
+    provider._resolve_wa_chat_scopes = lambda cid: calls.append(cid) or [HOUSEHOLD]
+
+    drain()
+    assert calls == ["1069_Voyage"]
+
+    _stage(sdir, "c.pdf", b"%PDF-1.5 ccc")
+    _download_event(sdir, "c.pdf", annotations={"wa_chat_jid": "1069_Voyage"}, seq=3, ts=3.0)
+    drain()
+    assert calls == ["1069_Voyage", "1069_Voyage"]
+

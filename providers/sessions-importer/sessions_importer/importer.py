@@ -103,6 +103,7 @@ class SessionsImporter:
         )
         self._soil_factory = get_soil  # tests swap this seam
         self._scope_cache: dict = {}  # per-sync (reset in sync)
+        self._wa_chat_scope_cache: dict[str, list[str] | None] = {}  # per-sync
 
     # ------------------------------------------------------------------ sync
 
@@ -113,6 +114,7 @@ class SessionsImporter:
         store = AttachmentStore(self.store_root)
         soil = self._soil_factory()
         self._scope_cache = {}
+        self._wa_chat_scope_cache = {}
         pending: Path | None = None
         backfills: list[tuple[dict, str]] = []
 
@@ -280,11 +282,54 @@ class SessionsImporter:
             )
         return uuid_val
 
+    def _resolve_wa_chat_scopes(self, chat_jid: str) -> list[str] | None:
+        """Look up a WhatsApp ConversationLog's current scopes in Core.
+
+        Returns a list (possibly ``[]`` when explicitly triaged as
+        unclassified/noise) when the chat entity exists and carries a
+        ``scopes`` list; ``None`` otherwise (fall back to ``manifest.scope``
+        / policy).
+        """
+        from system.core import get_core
+
+        with get_core() as core:
+            stored = core.entity.find_by_data(
+                "ConversationLog",
+                {"source": "whatsapp", "chat": chat_jid},
+            )
+        if not stored:
+            return None
+        data = stored.get("data")
+        if isinstance(data, str):
+            data = json.loads(data) if data else {}
+        scopes = (data or {}).get("scopes")
+        if isinstance(scopes, list):
+            return list(scopes)
+        return None
+
+    def _wa_chat_scopes_for(self, chat_jid: str) -> list[str] | None:
+        if chat_jid not in self._wa_chat_scope_cache:
+            self._wa_chat_scope_cache[chat_jid] = self._resolve_wa_chat_scopes(chat_jid)
+        return self._wa_chat_scope_cache[chat_jid]
+
     def _scoped_metadata(self, manifest: dict, base: dict) -> dict:
         """SG-7: provider-set metadata.scopes wins over the operator's
-        scope policy — manifest.scope (begin --scope / terrarium scope) is
-        that stamp. No manifest.scope or an unresolved ref → untouched
-        (the framework's policy path applies unchanged)."""
+        scope policy.
+
+        Precedence:
+        1. WhatsApp chat scope inheritance: if ``base["annotations"]["wa_chat_jid"]``
+           resolves to a Core ``ConversationLog`` with a ``scopes`` list
+           (including explicit ``[]``), inherit those scopes verbatim (overriding
+           the shared ``whatsapp`` session's ``manifest.scope = "triage"``).
+        2. ``manifest.scope`` (begin --scope / terrarium scope).
+        3. Absent / unresolved → untouched (framework scope policy applies).
+        """
+        annotations = base.get("annotations")
+        wa_chat = annotations.get("wa_chat_jid") if isinstance(annotations, dict) else None
+        if isinstance(wa_chat, str) and wa_chat.strip():
+            chat_scopes = self._wa_chat_scopes_for(wa_chat.strip())
+            if chat_scopes is not None:
+                return {**base, "scopes": chat_scopes}
         scope_uuid = self._scope_uuid_for(manifest)
         if scope_uuid:
             return {**base, "scopes": [scope_uuid]}
