@@ -32,6 +32,29 @@ DATE_RE = re.compile(
     r"|\d{1,2}/\d{1,2}/\d{2,4})$"
 )
 ATTACH_RE = re.compile(r"^(.+?\.\w{2,5})\s•\s(\d+)\s+page")
+# Live WhatsApp Web DOM (verified 2026-12-02) splits document cards across two
+# lines: the filename on one line, then "<N> page[s]•<TYPE>•<SIZE>" (or
+# "<TYPE>•<SIZE>" for unpaged docs) on the next line, with no spaces around "•".
+FILENAME_RE = re.compile(r"^([^/\n]+?\.\w{2,5})$")
+ATTACH_META_RE = re.compile(
+    r"^(?:(\d+)\s+pages?\s*•\s*)?([A-Z0-9]{2,8})\s*•\s*([\d.]+\s*[kMG]?B)$",
+    re.IGNORECASE,
+)
+
+
+def extract_attachment_filename(text: str) -> str | None:
+    """Extract an attachment filename from either single-line (`doc.pdf • 2 pages`)
+    or live two-line (`doc.pdf\\n1 page•PDF•90 kB`) WhatsApp DOM text."""
+    m = ATTACH_RE.search(text)
+    if m:
+        return m.group(1)
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    for prev, cur in zip(lines, lines[1:]):
+        if ATTACH_META_RE.match(cur):
+            fm = FILENAME_RE.match(prev)
+            if fm:
+                return fm.group(1)
+    return None
 TOMBSTONE_RE = re.compile(r"^This message was deleted\.?$")
 QUOTE_RE = re.compile(r"^\"$")
 REACTED_RE = re.compile(r"^(.+?)\s+reacted\s+to:\s*$")
@@ -212,6 +235,23 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
                 current.kind = "file"
                 current.attachments.append({"filename": m.group(1), "pages": int(m.group(2))})
             continue
+
+        m = ATTACH_META_RE.match(stripped)
+        if m and current is not None:
+            prev_ln = next(
+                (lines[k].strip() for k in range(idx - 1, -1, -1) if lines[k].strip()),
+                None,
+            )
+            fm = FILENAME_RE.match(prev_ln) if prev_ln else None
+            if fm:
+                current.kind = "file"
+                stub: dict = {"filename": fm.group(1)}
+                if m.group(1):
+                    stub["pages"] = int(m.group(1))
+                current.attachments.append(stub)
+                if pending_sender == prev_ln:
+                    pending_sender = None
+                continue
 
         m = REACTED_RE.match(stripped)
         if m:
