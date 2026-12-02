@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -30,6 +31,8 @@ from memogarden_sessions.bridge_agent import BridgeAgent, BridgeError
 
 from .parse import CHAT_FILTERS, CHAT_NAME_CLASS_SIG, chat_rows_from_snapshot
 from .staging import StagingMessage, write_staging
+
+logger = logging.getLogger(__name__)
 
 SESSIONS_ROOT = Path(
     os.environ.get("MEMOGARDEN_SESSIONS_ROOT")
@@ -82,8 +85,83 @@ def _css_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
+# Download-row selector candidates, tried in order (whatsapp-attachment
+# slice): attachment messages render as div[data-id=…] rows containing a
+# download icon. :has() is fine on our Chromium 148. --dl-selector overrides
+# for DOM drift.
+DOWNLOAD_ROW_SELECTOR_DEFAULTS = (
+    'div[data-id]:has([data-icon="download"])',
+    'div[data-id]:has(span[aria-label*="ownload"])',
+)
+
+
+def _row_filename(row: dict) -> str | None:
+    """Filename-ish token from a row's text via ATTACH_RE; fall back to a
+    truncated text head so the annotation stays human-traceable."""
+    from .parse import ATTACH_RE
+
+    text = (row.get("text") or "").strip()
+    m = ATTACH_RE.search(text)
+    if m:
+        return m.group(1)
+    return text[:80] or None
+
+
+def download_chat_attachments(agent: BridgeAgent, session: str, tab: int,
+                              chat_name: str, *, max_per_chat: int = 5,
+                              pace: float = 1.5, selector: str | None = None,
+                              real_click: bool = False) -> int:
+    """Arm `annotate_next_download` per attachment row, then click its
+    download icon (whatsapp-attachment slice, operator ruling 2026-12-02).
+
+    The shell consumes the armed slot on the row's download and stamps
+    download_captured.annotations → the drain folds it into File metadata →
+    the importer links File contained_by Message. Arm IMMEDIATELY before
+    each click (one slot per tab). Synthetic clicks first — WhatsApp's
+    download buttons are plain buttons (only chat ROWS needed trusted
+    dispatch, sessions#28); --real-click passes trusted dispatch for the
+    stubborn cases. An unclicked arm just TTL-expires (~90s)."""
+    last_error = None
+    rows = []
+    for sel in ([selector] if selector else DOWNLOAD_ROW_SELECTOR_DEFAULTS):
+        try:
+            rows = agent.query(session, tab, sel, limit=max_per_chat,
+                               attrs=["data-id"]).get("matches", [])
+            if rows:
+                break
+        except BridgeError as e:
+            last_error = e  # selector drifted — try the next candidate
+    if not rows:
+        if last_error is not None:
+            logger.warning("download-row query failed (%s)", last_error)
+        return 0
+
+    armed = 0
+    for row in rows:
+        if armed >= max_per_chat:
+            break
+        data_id = (row.get("attrs") or {}).get("data-id")
+        if not data_id:
+            continue
+        agent.annotate_next_download(session, tab, {
+            "wa_chat_jid": chat_name,   # v1 identity: display name
+            "wa_message_id": data_id,
+            "filename": _row_filename(row),
+            "row_text": (row.get("text") or "")[:120] or None,
+        })
+        target = 'div[data-id="{}"] [data-icon="download"]'.format(
+            _css_escape(data_id))
+        agent.click(session, tab, target, real_click=real_click)
+        armed += 1
+        time.sleep(pace)
+    return armed
+
+
 def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
-              row_ref: str | None = None) -> list[StagingMessage]:
+              row_ref: str | None = None, download_attachments: bool = False,
+              dl_max: int = 5, dl_pace: float = 1.5,
+              dl_selector: str | None = None,
+              dl_real: bool = False) -> list[StagingMessage]:
     """Click a chat row, settle, parse its message pane into staging rows.
 
     Clicking: the a11y-snapshot ROW ref when resolvable (live finding
@@ -154,6 +232,16 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
         )
         m.compute_hash()
         out.append(m)
+    if download_attachments and out:
+        # arm + click per attachment row (whatsapp-attachment slice)
+        try:
+            download_chat_attachments(agent, session, tab, chat_name,
+                                      max_per_chat=dl_max, pace=dl_pace,
+                                      selector=dl_selector,
+                                      real_click=dl_real)
+        except (BridgeError, TimeoutError) as e:
+            logger.warning("attachment download pass failed for %s: %s",
+                           chat_name, e)
     return out
 
 
@@ -276,7 +364,9 @@ def _row_refs(agent: BridgeAgent, session: str, tab: int) -> dict[str, str]:
 
 
 def scan(session: str, staging_dir: Path, max_chats: int = 50,
-         real_clicks: bool = False) -> Path:
+         real_clicks: bool = False, download_attachments: bool = False,
+         dl_max: int = 5, dl_pace: float = 1.5,
+         dl_selector: str | None = None) -> Path:
     """One tick (RFC-016 §7): unpark → verify → scrape → staging → park.
 
     Parks ONLY when we opened the session — an operator-held open session
@@ -304,7 +394,10 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
         scan_chat.real_clicks = real_clicks
         scan_chat.last_pane = None  # per-tick pane dedup
         for name in chats[:max_chats]:
-            messages.extend(scan_chat(agent, session, tab, name, refs.get(name)))
+            messages.extend(scan_chat(agent, session, tab, name, refs.get(name),
+                          download_attachments=download_attachments,
+                          dl_max=dl_max, dl_pace=dl_pace,
+                          dl_selector=dl_selector, dl_real=real_clicks))
         return write_staging(staging_dir, messages, scanned_at)
     finally:
         if we_opened:
@@ -323,10 +416,23 @@ def main(argv: list[str] | None = None) -> int:
                     help="trusted pointer dispatch for multi-chat scraping — "
                          "WARNING: the window maps on screen per click "
                          "(#27×#28 conflict, sessions issue tracker)")
+    ap.add_argument("--download-attachments", action="store_true",
+                    help="click each attachment message's download button "
+                         "(arming annotate_next_download so files land in "
+                         "MemoGarden with wa_chat_jid/wa_message_id)")
+    ap.add_argument("--dl-max", type=int, default=5,
+                    help="max attachment downloads per chat per tick")
+    ap.add_argument("--dl-pace", type=float, default=1.5,
+                    help="seconds between attachment download clicks")
+    ap.add_argument("--dl-selector", default=None,
+                    help="override the download-row CSS selector (DOM drift)")
     args = ap.parse_args(argv)
     try:
         path = scan(args.session, Path(args.staging_dir), max_chats=args.max_chats,
-                    real_clicks=args.real_clicks)
+                    real_clicks=args.real_clicks,
+                    download_attachments=args.download_attachments,
+                    dl_max=args.dl_max, dl_pace=args.dl_pace,
+                    dl_selector=args.dl_selector)
     except ScanError as e:
         print(f"skip-and-flag: {e}", file=sys.stderr)
         return 1
