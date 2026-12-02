@@ -55,6 +55,7 @@ logged — retryable by hand; nothing is silently lost.
 
 from __future__ import annotations
 
+import argparse
 import fcntl
 import hashlib
 import json
@@ -267,7 +268,8 @@ def mirror_move(src: Path, rel: Path) -> Path:
 
 
 def make_document_fact(soil, resp: dict, file_uuid: str, filename: str,
-                       sha: str, canonical_at: str, triage: str) -> tuple[str, str, int]:
+                       sha: str, canonical_at: str, triage: str,
+                       source: str = "documents_watch") -> tuple[str, str, int]:
     """Capture the engine's structured output as a Document fact.
 
     The DoclingDocument JSON bytes go into the content-addressed store
@@ -318,7 +320,7 @@ def make_document_fact(soil, resp: dict, file_uuid: str, filename: str,
         },
         metadata={
             "provider": "docling-extractor",
-            "source": "documents_watch",
+            "source": source,
             "derived_from": file_uuid,
             "engine": (resp.get("engine") or {}).get("name") or "docling",
             "engine_version": (resp.get("engine") or {}).get("version") or "",
@@ -400,7 +402,8 @@ def _artifact_uuid_for_attachment(core, att: str) -> str | None:
 
 def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
                   filename: str, triage: str, large: bool = False,
-                  canonical_at: str | None = None) -> tuple[str, str]:
+                  canonical_at: str | None = None,
+                  source: str = "documents_watch") -> tuple[str, str]:
     """Convert via the worker; capture the engine output as a Document
     fact; create the Core Artifact derived from that Document.
 
@@ -433,7 +436,8 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
     canonical = canonical_at or datetime.now(timezone.utc).isoformat()
     with get_soil() as soil:
         document_uuid, _doc_path, _doc_size = make_document_fact(
-            soil, resp, fact_uuid, filename, sha, canonical, triage
+            soil, resp, fact_uuid, filename, sha, canonical, triage,
+            source=source,
         )
 
     with get_soil() as soil:
@@ -548,45 +552,115 @@ def ingest_new_file(src: Path, triage: str) -> tuple[str, str | None, str, Path]
     return OK, fact_uuid, sha, rel
 
 
-def missing_artifacts() -> tuple[list[dict], list[dict]]:
-    """Live documents_watch facts without a live Artifact, split by page
-    cap (superseded Files are history — healing them re-mints duplicates,
-    the 2026-11-30 CSS20 lesson)."""
+def resolve_drain_sources(cli_sources: str | None = None,
+                          drain_downloads: bool = False) -> tuple[str, ...]:
+    """Resolve optional extra Soil `File` metadata.source values to drain into
+    Docling alongside `documents_watch`.
+
+    Default OFF (empty tuple): set `DOCLING_DRAIN_SOURCES` (comma-separated,
+    e.g. `browser_session` or `*`) or pass `--drain-downloads` /
+    `--drain-sources` to switch on.
+    """
+    raw_parts: list[str] = []
+    env_val = os.environ.get("DOCLING_DRAIN_SOURCES", "")
+    if env_val:
+        raw_parts.extend(env_val.split(","))
+    if cli_sources:
+        raw_parts.extend(cli_sources.split(","))
+    if drain_downloads:
+        raw_parts.append("browser_session")
+
+    out: list[str] = []
+    for part in raw_parts:
+        s = part.strip()
+        if not s or s == "documents_watch":
+            continue
+        if s == "*":
+            return ("*",)
+        if s not in out:
+            out.append(s)
+    return tuple(out)
+
+
+def missing_artifacts(
+    extra_sources: tuple[str, ...] = (),
+) -> tuple[list[dict], list[dict]]:
+    """Live File facts without a live Artifact, split by page cap.
+
+    Always includes `documents_watch` (heal/idle); when `extra_sources` is
+    non-empty (via DOCLING_DRAIN_SOURCES / --drain-downloads / --drain-sources),
+    also picks up live PDF `File` facts from those Soil sources (or `*` for
+    any source). Superseded Files are history — healing them re-mints
+    duplicates (the 2026-11-30 CSS20 lesson)."""
+    if not extra_sources:
+        where_source = "json_extract(metadata, '$.source') = 'documents_watch'"
+        params: tuple = ()
+    elif "*" in extra_sources:
+        where_source = (
+            "(json_extract(metadata, '$.source') = 'documents_watch' "
+            "OR lower(COALESCE(json_extract(data, '$.mime_type'), '')) = 'application/pdf')"
+        )
+        params = ()
+    else:
+        placeholders = ", ".join("?" for _ in extra_sources)
+        where_source = (
+            "(json_extract(metadata, '$.source') = 'documents_watch' "
+            f"OR (json_extract(metadata, '$.source') IN ({placeholders}) "
+            "AND lower(COALESCE(json_extract(data, '$.mime_type'), '')) = 'application/pdf'))"
+        )
+        params = tuple(extra_sources)
+
     with get_soil() as soil:
         facts = soil._get_connection().execute(
-            """SELECT uuid,
-                      json_extract(data, '$.sha256') AS sha,
-                      json_extract(data, '$.filename') AS filename,
-                      json_extract(data, '$.content_path') AS content_path,
-                      json_extract(metadata, '$.origin_path') AS origin_path
-               FROM item
-               WHERE _type = 'File'
-                 AND superseded_by IS NULL
-                 AND json_extract(metadata, '$.source') = 'documents_watch'"""
+            f"""SELECT uuid,
+                       canonical_at,
+                       json_extract(data, '$.sha256') AS sha,
+                       json_extract(data, '$.filename') AS filename,
+                       json_extract(data, '$.content_path') AS content_path,
+                       json_extract(metadata, '$.origin_path') AS origin_path,
+                       json_extract(metadata, '$.source') AS source
+                FROM item
+                WHERE _type = 'File'
+                  AND superseded_by IS NULL
+                  AND json_extract(data, '$.content_path') IS NOT NULL
+                  AND json_extract(data, '$.sha256') IS NOT NULL
+                  AND {where_source}
+                ORDER BY realized_at ASC""",
+            params,
         ).fetchall()
     with get_core() as core:
         # Two-path normalization (issue #21 guard audit): compare PLAIN
         # forms on both sides — a plain-form pointer in stored data would
         # silently miss a prefixed fact uuid and re-list the fact as
-        # missing (re-minting via the heal).
-        have = {
-            uid_plain(r["uuid"])
-            for r in core._get_conn().execute(
-                """SELECT json_extract(data, '$.source.file_uuid') AS uuid
-                   FROM entity
-                   WHERE type = 'Artifact' AND superseded_by IS NULL
-                     AND json_extract(data, '$.source.file_uuid') IS NOT NULL"""
-            ).fetchall()
-        }
+        # missing (re-minting via the heal). Also check covered sha256s so
+        # cross-source duplicates (e.g., same PDF from ~/Documents and a
+        # browser download) don't refire on every minutely tick.
+        art_rows = core._get_conn().execute(
+            """SELECT json_extract(data, '$.source.file_uuid') AS uuid,
+                      json_extract(data, '$.source.sha256') AS sha
+               FROM entity
+               WHERE type = 'Artifact' AND superseded_by IS NULL"""
+        ).fetchall()
+        have_uuids = {uid_plain(r["uuid"]) for r in art_rows if r["uuid"]}
+        have_shas = {r["sha"] for r in art_rows if r["sha"]}
     small: list[dict] = []
     large: list[dict] = []
+    seen_shas: set[str] = set()
     for row in facts:
-        if uid_plain(row["uuid"]) in have:
+        if uid_plain(row["uuid"]) in have_uuids:
+            continue
+        sha = row["sha"]
+        if sha in have_shas or sha in seen_shas:
             continue
         store_path = STORE_ROOT / row["content_path"]
         if not store_path.exists():
             log(f"HEAL-SKIP {row['filename']} — store copy missing ({row['content_path']})")
             continue
+        size = store_path.stat().st_size
+        if size == 0 or size > MAX_SINGLE_FILE_BYTES:
+            log(f"HEAL-SKIP {row['filename']} — invalid size ({size} B)")
+            continue
+        seen_shas.add(sha)
         pages = page_count(store_path)
         f = dict(row)  # sqlite3.Row is immutable — copy before annotating
         f["store_path"] = store_path
@@ -594,7 +668,50 @@ def missing_artifacts() -> tuple[list[dict], list[dict]]:
     return small, large
 
 
-def main() -> int:
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(
+        description="MemoGarden docling ingest — ~/Documents watch + optional Soil File PDF drain"
+    )
+    ap.add_argument(
+        "--drain-downloads",
+        action="store_true",
+        help="also drain live PDF File facts from browser_session (Terrarium/WhatsApp downloads)",
+    )
+    ap.add_argument(
+        "--drain-sources",
+        default=None,
+        help="comma-separated Soil File metadata.source values to drain alongside documents_watch "
+             "(e.g. browser_session,gmail or '*' for all PDFs; merges with DOCLING_DRAIN_SOURCES)",
+    )
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="list pending watch-dir and Soil File PDFs without mutating Soil/Core or calling Docling",
+    )
+    return ap.parse_args([] if argv is None else argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    extra_sources = resolve_drain_sources(
+        cli_sources=args.drain_sources,
+        drain_downloads=args.drain_downloads,
+    )
+
+    if args.dry_run:
+        candidates = pending_new_pdfs()
+        small_missing, large_missing = missing_artifacts(extra_sources=extra_sources)
+        log(f"DRY-RUN: extra_sources={list(extra_sources)} | "
+            f"watch={len(candidates)} | small_files={len(small_missing)} | "
+            f"large_files={len(large_missing)}")
+        for src in candidates:
+            log(f"  [watch] {src}")
+        for f in small_missing:
+            log(f"  [small] {f['uuid'][:13]}… source={f.get('source')} {f['filename']}")
+        for f in large_missing:
+            log(f"  [large] {f['uuid'][:13]}… source={f.get('source')} {f['filename']}")
+        return 0
+
     DONE_DIR.mkdir(parents=True, exist_ok=True)
     LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
     lock = LOCK_FILE.open("w")
@@ -651,18 +768,21 @@ def main() -> int:
             failed += 1
             log(f"ERROR {src}: {type(e).__name__}: {e}")
 
-    # Phase 2 — heal small facts (crash/outage recovery)
-    small_missing, large_missing = missing_artifacts()
+    # Phase 2 — heal small facts (crash/outage recovery + flagged extra Soil File sources)
+    small_missing, large_missing = missing_artifacts(extra_sources=extra_sources)
     for f in small_missing:
+        src_tag = f.get("source") or "documents_watch"
         ok, detail = make_artifact(f["store_path"], f["uuid"], f["sha"],
                                    f["origin_path"] or f["filename"],
-                                   f["filename"], triage)
+                                   f["filename"], triage,
+                                   canonical_at=f.get("canonical_at"),
+                                   source=src_tag)
         if ok == OK:
             healed += 1
-            log(f"ARTIFACT(healed) {f['filename']} -> {detail}")
+            log(f"ARTIFACT({src_tag}) {f['filename']} -> {detail}")
         elif ok == DUP:
             dups += 1
-            log(f"ARTIFACT(healed-dup) {f['filename']} — {detail}")
+            log(f"ARTIFACT({src_tag}-dup) {f['filename']} — {detail}")
         else:
             failed += 1
             log(f"ARTIFACT-FAILED {f['filename']}: {detail}")
@@ -677,12 +797,15 @@ def main() -> int:
                 log(f"IDLE-PAUSED: {len(fresh)} new document(s) arrived — "
                     "large queue deferred to the next tick")
                 break
+            src_tag = f.get("source") or "documents_watch"
             ok, detail = make_artifact(f["store_path"], f["uuid"], f["sha"],
                                        f["origin_path"] or f["filename"],
-                                       f["filename"], triage, large=True)
+                                       f["filename"], triage, large=True,
+                                       canonical_at=f.get("canonical_at"),
+                                       source=src_tag)
             if ok == OK:
                 processed += 1
-                log(f"ARTIFACT(large) {f['filename']} -> {detail}")
+                log(f"ARTIFACT(large:{src_tag}) {f['filename']} -> {detail}")
             elif ok == DUP:
                 dups += 1
                 log(f"ARTIFACT(large-dup) {f['filename']} — {detail}")
@@ -750,4 +873,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
