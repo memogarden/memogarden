@@ -155,3 +155,37 @@ def test_unannotated_files_untouched(tmp_path):
             "SELECT count(*) c FROM system_relation WHERE source=?",
             (file_uuid,)).fetchone()
     assert rel["c"] == 0
+
+
+def test_link_file_with_existing_session_relation(tmp_path):
+    """Regression (live E2E 2026-12-02): sessions-importer always creates
+    File contained_by Session (target_type='entity') first. That entity edge
+    must NOT mask the File from getting its File contained_by Message
+    (target_type='item') edge."""
+    from system.soil.relation import SystemRelation
+
+    soil = _soil(tmp_path)
+    imp = _imp(tmp_path)
+    msg = _commit(soil, _message_fact())
+    file_uuid = _commit(soil, _file_fact(chat="Jane", filename="doc.pdf"))
+    with soil:
+        soil.create_relation(SystemRelation(
+            uuid=generate_soil_uuid(), kind="contained_by",
+            source=file_uuid, source_type="item",
+            target="00eebe82-a0e6-414a-8c1f-fad269b67184",
+            target_type="entity", created_at=NOW,
+            evidence=None, metadata=None))
+
+    with soil:
+        assert imp._link_download_files(soil) == 1
+    with soil:
+        assert imp._link_download_files(soil) == 0  # idempotent once item edge exists
+    with soil:
+        rels = soil._get_connection().execute(
+            """SELECT target, target_type FROM system_relation
+               WHERE kind='contained_by' AND source=? ORDER BY target_type""",
+            (file_uuid,)).fetchall()
+    assert [(r["target_type"], r["target"]) for r in rels] == [
+        ("entity", "00eebe82-a0e6-414a-8c1f-fad269b67184"),
+        ("item", msg),
+    ]

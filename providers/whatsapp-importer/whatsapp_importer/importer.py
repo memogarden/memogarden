@@ -272,7 +272,9 @@ class WhatsappImporter:
                      AND json_extract(metadata, '$.annotations.wa_chat_jid') = ?
                      AND NOT EXISTS (
                          SELECT 1 FROM system_relation r
-                         WHERE r.kind = 'contained_by' AND r.source = item.uuid)
+                         WHERE r.kind = 'contained_by'
+                           AND r.source = item.uuid
+                           AND r.target_type = 'item')
                    LIMIT 500""", (chat,)).fetchall()
             for f in files:
                 fn = f["fn"]

@@ -86,24 +86,31 @@ def _css_escape(value: str) -> str:
 
 
 # Download-row selector candidates, tried in order (whatsapp-attachment
-# slice): attachment messages render as div[data-id=…] rows containing a
-# download icon. :has() is fine on our Chromium 148. --dl-selector overrides
-# for DOM drift.
+# slice): live WhatsApp Web (verified 2026-12-02) renders document cards
+# with [data-testid="document-thumb"] — clicking opens a preview overlay
+# exposing button[aria-label="Download"] + button[aria-label="Close"]
+# (both work synthetically, zero window map). Legacy inline download
+# icons stay as fallbacks; --dl-selector overrides for DOM drift.
+DOCUMENT_THUMB_SELECTOR = 'div[data-id]:has([data-testid="document-thumb"])'
+PREVIEW_DOWNLOAD_SELECTOR = 'button[aria-label="Download"]'
+PREVIEW_CLOSE_SELECTOR = 'button[aria-label="Close"]'
 DOWNLOAD_ROW_SELECTOR_DEFAULTS = (
+    DOCUMENT_THUMB_SELECTOR,
     'div[data-id]:has([data-icon="download"])',
     'div[data-id]:has(span[aria-label*="ownload"])',
 )
 
 
 def _row_filename(row: dict) -> str | None:
-    """Filename-ish token from a row's text via ATTACH_RE; fall back to a
-    truncated text head so the annotation stays human-traceable."""
-    from .parse import ATTACH_RE
+    """Filename-ish token from a row's text via single-line or live two-line
+    attachment patterns; fall back to a truncated text head so the annotation
+    stays human-traceable."""
+    from .parse import extract_attachment_filename
 
     text = (row.get("text") or "").strip()
-    m = ATTACH_RE.search(text)
-    if m:
-        return m.group(1)
+    fn = extract_attachment_filename(text)
+    if fn:
+        return fn
     return text[:80] or None
 
 
@@ -112,22 +119,25 @@ def download_chat_attachments(agent: BridgeAgent, session: str, tab: int,
                               pace: float = 1.5, selector: str | None = None,
                               real_click: bool = False) -> int:
     """Arm `annotate_next_download` per attachment row, then click its
-    download icon (whatsapp-attachment slice, operator ruling 2026-12-02).
+    download button (whatsapp-attachment slice, operator ruling 2026-12-02).
 
     The shell consumes the armed slot on the row's download and stamps
     download_captured.annotations → the drain folds it into File metadata →
     the importer links File contained_by Message. Arm IMMEDIATELY before
-    each click (one slot per tab). Synthetic clicks first — WhatsApp's
-    download buttons are plain buttons (only chat ROWS needed trusted
-    dispatch, sessions#28); --real-click passes trusted dispatch for the
-    stubborn cases. An unclicked arm just TTL-expires (~90s)."""
+    each download click (one slot per tab). Synthetic clicks first — both
+    document-thumb and the preview overlay's Download/Close buttons are
+    plain click targets (only chat ROWS needed trusted dispatch, sessions#28);
+    --real-click passes trusted dispatch for stubborn cases. An unclicked arm
+    just TTL-expires (~90s)."""
     last_error = None
     rows = []
+    matched_sel: str | None = None
     for sel in ([selector] if selector else DOWNLOAD_ROW_SELECTOR_DEFAULTS):
         try:
             rows = agent.query(session, tab, sel, limit=max_per_chat,
                                attrs=["data-id"]).get("matches", [])
             if rows:
+                matched_sel = sel
                 break
         except BridgeError as e:
             last_error = e  # selector drifted — try the next candidate
@@ -136,6 +146,13 @@ def download_chat_attachments(agent: BridgeAgent, session: str, tab: int,
             logger.warning("download-row query failed (%s)", last_error)
         return 0
 
+    preview_mode = "document-thumb" in (matched_sel or "")
+    inner_sel = (
+        'span[aria-label*="ownload"]'
+        if "aria-label" in (matched_sel or "")
+        else '[data-icon="download"]'
+    )
+
     armed = 0
     for row in rows:
         if armed >= max_per_chat:
@@ -143,17 +160,45 @@ def download_chat_attachments(agent: BridgeAgent, session: str, tab: int,
         data_id = (row.get("attrs") or {}).get("data-id")
         if not data_id:
             continue
-        agent.annotate_next_download(session, tab, {
+        annotations = {
             "wa_chat_jid": chat_name,   # v1 identity: display name
             "wa_message_id": data_id,
             "filename": _row_filename(row),
             "row_text": (row.get("text") or "")[:120] or None,
-        })
-        target = 'div[data-id="{}"] [data-icon="download"]'.format(
-            _css_escape(data_id))
-        agent.click(session, tab, target, real_click=real_click)
-        armed += 1
-        time.sleep(pace)
+        }
+        if preview_mode:
+            thumb = 'div[data-id="{}"] [data-testid="document-thumb"]'.format(
+                _css_escape(data_id))
+            agent.click(session, tab, thumb, real_click=real_click)
+            if hasattr(agent, "wait_for"):
+                waited = agent.wait_for(
+                    session, tab, selector=PREVIEW_DOWNLOAD_SELECTOR, timeout=5)
+                if isinstance(waited, dict) and not waited.get("ok", True):
+                    try:
+                        agent.click(session, tab, PREVIEW_CLOSE_SELECTOR,
+                                    real_click=False)
+                    except BridgeError:
+                        pass
+                    continue
+            agent.annotate_next_download(session, tab, annotations)
+            agent.click(session, tab, PREVIEW_DOWNLOAD_SELECTOR,
+                        real_click=real_click)
+            armed += 1
+            if pace > 0:
+                time.sleep(pace)
+            try:
+                agent.click(session, tab, PREVIEW_CLOSE_SELECTOR,
+                            real_click=False)
+            except BridgeError:
+                pass
+        else:
+            agent.annotate_next_download(session, tab, annotations)
+            target = 'div[data-id="{}"] {}'.format(
+                _css_escape(data_id), inner_sel)
+            agent.click(session, tab, target, real_click=real_click)
+            armed += 1
+            if pace > 0:
+                time.sleep(pace)
     return armed
 
 
@@ -366,7 +411,7 @@ def _row_refs(agent: BridgeAgent, session: str, tab: int) -> dict[str, str]:
 def scan(session: str, staging_dir: Path, max_chats: int = 50,
          real_clicks: bool = False, download_attachments: bool = False,
          dl_max: int = 5, dl_pace: float = 1.5,
-         dl_selector: str | None = None) -> Path:
+         dl_selector: str | None = None, chat: str | None = None) -> Path:
     """One tick (RFC-016 §7): unpark → verify → scrape → staging → park.
 
     Parks ONLY when we opened the session — an operator-held open session
@@ -385,7 +430,7 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
             raise ScanError("DOM never classified after unpark — flag for triage")
 
         chats = discover_chats(agent, session, tab)
-        if not chats:
+        if not chats and not chat:
             raise ScanError("no chat names discovered — DOM changed? flag for triage")
         refs = _row_refs(agent, session, tab)
 
@@ -393,7 +438,8 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
         scanned_at = dt.datetime.now(dt.UTC).isoformat()
         scan_chat.real_clicks = real_clicks
         scan_chat.last_pane = None  # per-tick pane dedup
-        for name in chats[:max_chats]:
+        target_chats = [chat] if chat else chats[:max_chats]
+        for name in target_chats:
             messages.extend(scan_chat(agent, session, tab, name, refs.get(name),
                           download_attachments=download_attachments,
                           dl_max=dl_max, dl_pace=dl_pace,
@@ -412,6 +458,8 @@ def main(argv: list[str] | None = None) -> int:
         default=str(Path.home() / ".local" / "share" / "memogarden" / "whatsapp-staging"),
     )
     ap.add_argument("--max-chats", type=int, default=50)
+    ap.add_argument("--chat", default=None,
+                    help="scan only this exact chat display name")
     ap.add_argument("--real-clicks", action="store_true",
                     help="trusted pointer dispatch for multi-chat scraping — "
                          "WARNING: the window maps on screen per click "
@@ -432,7 +480,7 @@ def main(argv: list[str] | None = None) -> int:
                     real_clicks=args.real_clicks,
                     download_attachments=args.download_attachments,
                     dl_max=args.dl_max, dl_pace=args.dl_pace,
-                    dl_selector=args.dl_selector)
+                    dl_selector=args.dl_selector, chat=args.chat)
     except ScanError as e:
         print(f"skip-and-flag: {e}", file=sys.stderr)
         return 1

@@ -80,6 +80,33 @@ class TestMessagePane:
         assert attach[0].attachments[0]["filename"].endswith(".pdf")
         assert attach[0].attachments[0]["pages"] == 2
 
+    def test_two_line_live_attachment_row(self):
+        """Regression (live DOM 2026-12-02): real WhatsApp Web renders
+        document cards across two lines with tight bullets:
+        `<filename.pdf>\\n1 page•PDF•90 kB`."""
+        live_pane = (
+            "1069_Voyage\n"
+            "Today\n"
+            "11:00\n"
+            "Alex Chua\n"
+            "+65 9489 1299\n"
+            "Forwarded\n"
+            "PDF\n"
+            "20261130_1069_15% Deposit + 30% Commencement.pdf\n"
+            "1 page•PDF•90 kB\n"
+            "11:01\n"
+            "Budget.xlsx\n"
+            "XLSX•45 kB\n"
+            "Type a message\n"
+        )
+        rows = parse_message_pane(live_pane)
+        files = [r for r in rows if r.kind == "file"]
+        assert len(files) == 2
+        assert files[0].attachments == [
+            {"filename": "20261130_1069_15% Deposit + 30% Commencement.pdf", "pages": 1}
+        ]
+        assert files[1].attachments == [{"filename": "Budget.xlsx"}]
+
     def test_tombstone_row(self):
         rows = parse_message_pane("You\n21:00\nHello?\n21:01\nThis message was deleted\nType a message")
         kinds = [r.kind for r in rows]
