@@ -98,15 +98,22 @@ def heuristic_key(msg: StagingMessage) -> tuple:
     return (msg.chat_jid, msg.sender_name, msg.ts, prefix)
 
 
-def write_staging(dir_path: Path, messages: list[StagingMessage], scanned_at: str) -> Path:
+def write_staging(
+    dir_path: Path,
+    messages: list[StagingMessage],
+    scanned_at: str,
+    chats: list[dict] | None = None,
+) -> Path:
     """Atomic staging write (tmp + rename) — the importer drains + acks by
     removing the file (RFC-016 §7.4)."""
     dir_path.mkdir(parents=True, exist_ok=True)
-    payload = {
+    payload: dict = {
         "schema": STAGING_SCHEMA,
         "scanned_at": scanned_at,
         "messages": [m.to_dict() for m in messages],
     }
+    if chats is not None:
+        payload["chats"] = list(chats)
     fd, tmp = tempfile.mkstemp(dir=str(dir_path), prefix="scan-", suffix=".json")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -122,8 +129,18 @@ def write_staging(dir_path: Path, messages: list[StagingMessage], scanned_at: st
         raise
 
 
-def load_staging(path: Path) -> list[StagingMessage]:
+def load_staging_bundle(path: Path) -> tuple[list[StagingMessage], list[dict]]:
+    """Load both staged messages and optional discovered chats from a
+    ``whatsapp.stage.v1`` file."""
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     if payload.get("schema") != STAGING_SCHEMA:
         raise ValueError(f"unexpected staging schema: {payload.get('schema')!r}")
-    return [StagingMessage.from_dict(d) for d in payload.get("messages", [])]
+    messages = [StagingMessage.from_dict(d) for d in payload.get("messages", [])]
+    raw_chats = payload.get("chats") or []
+    chats = [c for c in raw_chats if isinstance(c, dict)]
+    return messages, chats
+
+
+def load_staging(path: Path) -> list[StagingMessage]:
+    messages, _ = load_staging_bundle(path)
+    return messages

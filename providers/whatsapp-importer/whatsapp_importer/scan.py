@@ -335,13 +335,28 @@ def wait_for_state(agent: BridgeAgent, session: str, tab: int, timeout: float = 
     dom_state raises ScanError on 'unknown' (mid-load text matches no
     signature) — that is a retry condition here, not a flag (live tick
     2026-12-01: the first post-unpark classification aborted the scan).
+
+    If the restored tab stays ``loading: true`` after unpark, kick it once
+    with ``navigate("https://web.whatsapp.com/")``.
     """
-    deadline = time.time() + timeout
+    start = time.time()
+    deadline = start + timeout
+    kicked = False
     while time.time() < deadline:
         try:
             return dom_state(agent, session, tab)  # login / connecting / ready
         except (BridgeError, ScanError):
             pass  # page still loading / executeJS not ready yet
+        if not kicked and (time.time() - start) >= 15.0:
+            try:
+                tabs = agent.tabs(session)
+                t = next((x for x in tabs.get("tabs", []) if x.get("id") == tab), None)
+                if t and t.get("loading"):
+                    logger.info("tab %s still loading after 15s; kicking navigate", tab)
+                    agent.navigate(session, tab, "https://web.whatsapp.com/")
+                    kicked = True
+            except (BridgeError, AttributeError):
+                pass
         time.sleep(2)
     return "unknown"
 
@@ -381,7 +396,7 @@ def discover_chats(agent: BridgeAgent, session: str, tab: int) -> list[str]:
         for m in r.get("matches", []):
             attrs = m.get("attrs") or {}
             title = (attrs.get("title") or "").strip()
-            if not title or title in seen:
+            if not title or title in seen or title in CHAT_FILTERS:
                 continue
             if CHAT_NAME_CLASS_SIG in (attrs.get("class") or ""):
                 seen.add(title)
@@ -392,6 +407,80 @@ def discover_chats(agent: BridgeAgent, session: str, tab: int) -> list[str]:
         pass  # fall through to the snapshot fallback
     snapshot = agent.snapshot(session, tab)
     return [row["name"] for row in chat_rows_from_snapshot(snapshot)]
+
+
+def discover_all_chats(agent: BridgeAgent, session: str, tab: int, *,
+                       step_ratio: float = 0.75, max_steps: int = 200,
+                       pause: float = 0.25) -> list[str]:
+    """Scroll the virtualized `#pane-side` chat list top→bottom to collect all
+    chat names in order.
+
+    WhatsApp Web virtualizes `#pane-side` to ~19–23 rendered rows using CSS
+    transforms; pure-JS ``scroll`` (unmapped-safe in ``--background`` sessions)
+    steps ``scrollTop`` down and merges ``discover_chats()`` at each viewport.
+    Gracefully falls back to a single ``discover_chats()`` pass when the shell
+    lacks the ``scroll`` verb (<0.1.0-25).
+    """
+    scroll_fn = getattr(agent, "scroll", None)
+    if scroll_fn is None:
+        return discover_chats(agent, session, tab)
+    try:
+        res = scroll_fn(session, tab, "#pane-side", top=0)
+    except BridgeError as e:
+        logger.warning("scroll verb unavailable (%s); falling back to viewport discovery", e)
+        return discover_chats(agent, session, tab)
+    if not isinstance(res, dict) or not res.get("ok", True):
+        return discover_chats(agent, session, tab)
+
+    if pause > 0:
+        time.sleep(pause)
+
+    ordered: list[str] = []
+    seen: set[str] = set()
+
+    def _collect() -> None:
+        for name in discover_chats(agent, session, tab):
+            if name not in seen:
+                seen.add(name)
+                ordered.append(name)
+
+    _collect()
+
+    prev_top = float(res.get("scrollTop") or 0)
+    client_h = float(res.get("clientHeight") or 600)
+    scroll_h = float(res.get("scrollHeight") or 0)
+    stalls = 0
+    try:
+        for _ in range(max_steps):
+            if scroll_h and prev_top + client_h >= scroll_h - 2:
+                break
+            step = max(200, int((client_h or 600) * step_ratio))
+            try:
+                res = scroll_fn(session, tab, "#pane-side", by=step)
+            except BridgeError as e:
+                logger.warning("scroll step failed at scrollTop=%s: %s", prev_top, e)
+                break
+            if not isinstance(res, dict) or not res.get("ok", True):
+                break
+            if pause > 0:
+                time.sleep(pause)
+            _collect()
+            cur_top = float(res.get("scrollTop") if res.get("scrollTop") is not None else prev_top)
+            client_h = float(res.get("clientHeight") or client_h)
+            scroll_h = float(res.get("scrollHeight") or scroll_h)
+            if cur_top <= prev_top:
+                stalls += 1
+                if stalls >= 2:
+                    break
+            else:
+                stalls = 0
+            prev_top = cur_top
+    finally:
+        try:
+            scroll_fn(session, tab, "#pane-side", top=0)
+        except BridgeError:
+            pass
+    return ordered
 
 
 def _row_refs(agent: BridgeAgent, session: str, tab: int) -> dict[str, str]:
@@ -411,7 +500,8 @@ def _row_refs(agent: BridgeAgent, session: str, tab: int) -> dict[str, str]:
 def scan(session: str, staging_dir: Path, max_chats: int = 50,
          real_clicks: bool = False, download_attachments: bool = False,
          dl_max: int = 5, dl_pace: float = 1.5,
-         dl_selector: str | None = None, chat: str | None = None) -> Path:
+         dl_selector: str | None = None, chat: str | None = None,
+         discover_chats_only: bool = False) -> Path:
     """One tick (RFC-016 §7): unpark → verify → scrape → staging → park.
 
     Parks ONLY when we opened the session — an operator-held open session
@@ -429,22 +519,31 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
         if state == "unknown":
             raise ScanError("DOM never classified after unpark — flag for triage")
 
-        chats = discover_chats(agent, session, tab)
-        if not chats and not chat:
-            raise ScanError("no chat names discovered — DOM changed? flag for triage")
-        refs = _row_refs(agent, session, tab)
+        if chat:
+            chats = [chat]
+            staged_chats: list[dict] | None = None
+        else:
+            chats = discover_all_chats(agent, session, tab)
+            if not chats:
+                raise ScanError("no chat names discovered — DOM changed? flag for triage")
+            staged_chats = [
+                {"chat_jid": n, "chat_name": n, "chat_type": "direct"}
+                for n in chats
+            ]
 
         messages: list[StagingMessage] = []
         scanned_at = dt.datetime.now(dt.UTC).isoformat()
-        scan_chat.real_clicks = real_clicks
-        scan_chat.last_pane = None  # per-tick pane dedup
-        target_chats = [chat] if chat else chats[:max_chats]
-        for name in target_chats:
-            messages.extend(scan_chat(agent, session, tab, name, refs.get(name),
-                          download_attachments=download_attachments,
-                          dl_max=dl_max, dl_pace=dl_pace,
-                          dl_selector=dl_selector, dl_real=real_clicks))
-        return write_staging(staging_dir, messages, scanned_at)
+        if not discover_chats_only:
+            refs = _row_refs(agent, session, tab)
+            scan_chat.real_clicks = real_clicks
+            scan_chat.last_pane = None  # per-tick pane dedup
+            target_chats = [chat] if chat else chats[:max_chats]
+            for name in target_chats:
+                messages.extend(scan_chat(agent, session, tab, name, refs.get(name),
+                              download_attachments=download_attachments,
+                              dl_max=dl_max, dl_pace=dl_pace,
+                              dl_selector=dl_selector, dl_real=real_clicks))
+        return write_staging(staging_dir, messages, scanned_at, chats=staged_chats)
     finally:
         if we_opened:
             park(session)
@@ -460,6 +559,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-chats", type=int, default=50)
     ap.add_argument("--chat", default=None,
                     help="scan only this exact chat display name")
+    ap.add_argument("--discover-chats-only", action="store_true",
+                    help="scroll the chat list to stage all chats without "
+                         "scraping message panes (fast, zero-popup)")
     ap.add_argument("--real-clicks", action="store_true",
                     help="trusted pointer dispatch for multi-chat scraping — "
                          "WARNING: the window maps on screen per click "
@@ -480,7 +582,8 @@ def main(argv: list[str] | None = None) -> int:
                     real_clicks=args.real_clicks,
                     download_attachments=args.download_attachments,
                     dl_max=args.dl_max, dl_pace=args.dl_pace,
-                    dl_selector=args.dl_selector, chat=args.chat)
+                    dl_selector=args.dl_selector, chat=args.chat,
+                    discover_chats_only=args.discover_chats_only)
     except ScanError as e:
         print(f"skip-and-flag: {e}", file=sys.stderr)
         return 1

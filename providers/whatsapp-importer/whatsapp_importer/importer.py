@@ -35,7 +35,8 @@ from system.soil.fact import generate_soil_uuid
 from system.soil.relation import SystemRelation
 from utils.scope import resolve_scope_ref
 
-from .staging import heuristic_key, load_staging
+from .parse import CHAT_FILTERS
+from .staging import heuristic_key, load_staging_bundle
 
 logger = logging.getLogger(__name__)
 
@@ -202,31 +203,45 @@ class WhatsappImporter:
                     pending.unlink(missing_ok=True)  # ack: previous file committed
                     pending = None
                 try:
-                    messages = load_staging(path)
+                    messages, staged_chats = load_staging_bundle(path)
                 except (ValueError, OSError) as e:
                     logger.warning("skipping unreadable staging file %s: %s", path, e)
                     continue
                 pending = path
                 file_ts = path.stem.replace("scan-", "", 1)
+                for c in staged_chats:
+                    cid = (c.get("chat_jid") or c.get("chat_name") or "").strip()
+                    if not cid or cid in CHAT_FILTERS:
+                        continue
+                    cname = (c.get("chat_name") or cid).strip()
+                    ctype = c.get("chat_type") or "direct"
+                    chats.setdefault(cid, {"chat_name": cname, "chat_type": ctype})
+                    new_chats.add(cid)
                 for m in messages:
-                    chats.setdefault(
-                        m.chat_jid,
-                        {"chat_name": m.chat_name, "chat_type": m.chat_type},
-                    )
+                    if m.chat_jid and m.chat_jid not in CHAT_FILTERS:
+                        existing_chat = chats.get(m.chat_jid)
+                        if existing_chat is None:
+                            chats[m.chat_jid] = {
+                                "chat_name": m.chat_name,
+                                "chat_type": m.chat_type,
+                            }
+                        elif existing_chat["chat_type"] == "direct" and m.chat_type != "direct":
+                            existing_chat["chat_type"] = m.chat_type
                     key = tuple(heuristic_key(m))
                     old = existing.get(key)
                     if old is not None and old[1] == m.content_hash:
                         continue  # seen, unchanged
                     supersedes = old[0] if old is not None else None
                     yield self._message_fact(m, file_ts, supersedes)
-                    new_chats.add(m.chat_jid)
+                    if m.chat_jid and m.chat_jid not in CHAT_FILTERS:
+                        new_chats.add(m.chat_jid)
                     if old is not None:
                         existing[key] = (old[0], m.content_hash)  # hash advanced
-            # chat entities for chats that contributed new facts this sync
-            # (a dedup-only tick yields nothing — no entity churn)
-            for chat_jid in new_chats:
-                c = chats[chat_jid]
-                yield self._chat_upsert(chat_jid, c["chat_name"], c["chat_type"])
+            # chat entities for discovered chats + chats that contributed new facts
+            # (a dedup-only tick without staged chats yields nothing — no entity churn)
+            for chat_jid, c in chats.items():
+                if chat_jid in new_chats:
+                    yield self._chat_upsert(chat_jid, c["chat_name"], c["chat_type"])
             # File↔Message linking (whatsapp-attachment slice, 2026-12-02):
             # runs INSIDE the soil context after the last yield — the
             # runtime commits the final fact before the generator resumes
