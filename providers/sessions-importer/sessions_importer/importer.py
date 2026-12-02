@@ -585,8 +585,12 @@ class SessionsImporter:
         # richer provenance (engine mime, redirect chain, etag, initiator
         # origin for blob: attribution, host page context, tab) — forward
         # each when present; legacy events simply lack the keys.
+        # `annotations` (whatsapp-attachment slice) is the pre-arm context
+        # object (wa_chat_jid/wa_message_id/…) a scraper armed before
+        # clicking a download button — forwarded as a nested object so
+        # Message↔File linking can key on it.
         for key in ("url_chain", "mime", "etag", "initiator_origin",
-                    "page_url", "page_title", "tab"):
+                    "page_url", "page_title", "tab", "annotations"):
             value = (event or {}).get(key)
             if value is not None:
                 meta[key] = value

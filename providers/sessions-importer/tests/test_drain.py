@@ -222,3 +222,36 @@ def test_backfill_does_not_lock_later_yields(provider, make_session, drain):
                WHERE kind='contained_by' AND target=?""",
             (entity_uuid,)).fetchone()[0]
     assert rel == 1
+
+
+def test_download_annotations_forwarded(provider, make_session, drain):
+    """whatsapp-attachment slice: the pre-arm `annotations` object armed by
+    the scraper (wa_chat_jid/wa_message_id/…) rides download_captured →
+    File metadata as a nested object, so Message↔File linking can key on
+    it. Legacy events without annotations drain untouched."""
+    sdir = make_session("wa")
+    _capture_event(sdir, filename="doc.pdf",
+                   url="blob:https://web.whatsapp.com/abc",
+                   captured_at="2026-12-02T15:00:00",
+                   actor="agent",
+                   annotations={"wa_chat_jid": "4915112345678@c.us",
+                                "wa_message_id": "false_4915112345678@c.us_ABC",
+                                "filename": "doc.pdf"})
+    _stage(sdir, "doc.pdf", PDF)
+
+    facts = drain()
+
+    assert len(facts) == 1
+    ann = facts[0].metadata.get("annotations")
+    assert ann == {"wa_chat_jid": "4915112345678@c.us",
+                   "wa_message_id": "false_4915112345678@c.us_ABC",
+                   "filename": "doc.pdf"}
+
+
+def test_download_annotations_absent_on_legacy(provider, make_session, drain):
+    sdir = make_session("dbs")
+    _capture_event(sdir, filename="legacy.pdf", url="https://x/l.pdf")
+    _stage(sdir, "legacy.pdf", PDF)
+    facts = drain()
+    assert len(facts) == 1
+    assert "annotations" not in facts[0].metadata

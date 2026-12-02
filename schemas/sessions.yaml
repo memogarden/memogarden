@@ -186,7 +186,9 @@ lifecycle_facts:          # per session
 #                 (2026-12-02 custody parity; legacy events lack the keys):
 #                 url_chain, mime (engine-reported), etag, initiator_origin
 #                 (blob: downloads attribute to the embedding origin),
-#                 page_url, page_title, tab
+#                 page_url, page_title, tab, annotations (whatsapp-
+#                 attachment slice: pre-arm context object — wa_chat_jid/
+#                 wa_message_id/… — armed before the download-button click)
 #   scoping:      all downloads -> Triage (runtime fail-closed default; D-4);
 #                 Finances scope = manual triage destination; metadata.account
 #                 (session name) stamped for future rules and relabeling

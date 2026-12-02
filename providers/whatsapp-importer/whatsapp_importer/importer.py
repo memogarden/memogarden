@@ -31,6 +31,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from system.soil import get_soil
+from system.soil.fact import generate_soil_uuid
+from system.soil.relation import SystemRelation
 from utils.scope import resolve_scope_ref
 
 from .staging import heuristic_key, load_staging
@@ -118,6 +120,13 @@ class WhatsappImporter:
                 "sent_at": m.ts,  # as-shown string; tz-less by source
                 "edited": m.edited,
                 "quote_preview": m.quote_preview,
+                # ATTACH_RE stubs (filename, pages) — the File↔Message
+                # linking key: a drained download annotated with
+                # annotations.wa_chat_jid = chat + a matching filename
+                # links to the unique Message carrying that stub
+                # (2026-12-02; the stubs were dropped before staging until
+                # found by the attachment-slice mapper).
+                "attachments": m.attachments or [],
             },
             "metadata": self._scoped_metadata({
                 "source": "whatsapp",
@@ -218,8 +227,83 @@ class WhatsappImporter:
             for chat_jid in new_chats:
                 c = chats[chat_jid]
                 yield self._chat_upsert(chat_jid, c["chat_name"], c["chat_type"])
+            # File↔Message linking (whatsapp-attachment slice, 2026-12-02):
+            # runs INSIDE the soil context after the last yield — the
+            # runtime commits the final fact before the generator resumes
+            # past it, so these inserts can never collide with a pending
+            # fact commit (the sessions-importer backfill lesson).
+            try:
+                self._link_download_files(soil)
+            except Exception as e:  # linking is best-effort; never fail the drain
+                logger.warning("File↔Message linking failed: %s", e)
         # loop exhausted → the final file is acked on the NEXT sync's first
         # advance (the generator may end mid-file by design).
+
+    def _link_download_files(self, soil) -> int:
+        """File↔Message linking (whatsapp-attachment slice, 2026-12-02).
+
+        Files downloaded from WhatsApp chats drain via the SESSIONS provider
+        with ``metadata.annotations`` (armed by the scraper's download loop
+        via the shell's annotate_next_download hook). Link each unlinked
+        annotated File to the unique live Message fact in the same chat
+        whose attachment stub carries the same filename
+        (``File contained_by Message``, item→item — mirroring gmail's
+        File→Email edge). Ambiguous filenames (the same file sent more than
+        once in one chat) stay Message-unlinked — ``metadata.annotations``
+        remains the precise query key. Idempotent: the NOT EXISTS probe +
+        ``UNIQUE(kind, source, target)`` make reruns no-ops."""
+        conn = soil._get_connection()
+        chats = [r[0] for r in conn.execute(
+            """SELECT DISTINCT json_extract(metadata, '$.annotations.wa_chat_jid')
+               FROM item
+               WHERE _type = 'File'
+                 AND json_extract(metadata, '$.provider') = 'memogarden-sessions'
+                 AND json_extract(metadata, '$.annotations.wa_chat_jid') IS NOT NULL
+               LIMIT 200"""
+        ).fetchall()]
+        created = 0
+        for chat in chats:
+            files = conn.execute(
+                """SELECT uuid,
+                          json_extract(metadata, '$.annotations.filename') AS fn
+                   FROM item
+                   WHERE _type = 'File'
+                     AND json_extract(metadata, '$.provider') = 'memogarden-sessions'
+                     AND json_extract(metadata, '$.annotations.wa_chat_jid') = ?
+                     AND NOT EXISTS (
+                         SELECT 1 FROM system_relation r
+                         WHERE r.kind = 'contained_by' AND r.source = item.uuid)
+                   LIMIT 500""", (chat,)).fetchall()
+            for f in files:
+                fn = f["fn"]
+                if not fn:
+                    continue
+                msgs = conn.execute(
+                    """SELECT uuid FROM item
+                       WHERE _type = 'Message'
+                         AND json_extract(metadata, '$.wa_chat_jid') = ?
+                         AND superseded_by IS NULL
+                         AND EXISTS (
+                             SELECT 1 FROM json_each(json_extract(data, '$.attachments')) je
+                             WHERE json_extract(je.value, '$.filename') = ?)
+                         LIMIT 2""", (chat, fn)).fetchall()
+                if len(msgs) != 1:
+                    continue  # no stub match, or ambiguous — stay unlinked
+                soil.create_relation(SystemRelation(
+                    uuid=generate_soil_uuid(),
+                    kind="contained_by",
+                    source=f["uuid"],
+                    source_type="item",
+                    target=msgs[0]["uuid"],
+                    target_type="item",
+                    created_at=_now_iso(),
+                    evidence=None,
+                    metadata=None,
+                ))
+                created += 1
+        if created:
+            logger.info("linked %d downloaded File(s) → WhatsApp Message facts", created)
+        return created
 
     def create_relations(self, fact) -> None:
         """Post-commit hook: mark the superseded predecessor. Called by the
