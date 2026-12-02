@@ -45,7 +45,7 @@ This document provides context and guidelines for AI assistants (Claude, GPT, et
 ### Tracked Directories (part of the root repo)
 
 - `gmail-oauth/` - Gmail OAuth flow, stores credentials in HACM
-- `providers/` - Ingestion providers (`gmail-importer` + `mbox-importer` email ingestion; `tada-importer` task ingestion → Task facts, see `schemas/task.yaml`; `rss-importer` RSS → Entry/Subscription facts; `gcal-importer` Calendar → Event facts, RFC-014; `sessions-importer` browser-session ingestion, RFC-013)
+- `providers/` - Ingestion providers (`gmail-importer` + `mbox-importer` email ingestion; `tada-importer` task ingestion → Task facts, see `schemas/task.yaml`; `rss-importer` RSS → Entry/Subscription facts; `gcal-importer` Calendar → Event facts, RFC-014; `sessions-importer` browser-session ingestion, RFC-013; `whatsapp-importer` WhatsApp Web ingestion via Terrarium, RFC-016, live 2026-12-01; `telegram-importer` Telegram ingestion via MTProto listener — provider spec 2026-12-02, implementation pending)
 - `schemas/` - Canonical data model (YAML, SQL, JSON Schema)
 
 **For detailed repository structure, file listings, and module breakdowns, see [docs/repositories.md](docs/repositories.md).**
@@ -309,6 +309,6 @@ If stuck or unsure:
 
 ---
 
-**Last Updated**: 2026-11-26
+**Last Updated**: 2026-12-02
 **For**: AI agents working on MemoGarden
 **Maintained by**: Project contributors

@@ -22,7 +22,7 @@ described in the root [README](/README.md).)
   - `memogarden-implementation-plan.md` - Implementation roadmap (retired 2026-10-08 — historical)
   - `memogarden_prd_v0_11_0.md` - Platform PRD
   - `budget_prd.md` - Budget app requirements
-  - `rfc_*.md` - RFC documents (RFC-001 through RFC-015)
+  - `rfc_*.md` - RFC documents (RFC-001 through RFC-016)
 - `providers/` - Ingestion providers (tracked in this repo)
   - `gmail-importer/` - Gmail ingestion provider (historyId incremental sync,
     progressive backfill, Provider Protocol implementation; published
@@ -32,6 +32,20 @@ described in the root [README](/README.md).)
   - `tada-importer/` - tada task-history importer (day-walk over tada's HTTP
     command bridge → generic Task facts + linked Note facts; see
     `schemas/task.yaml`)
+  - `rss-importer/` - RSS feed ingestion → Entry/Subscription facts (done-set
+    politeness cache; OPML seeding via `memogarden import opml`)
+  - `gcal-importer/` - Google Calendar ingestion → mutable Event entities
+    (RFC-014 `ENTITY_UPSERTS`; per-calendar syncToken)
+  - `sessions-importer/` - Browser-session ingestion (RFC-013): terrarium
+    staging cache → gmail-parity File facts
+  - `whatsapp-importer/` - WhatsApp Web ingestion via Terrarium (RFC-016):
+    scan → staging → Message facts (tombstones on delete) + ConversationLog
+    upserts
+  - `docling-extractor/` - `~/Documents` watch → Triage-scoped File facts +
+    Core Artifacts (statement pipeline; drives `memogarden-docling/`)
+  - `telegram-importer/` - Telegram ingestion via MTProto listener (provider
+    spec 2026-12-02, implementation pending): staging → Message facts;
+    supersedes the Archivist media archiver at switchover
 - `gmail-oauth/` - Gmail OAuth 2.0 flow (tokens stored in HACM)
 - `scripts/` - Development automation
   - `run.sh` - Start API development server
