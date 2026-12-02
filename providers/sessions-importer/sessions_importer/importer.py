@@ -114,6 +114,7 @@ class SessionsImporter:
         soil = self._soil_factory()
         self._scope_cache = {}
         pending: Path | None = None
+        backfills: list[tuple[dict, str]] = []
 
         with soil:
             for sdir in self._session_dirs():
@@ -154,11 +155,24 @@ class SessionsImporter:
                 entity_uuid = self._session_entity_uuid(
                     manifest["name"], manifest.get("machine"))
                 if entity_uuid:
-                    self._backfill_relations(soil, manifest, entity_uuid)
+                    backfills.append((manifest, entity_uuid))
                 else:
                     logger.warning(
                         "Session entity for %s not found after upsert; "
                         "relations retried next run", manifest["name"])
+            # Backfills run AFTER the last fact yield. A backfill INSERT on
+            # THIS connection upgrades the deferred transaction to the
+            # write lock, which stays held until the `with soil:` exits —
+            # across every later yield. The runtime commits each yielded
+            # fact on its OWN connection, so a run that backfilled one
+            # session and then yielded another session's fact deadlocked on
+            # `database is locked` (found live 2026-12-02 via the download
+            # smoke; it never fired before only because backfills had been
+            # no-ops for weeks). Post-loop the runtime has committed
+            # everything it will, so the lock can collide with nothing; the
+            # outer __exit__ commits the backfills.
+            for bf_manifest, bf_entity in backfills:
+                self._backfill_relations(soil, bf_manifest, bf_entity)
         if pending is not None:
             # Normal completion: the last fact was committed before the
             # runtime asked for the item after it (StopIteration).

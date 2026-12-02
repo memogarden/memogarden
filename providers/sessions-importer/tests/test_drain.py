@@ -166,3 +166,59 @@ def test_legacy_events_drain_without_new_fields(provider, make_session, drain):
     for absent in ("url_chain", "mime", "etag", "initiator_origin",
                    "page_url", "page_title", "tab"):
         assert absent not in m, f"legacy drain must not stamp {absent}"
+
+
+def test_backfill_does_not_lock_later_yields(provider, make_session, drain):
+    """2026-12-02 live find (download smoke): a relation backfill INSERT
+    upgrades the importer's deferred transaction to the write lock, which
+    stays held until the sync() context exits — across every later yield.
+    The runtime commits each yielded fact on its OWN connection, so a run
+    that backfilled one session and then yielded another session's fact
+    failed with `database is locked` (deterministic; it never fired before
+    only because backfills had been no-ops for weeks). Backfills are now
+    deferred until after the last yield. This test reproduces the old
+    shape: legacy session `aaa` (facts without relations, entity
+    resolvable) sorts before `zzz` (a staged download)."""
+    import json as _json
+
+    from system.soil import Soil
+    from system.soil.fact import Fact, generate_soil_uuid
+
+    make_session("aaa")
+    legacy = {
+        "type": "SessionEvent",
+        "canonical_at": "2026-11-20T09:00:00+00:00",
+        "data": {"event": "session_opened", "seq": 1},
+        "metadata": {
+            "provider": "memogarden-sessions",
+            "session": "aaa",
+            "stream": "events",
+        },
+    }
+    # drain() gives the runtime-side connection; write the legacy fact the
+    # way a pre-entity-slice run would have (no relation yet).
+    soil = provider._soil_factory()
+    with soil:
+        soil.create_fact(Fact(
+            uuid=generate_soil_uuid(), _type=legacy["type"],
+            realized_at=legacy["canonical_at"],
+            canonical_at=legacy["canonical_at"], data=legacy["data"],
+            metadata=legacy["metadata"], integrity_hash=None,
+            fidelity="full"))
+
+    sdir = make_session("zzz")
+    d = sdir / "downloads"
+    d.mkdir()
+    (d / "late.pdf").write_bytes(PDF)
+
+    facts = drain()  # pre-fix: `database is locked` on late.pdf's insert
+
+    assert [f.metadata["session"] for f in facts] == ["zzz"]
+    # the deferred backfill committed: the legacy fact gained its relation
+    entity_uuid = f"core_session_aaa-box"
+    with provider._soil_factory() as probe:
+        rel = probe._get_connection().execute(
+            """SELECT count(*) FROM system_relation
+               WHERE kind='contained_by' AND target=?""",
+            (entity_uuid,)).fetchone()[0]
+    assert rel == 1
