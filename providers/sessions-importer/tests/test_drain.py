@@ -115,3 +115,54 @@ def test_empty_downloads_dir_pruned(provider, make_session, drain):
     _stage(sdir, "stmt.pdf", PDF)
     drain()
     assert not (sdir / "downloads").exists()
+
+
+def test_download_captured_provenance_forwarded(provider, make_session, drain):
+    """2026-12-02 custody parity: richer download_captured fields ride into
+    File metadata (actor attribution, blob:-safe origin, page context)."""
+    sdir = make_session("uob", machine="laptop")
+    _capture_event(sdir, filename="statement.pdf",
+                   url="blob:https://web.whatsapp.com/9f2c",
+                   captured_at="2026-12-02T10:00:00",
+                   actor="agent",
+                   mime="application/pdf",
+                   url_chain=["https://pib.uob.com.sg/a", "https://cdn.uob.com.sg/b"],
+                   etag='"abc123"',
+                   initiator_origin="https://web.whatsapp.com",
+                   page_url="https://web.whatsapp.com/#/chat/6591234567",
+                   page_title="WhatsApp",
+                   tab=3)
+    _stage(sdir, "statement.pdf", PDF)
+
+    facts = drain()
+
+    assert len(facts) == 1
+    m = facts[0].metadata
+    assert m["url"] == "blob:https://web.whatsapp.com/9f2c"
+    assert m["downloaded_by"] == "agent"  # actor fallback (custody field)
+    assert m["mime"] == "application/pdf"
+    assert m["url_chain"] == ["https://pib.uob.com.sg/a", "https://cdn.uob.com.sg/b"]
+    assert m["etag"] == '"abc123"'
+    assert m["initiator_origin"] == "https://web.whatsapp.com"
+    assert m["page_url"] == "https://web.whatsapp.com/#/chat/6591234567"
+    assert m["page_title"] == "WhatsApp"
+    assert m["tab"] == 3
+
+
+def test_legacy_events_drain_without_new_fields(provider, make_session, drain):
+    """Legacy download_captured (daemon-era fields only) drains exactly as
+    before — no null-stamped new keys."""
+    sdir = make_session("dbs")
+    _capture_event(sdir, filename="legacy.pdf",
+                   url="https://example.com/legacy.pdf",
+                   captured_at="2026-11-18T09:00:00",
+                   downloaded_by="operator")
+    _stage(sdir, "legacy.pdf", PDF)
+
+    facts = drain()
+
+    assert len(facts) == 1
+    m = facts[0].metadata
+    for absent in ("url_chain", "mime", "etag", "initiator_origin",
+                   "page_url", "page_title", "tab"):
+        assert absent not in m, f"legacy drain must not stamp {absent}"
