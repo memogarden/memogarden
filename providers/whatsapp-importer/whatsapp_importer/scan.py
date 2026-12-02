@@ -150,6 +150,7 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
             body=r.body,
             tombstone_of=r.tombstone_of,
             quote_preview=r.quote,
+            attachments=r.attachments,  # ATTACH_RE stubs (filename, pages) — dropped before staging until 2026-12-02; Message facts + File↔Message linking key on these
         )
         m.compute_hash()
         out.append(m)
