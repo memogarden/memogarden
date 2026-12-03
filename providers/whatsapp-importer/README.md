@@ -42,16 +42,26 @@ opportunistic: phone offline → skip; QR screen → skip + login flow
 
 ## Known limits (v1, by design)
 
+- **Date cutoff — ACCEPTED (operator ruling 2026-12-04)**: a cold
+  (dehydrated→rehydrated) session only serves recent messages per chat;
+  older history loads solely via WhatsApp's own "Click here to get older
+  messages from your phone" affordance. The scraper does NOT click it —
+  the cutoff is a known, accepted limitation of this technique and no
+  circumvention is attempted. Message depth accrues only from what the
+  live pane shows per tick; the ingest set is bounded by that cutoff.
 - **chat_jid = display name**; the real JID needs row-level attrs.
 - **native_id = null**; content-keyed dedup `(chat, sender, ts, prefix)`
   + `content_hash`. The schema carries `native_id` for the v2 swap
   (sessions#2 query verb is live — data-id reachable, wiring pending).
-- **Multi-chat scraping = opt-in (`--real-clicks`)**: sessions#28 landed
-  real-input dispatch (0.1.0-15), but trusted input on a never-mapped
-  window makes the compositor MAP it — one popup per click (#27×#28
-  conflict, documented on #28). Default OFF: quiet ticks scrape the
-  already-open chat only. Pane slicing (rfind the open chat's name)
-  keeps chat-list previews out of the parse. Transient UI vocabulary
+- **Multi-chat scraping (`--real-clicks`)**: sessions#28 landed
+  real-input dispatch (0.1.0-15). Pre-0.1.0-25 it mapped the never-mapped
+  window (one popup per click, #27×#28) — quiet ticks scraped the
+  already-open chat only. On **0.1.0-25+ background sessions the tab
+  views are offscreen**, so trusted dispatch never touches the compositor
+  and multi-chat ticks are quiet (live-verified 2026-12-04 across 45
+  chats/two ticks; hourly timer runs `--real-clicks --download-attachments
+  --max-chats 50`). Pane slicing (rfind the open chat's name) keeps
+  chat-list previews out of the parse. Transient UI vocabulary
   ("Loading…" mid-render rows) is blocklisted — the inaugural 12-01
   backfill retired all 61 v1 parse-noise facts via sanctioned supersede
   (42 live / 63 superseded).
