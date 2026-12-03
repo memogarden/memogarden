@@ -150,21 +150,22 @@ def file_scopes_or_triage(soil, file_uuid: str, triage: str | None) -> list[str]
     """SG-9 inheritance for the derived planes: a Document/Artifact is
     born with its source File's CURRENT scope labels — never more visible
     than its source (the remediation lane already does this by hand,
-    dispatch_remediation.py). Falls back to Triage when the source has no
-    labels: new files still ingest as Triage (operator decision
-    2026-11-26), but a re-run over a File the operator has already
-    decided now produces derived planes carrying the decision instead of
-    a fresh Triage stamp — the 2026-11-30 58-chain triage dump's root
-    cause. The D8 console cascade (memogarden-api feat/document-chain-
-    rescope) covers chains decided after the fact.
+    dispatch_remediation.py). An explicit ``[]`` is a REAL decision (the
+    operator's unclassified/noise ruling, mirrored from the api's
+    ``_apply_scope_policy`` fix 8968d6f and the api#94 series semantics)
+    and inherits verbatim — it must not bounce back to Triage. Falls back
+    to Triage only when the source File has NO scopes key at all
+    (truly undecided; new files still ingest as Triage, operator decision
+    2026-11-26). The D8 console cascade (memogarden-api feat/document-
+    chain-rescope) covers chains decided after the fact.
     """
     row = soil._get_connection().execute(
         "SELECT metadata FROM item WHERE _type = 'File' AND uuid = ?",
         (file_uuid,),
     ).fetchone()
     if row is not None:
-        scopes = json.loads(row["metadata"] or "{}").get("scopes") or []
-        if scopes:
+        scopes = json.loads(row["metadata"] or "{}").get("scopes")
+        if isinstance(scopes, list):
             return list(scopes)
     return [triage] if triage else []
 
