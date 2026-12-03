@@ -35,8 +35,16 @@ def test_decided_file_inherits_its_labels():
         ["fin-uuid"]
 
 
-def test_undecided_file_falls_back_to_triage():
+def test_explicit_empty_scopes_is_a_decision_inherited_verbatim():
+    """Operator-classified unclassified/noise ([] — e.g. inherited from a
+    classified WhatsApp ConversationLog) must not bounce back to Triage —
+    same ruling as the api's _apply_scope_policy fix (8968d6f)."""
     soil = _soil_with_files({"scopes": []})
+    assert ing.file_scopes_or_triage(soil, "soil_file-0", "triage-uuid") == []
+
+
+def test_absent_scopes_key_is_undecided_and_falls_back_to_triage():
+    soil = _soil_with_files({"provider": "x"})  # no scopes key at all
     assert ing.file_scopes_or_triage(soil, "soil_file-0", "triage-uuid") == \
         ["triage-uuid"]
 
