@@ -178,59 +178,76 @@ def uid_prefixed(uuid: str) -> str:
     return uuid if uuid.startswith("soil_") else f"soil_{uuid}"
 
 
-def fact_exists_for_sha(soil, sha: str) -> str | None:
-    """The LIVE documents_watch File fact for a content sha256 (issue #21
-    guard audit: the unfiltered query could hand back a superseded fact —
-    an amend successor coexists with its predecessor — and the chain then
-    minted into a dead lineage; the COMBINE STATEMENT_202406 artifact
-    6a8193d3 is that class live). Superseded facts are history: see
-    file_fact_history_exists."""
-    row = soil._get_connection().execute(
-        """SELECT uuid FROM item
+from utils.scope import normalized_scope_set as _normalized_scope_set
+
+
+def fact_exists_for_sha(
+    soil, sha: str, scopes: list[str] | None = None
+) -> str | None:
+    """The LIVE File fact for a content sha256 across all providers, scoped to
+    `scopes` when given (memogarden#23 within-scope / Triage dedupe + issue #21
+    guard audit: never hand back a superseded fact). Superseded facts are
+    history: see file_fact_history_exists."""
+    rows = soil._get_connection().execute(
+        """SELECT uuid, json_extract(metadata, '$.scopes') AS scopes
+           FROM item
            WHERE _type = 'File'
              AND superseded_by IS NULL
              AND json_extract(data, '$.sha256') = ?
-             AND json_extract(metadata, '$.source') = 'documents_watch'
-           ORDER BY realized_at DESC
-           LIMIT 1""",
+           ORDER BY realized_at DESC""",
         (sha,),
-    ).fetchone()
-    return row["uuid"] if row else None
+    ).fetchall()
+    if scopes is None:
+        return rows[0]["uuid"] if rows else None
+    target = _normalized_scope_set(scopes)
+    for row in rows:
+        if _normalized_scope_set(row["scopes"]) == target:
+            return row["uuid"]
+    return None
 
 
-def file_fact_history_exists(soil, sha: str) -> bool:
-    """Facts exist for this sha but ALL are superseded (amend versions,
-    deliberate chain supersedes): CSS20 — history is not a mint queue, a
-    reappearing file must not re-ingest."""
-    row = soil._get_connection().execute(
-        """SELECT 1 FROM item
+def file_fact_history_exists(
+    soil, sha: str, scopes: list[str] | None = None
+) -> bool:
+    """Facts exist for this sha (within `scopes` when given) but ALL are
+    superseded (amend versions, deliberate chain supersedes): CSS20 — history
+    is not a mint queue, a reappearing file must not re-ingest."""
+    rows = soil._get_connection().execute(
+        """SELECT json_extract(metadata, '$.scopes') AS scopes
+           FROM item
            WHERE _type = 'File'
              AND superseded_by IS NOT NULL
-             AND json_extract(data, '$.sha256') = ?
-             AND json_extract(metadata, '$.source') = 'documents_watch'
-           LIMIT 1""",
+             AND json_extract(data, '$.sha256') = ?""",
         (sha,),
-    ).fetchone()
-    return row is not None
+    ).fetchall()
+    if scopes is None:
+        return bool(rows)
+    target = _normalized_scope_set(scopes)
+    return any(_normalized_scope_set(r["scopes"]) == target for r in rows)
 
 
-def live_chain_for_sha(core, sha: str) -> str | None:
-    """THE content dedupe guard (issue #21): a live Artifact whose source
-    PDF sha256 == sha — the store is content-addressed, so one live
-    Document+Artifact chain per sha is the invariant the artifact-level
-    dedupe heal (dedupe_artifacts.py) enforces post-hoc; this guard stops
-    the mint at the source. Covers parallel-chain minting across fact
-    versions (an amended File fact whose predecessor's chain is live is
-    COVERED, not a mint queue)."""
-    row = core._get_conn().execute(
-        """SELECT uuid FROM entity
+def live_chain_for_sha(
+    core, sha: str, scopes: list[str] | None = None
+) -> str | None:
+    """THE content dedupe guard (issue #21 + memogarden#23): a live Artifact
+    whose source PDF sha256 == sha (within `scopes` when given). Stops
+    parallel-chain minting within the same scope while allowing separate
+    scopes to hold their own Artifact chains."""
+    rows = core._get_conn().execute(
+        """SELECT uuid, json_extract(data, '$.scopes') AS scopes
+           FROM entity
            WHERE type = 'Artifact' AND superseded_by IS NULL
              AND json_extract(data, '$.source.sha256') = ?
-           ORDER BY created_at
-           LIMIT 1""",
+           ORDER BY created_at""",
         (sha,),
-    ).fetchone()
-    return row["uuid"] if row else None
+    ).fetchall()
+    if scopes is None:
+        return rows[0]["uuid"] if rows else None
+    target = _normalized_scope_set(scopes)
+    for row in rows:
+        if _normalized_scope_set(row["scopes"]) == target:
+            return row["uuid"]
+    return None
 
 
 def worker_convert(pdf_path: Path, timeout_s: int) -> dict:
@@ -415,8 +432,10 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
     ingest-time content dedupe): skipped without touching the worker,
     the mint being the bug this guard exists to stop.
     """
+    with get_soil() as soil:
+        inherit_scopes = file_scopes_or_triage(soil, fact_uuid, triage)
     with get_core() as core:
-        covering = live_chain_for_sha(core, sha)
+        covering = live_chain_for_sha(core, sha, scopes=inherit_scopes)
     if covering:
         return DUP, (f"live chain {covering[:13]}… already covers sha "
                      f"{sha[:12]}… — skipped")
@@ -441,8 +460,6 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
             source=source,
         )
 
-    with get_soil() as soil:
-        inherit_scopes = file_scopes_or_triage(soil, fact_uuid, triage)
     content = resp["markdown"]
     truncated = len(content) > MAX_CONTENT_CHARS
     if truncated:
@@ -506,16 +523,19 @@ def ingest_new_file(src: Path, triage: str) -> tuple[str, str | None, str, Path]
         src.stat().st_mtime, tz=timezone.utc
     ).isoformat()
 
+    target_scopes = [triage]
     with get_soil() as soil:
-        fact_uuid = fact_exists_for_sha(soil, sha)
-        history = fact_uuid is None and file_fact_history_exists(soil, sha)
+        fact_uuid = fact_exists_for_sha(soil, sha, scopes=target_scopes)
+        history = fact_uuid is None and file_fact_history_exists(
+            soil, sha, scopes=target_scopes
+        )
     if fact_uuid is None and history:
         mirror_move(src, rel)
         log(f"DUP(history) {rel} — superseded chain holds sha {sha[:12]}…; "
             "not re-ingesting (CSS20)")
         return DUP, None, sha, rel
     with get_core() as core:
-        covering = live_chain_for_sha(core, sha)
+        covering = live_chain_for_sha(core, sha, scopes=target_scopes)
     if covering:
         mirror_move(src, rel)
         log(f"DUP {rel} — live chain {covering[:13]}… covers sha "
@@ -619,7 +639,8 @@ def missing_artifacts(
                        json_extract(data, '$.filename') AS filename,
                        json_extract(data, '$.content_path') AS content_path,
                        json_extract(metadata, '$.origin_path') AS origin_path,
-                       json_extract(metadata, '$.source') AS source
+                       json_extract(metadata, '$.source') AS source,
+                       json_extract(metadata, '$.scopes') AS scopes
                 FROM item
                 WHERE _type = 'File'
                   AND superseded_by IS NULL
@@ -629,29 +650,66 @@ def missing_artifacts(
                 ORDER BY realized_at ASC""",
             params,
         ).fetchall()
+        supersede_edges = soil._get_connection().execute(
+            """SELECT a.uuid AS prev_uuid,
+                      a.superseded_by AS next_uuid,
+                      json_extract(a.data, '$.sha256') AS prev_sha,
+                      json_extract(b.data, '$.sha256') AS next_sha
+               FROM item a
+               JOIN item b ON b.uuid = a.superseded_by
+               WHERE a._type = 'File'
+                 AND a.superseded_by IS NOT NULL
+                 AND b._type = 'File'"""
+        ).fetchall()
     with get_core() as core:
+        triage = triage_scope_uuid(core)
         # Two-path normalization (issue #21 guard audit): compare PLAIN
         # forms on both sides — a plain-form pointer in stored data would
         # silently miss a prefixed fact uuid and re-list the fact as
-        # missing (re-minting via the heal). Also check covered sha256s so
-        # cross-source duplicates (e.g., same PDF from ~/Documents and a
-        # browser download) don't refire on every minutely tick.
+        # missing (re-minting via the heal). Also check covered sha256s
+        # within the same effective scope set (memogarden#23) so
+        # cross-source duplicates don't refire while separate scopes can
+        # each hold their own Artifact chain.
         art_rows = core._get_conn().execute(
             """SELECT json_extract(data, '$.source.file_uuid') AS uuid,
-                      json_extract(data, '$.source.sha256') AS sha
+                      json_extract(data, '$.source.sha256') AS sha,
+                      json_extract(data, '$.scopes') AS scopes
                FROM entity
                WHERE type = 'Artifact' AND superseded_by IS NULL"""
         ).fetchall()
         have_uuids = {uid_plain(r["uuid"]) for r in art_rows if r["uuid"]}
-        have_shas = {r["sha"] for r in art_rows if r["sha"]}
+        # Propagate coverage forward along File supersede chains (CSS20):
+        # if a predecessor File fact already has a live Artifact, its
+        # amended successor with the SAME content sha256 is covered even if
+        # its scopes changed.
+        forward: dict[str, list[str]] = {}
+        for edge in supersede_edges:
+            if edge["prev_sha"] and edge["prev_sha"] == edge["next_sha"]:
+                forward.setdefault(uid_plain(edge["prev_uuid"]), []).append(
+                    uid_plain(edge["next_uuid"])
+                )
+        frontier = list(have_uuids)
+        while frontier:
+            cur = frontier.pop()
+            for nxt in forward.get(cur, ()):
+                if nxt not in have_uuids:
+                    have_uuids.add(nxt)
+                    frontier.append(nxt)
+        have_shas = {
+            (r["sha"], _normalized_scope_set(r["scopes"]))
+            for r in art_rows
+            if r["sha"]
+        }
+    triage_set = frozenset({triage}) if triage else frozenset()
     small: list[dict] = []
     large: list[dict] = []
-    seen_shas: set[str] = set()
+    seen_shas: set[tuple[str, frozenset[str]]] = set()
     for row in facts:
         if uid_plain(row["uuid"]) in have_uuids:
             continue
-        sha = row["sha"]
-        if sha in have_shas or sha in seen_shas:
+        effective_scopes = _normalized_scope_set(row["scopes"]) or triage_set
+        sha_key = (row["sha"], effective_scopes)
+        if sha_key in have_shas or sha_key in seen_shas:
             continue
         store_path = STORE_ROOT / row["content_path"]
         if not store_path.exists():
@@ -661,7 +719,7 @@ def missing_artifacts(
         if size == 0 or size > MAX_SINGLE_FILE_BYTES:
             log(f"HEAL-SKIP {row['filename']} — invalid size ({size} B)")
             continue
-        seen_shas.add(sha)
+        seen_shas.add(sha_key)
         pages = page_count(store_path)
         f = dict(row)  # sqlite3.Row is immutable — copy before annotating
         f["store_path"] = store_path
