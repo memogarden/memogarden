@@ -361,6 +361,91 @@ def test_make_artifact_sha_guard_skips_without_touching_worker(h):
     assert h.conversions == 1  # the worker was never touched
 
 
+def test_cross_provider_file_in_triage_is_reused_not_duplicated(h):
+    """memogarden#23: a File fact already ingested by another provider (e.g.
+    gmail_api) in Triage is reused by docling-extractor instead of minting a
+    duplicate File fact."""
+    body = b"%PDF-1.4 already from gmail"
+    sha = hashlib.sha256(body).hexdigest()
+    gmail_fact = ing.create_email_item(
+        _type="File",
+        realized_at=NOW,
+        canonical_at=NOW,
+        fidelity="full",
+        data={
+            "filename": "invoice.pdf",
+            "mime_type": "application/pdf",
+            "size": len(body),
+            "sha256": sha,
+            "content_path": f"{sha[0:2]}/{sha[2:4]}/{sha}.pdf",
+        },
+        metadata={
+            "provider": "gmail",
+            "source": "gmail_api",
+            "scopes": [h.triage_uuid()],
+        },
+    )
+    h.soil.create_fact(gmail_fact)
+
+    h.add_pdf(name="invoice.pdf", body=body)
+    assert h.run() == 0
+    f, d, a = h.counts()
+    assert (f, d, a) == (1, 1, 1)
+    live_uuids = [
+        r["uuid"]
+        for r in h.soil._conn.execute(
+            "SELECT uuid FROM item WHERE _type='File' AND superseded_by IS NULL"
+        ).fetchall()
+    ]
+    assert live_uuids == [gmail_fact.uuid]
+
+
+def test_cross_scope_file_does_not_block_triage_ingest(h):
+    """memogarden#23: identical bytes in a different scope remain a separate
+    File fact and Artifact chain in Triage."""
+    body = b"%PDF-1.4 separate scope copy"
+    sha = hashlib.sha256(body).hexdigest()
+    other_fact = ing.create_email_item(
+        _type="File",
+        realized_at=NOW,
+        canonical_at=NOW,
+        fidelity="full",
+        data={
+            "filename": "copy.pdf",
+            "mime_type": "application/pdf",
+            "size": len(body),
+            "sha256": sha,
+            "content_path": f"{sha[0:2]}/{sha[2:4]}/{sha}.pdf",
+        },
+        metadata={
+            "provider": "gmail",
+            "source": "gmail_api",
+            "scopes": ["scope-other"],
+        },
+    )
+    h.soil.create_fact(other_fact)
+
+    h.add_pdf(name="copy.pdf", body=body)
+    assert h.run() == 0
+    f, d, a = h.counts()
+    assert (f, d, a) == (2, 1, 1)
+
+
+def test_superseded_history_in_other_scope_does_not_block_triage(h):
+    """memogarden#23: CSS20 history gating is scoped — a superseded File in a
+    different scope must not block ingesting the same bytes into Triage."""
+    body = b"%PDF-1.4 superseded elsewhere"
+    sha = hashlib.sha256(body).hexdigest()
+    h.mint_file_fact(sha, superseded_by="soil_deadbeef", filename="old.pdf")
+
+    h.add_pdf(name="fresh.pdf", body=body)
+    assert h.run() == 0
+    f, d, a = h.counts()
+    assert (f, d, a) == (1, 1, 1)
+
+    assert h.conversions == 1  # the worker was never touched
+
+
 def test_heal_still_mints_when_no_chain_exists(h):
     """No over-block: a fact whose artifact genuinely never landed (crash
     recovery) must still heal through make_artifact's guard."""
