@@ -79,7 +79,9 @@ Environment=MEMOGARDEN_BIND=$BIND
 Environment=MEMOGARDEN_PID_FILE=%t/memogarden/memogarden.pid
 Environment=MEMOGARDEN_ACCESS_LOG=$STATE_DIR/access.log
 Environment=MEMOGARDEN_ERROR_LOG=$STATE_DIR/error.log
+Environment=MEMOGARDEN_WORKER_CLASS=gthread
 Environment=MEMOGARDEN_WORKERS=1
+Environment=MEMOGARDEN_THREADS=12
 # Pin the data dir explicitly: gunicorn --chdir overrides WorkingDirectory,
 # and without this the resolver's CWD fallback points the server at the
 # repo pair while the ingest unit uses $DATA_DIR (split-brain, fixed 2026-11-05).
