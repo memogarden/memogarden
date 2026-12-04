@@ -42,13 +42,15 @@ opportunistic: phone offline → skip; QR screen → skip + login flow
 
 ## Known limits (v1, by design)
 
-- **Date cutoff — ACCEPTED (operator ruling 2026-12-04)**: a cold
-  (dehydrated→rehydrated) session only serves recent messages per chat;
-  older history loads solely via WhatsApp's own "Click here to get older
-  messages from your phone" affordance. The scraper does NOT click it —
-  the cutoff is a known, accepted limitation of this technique and no
-  circumvention is attempted. Message depth accrues only from what the
-  live pane shows per tick; the ingest set is bounded by that cutoff.
+- **History depth — WhatsApp's own cutoffs (operator clarification
+  2026-12-04)**: a cold (dehydrated→rehydrated) session only serves recent
+  messages per chat. Clicking "Click here to get older messages from your
+  phone" IS permitted when a deeper backfill is wanted, but WhatsApp then
+  still bounds history behind a "browse older messages on your phone"
+  cutoff, and phone-side content will NOT be imported. For hourly ingest
+  the click is usually unnecessary — quiet chats need no click; the
+  current scraper does not click it. The ingest set is bounded by these
+  source cutoffs, accepted.
 - **chat_jid = display name**; the real JID needs row-level attrs.
 - **native_id = null**; content-keyed dedup `(chat, sender, ts, prefix)`
   + `content_hash`. The schema carries `native_id` for the v2 swap
@@ -58,13 +60,14 @@ opportunistic: phone offline → skip; QR screen → skip + login flow
   window (one popup per click, #27×#28) — quiet ticks scraped the
   already-open chat only. On **0.1.0-25+ background sessions the tab
   views are offscreen**, so trusted dispatch never touches the compositor
-  and multi-chat ticks are quiet (live-verified 2026-12-04 across 45
-  chats/two ticks; hourly timer runs `--real-clicks --download-attachments
-  --max-chats 50`). Pane slicing (rfind the open chat's name) keeps
-  chat-list previews out of the parse. Transient UI vocabulary
-  ("Loading…" mid-render rows) is blocklisted — the inaugural 12-01
-  backfill retired all 61 v1 parse-noise facts via sanctioned supersede
-  (42 live / 63 superseded).
+  and multi-chat ticks are believed quiet (behaviorally verified 12-04:
+  177 msgs / 39+ chats across 3 ticks, all delivered; offscreen views
+  cannot composite; the FSP Medium belt contains any accidental map).
+  Operator visual confirmation pending (operator was remote). Pane
+  slicing (rfind the open chat's name) keeps chat-list previews out of
+  the parse. Transient UI vocabulary ("Loading…" mid-render rows) is
+  blocklisted — the inaugural 12-01 backfill retired all 61 v1 parse-noise
+  facts via sanctioned supersede (42 live / 63 superseded).
 - Reactions are a metadata aggregate (operator ruling); edits supersede.
 
 ## Tests

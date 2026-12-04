@@ -587,6 +587,16 @@ def main(argv: list[str] | None = None) -> int:
     except ScanError as e:
         print(f"skip-and-flag: {e}", file=sys.stderr)
         return 1
+    except (TimeoutError, BridgeError) as e:
+        # A transient bridge timeout (socket recv past the 10s per-verb
+        # budget — seen once live 2026-12-04 during a rehydrate under
+        # concurrent load) must behave like every other skip-and-flag:
+        # exit 1 (SuccessExitStatus on the timer unit), cursor untouched,
+        # session parked by scan()'s finally. Without this the traceback
+        # crashes out non-1 and systemd marks the unit failed until the
+        # next tick.
+        print(f"skip-and-flag: transient bridge error: {e}", file=sys.stderr)
+        return 1
     print(json.dumps({"ok": True, "staging": str(path)}))
     return 0
 
