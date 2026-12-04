@@ -64,6 +64,12 @@ LOCK_FILE = STATE_DIR / "dispatch.lock"
 STATE_FILE = STATE_DIR / "dispatch-state.json"
 
 GLMOCR_BIN = os.environ.get("GLMOCR_BIN") or "/usr/bin/glmocr"
+
+# Final remediation stage (operator, 2026-12-04): requests escalated past
+# glm-ocr carry engine "manual" — the ZCode agent's review queue. The
+# dispatcher claims nothing there; it parks them (pending in the graph)
+# and the review's result_of answer resolves them naturally.
+MANUAL_ENGINE = "manual"
 GLMOCR_TIMEOUT_S = int(os.environ.get("REMEDIATION_GLMOCR_TIMEOUT_S", "300"))
 RENDER_DPI = int(os.environ.get("REMEDIATION_RENDER_DPI", "150"))
 BUDGET_S = int(os.environ.get("REMEDIATION_DISPATCH_BUDGET_S", "600"))
@@ -660,6 +666,13 @@ def run_tick() -> int:
                 state.save()
                 resolved_through = max(resolved_through, seq)
                 log(f"  parked {msg_uuid[:19]}… (malformed request body)")
+                continue
+
+            if req.get("engine") == MANUAL_ENGINE:
+                state.park(msg_uuid, "manual review stage — ZCode agent queue")
+                state.save()
+                resolved_through = max(resolved_through, seq)
+                log(f"  parked {msg_uuid[:19]}… — manual review queue (ZCode agent)")
                 continue
 
             try:
