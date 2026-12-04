@@ -1,6 +1,6 @@
 # RFC-017: Origin-First Classification Model — v0.1
 
-**Status**: DRAFT (proposed 2026-12-05; every decision below ratified by the operator in a structured Q&A session 2026-12-04/05 — awaiting operator lookover before APPROVED). This RFC is the **model only**: it defines what classification is, what carries decisions, and how decisions propagate. Implementation and performance strategy are deliberately out of scope (§7).
+**Status**: APPROVED (ratified by the operator 2026-12-05; every decision below ratified in a structured Q&A session 2026-12-04/05). This RFC is the **model only**: it defines what classification is, what carries decisions, and how decisions propagate. Implementation and performance strategy are deliberately out of scope (§7).
 **Related**: RFC-005 (Semantic API verb grammar), RFC-010 (agent identity — attribution of decisions), RFC-011 (scopes/grants — enforcement; SG-9 scope projection), RFC-014 (calendar scope ladder — provider > series > calendar > policy), RFC-015 (operator console — the surface this replaces tabs on), PRD v0.11 (beliefs/deltas philosophy).
 
 ---
