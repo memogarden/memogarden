@@ -35,6 +35,10 @@ class TestSeed:
             {"items": [], "nextSyncToken": "T1"},
         ]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
 
         assert len(yields) == 2
         first = yields[0]
@@ -64,6 +68,10 @@ class TestSeed:
             ], "nextSyncToken": "T1"},
         ]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         by_id = {y["data"]["source_id"]: y for y in yields}
         assert by_id["old"]["metadata"]["captured_after_fact"] is True
         assert "captured_after_fact" not in by_id["future"]["metadata"]
@@ -80,6 +88,10 @@ class TestSeed:
             ], "nextSyncToken": "T1"},
         ]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         assert yields[0]["data"]["title"] == "Dentist — Dr Lim"
 
     def test_cleared_fields_translated_as_null(self, provider):
@@ -89,6 +101,10 @@ class TestSeed:
             ], "nextSyncToken": "T1"},
         ]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         data = yields[0]["data"]
         # Explicit nulls (RFC-014 §3.2 merge semantics): absent optionals
         # mean "cleared at source", and the runtime merge needs the null.
@@ -105,6 +121,10 @@ class TestSeed:
             ], "nextSyncToken": "T1"},
         ]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         data = yields[0]["data"]
         assert data["starts_at"] == "2026-12-24"
         assert data["ends_at"] == "2026-12-25"  # verbatim exclusive, not converted
@@ -116,6 +136,10 @@ class TestSeed:
             pages={"me@gmail.com": [{"items": [], "nextSyncToken": "T1"}]},
         )
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         assert yields == []
         state = read_state(tmp_state)
         assert set(state["calendars"]) == {"me@gmail.com"}
@@ -130,6 +154,10 @@ class TestSeed:
         )
         provider._calendar_ids = ["holidays"]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         assert yields == []
         state = read_state(tmp_state)
         assert set(state["calendars"]) == {"holidays"}
@@ -142,6 +170,10 @@ class TestSeed:
             {"items": [], "nextSyncToken": "T1"},
         ]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         assert len(yields) == 1
         # Deferred, never failed: generator completed, but the token of a
         # truncated walk is NOT stored.
@@ -158,6 +190,10 @@ class TestSeed:
         ]
         provider._participants_max = 50
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         data = yields[0]["data"]
         assert len(data["participants"]) == 50
         assert yields[0]["metadata"]["attendee_count"] == 60
@@ -174,6 +210,10 @@ class TestSeed:
             ], "nextSyncToken": "T1"},
         ]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         assert yields[0]["metadata"]["self_response"] == "accepted"
         assert yields[0]["data"]["organizer"] == "a@x.com"
 
@@ -189,6 +229,10 @@ class TestSeed:
             ], "nextSyncToken": "T1"},
         ]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         meta = yields[0]["metadata"]
         assert meta["recurring_event_id"] == "master1"
         assert meta["original_start_at"] == "2026-11-20T08:00:00+00:00"
@@ -206,7 +250,7 @@ class TestSeed:
         ], "nextSyncToken": "T1"}
         provider._batch_limit = 2
         provider._client.pages["me@gmail.com"] = [dict(listing)]
-        y1 = list(provider.sync())
+        y1 = [y for y in list(provider.sync()) if y['type'] == 'Event']
         assert [y["data"]["source_id"] for y in y1] == ["e1", "e2"]
 
         # Runtime stored e1/e2 — reflected in the (Core-projected) map.
@@ -214,7 +258,7 @@ class TestSeed:
         # every walk); the known events are skipped client-side.
         provider._stored = {"me@gmail.com": {"e1": ("E1", None), "e2": ("E2", None)}}
         provider._client.pages["me@gmail.com"] = [dict(listing)]
-        y2 = list(provider.sync())
+        y2 = [y for y in list(provider.sync()) if y['type'] == 'Event']
         assert [y["data"]["source_id"] for y in y2] == ["e3"]
         # Full listing walked → token finally stored.
         assert read_state(tmp_state)["calendars"]["me@gmail.com"]["sync_token"] == "T1"
@@ -230,6 +274,10 @@ class TestSeed:
             ], "nextSyncToken": "T1"},
         ]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         assert len(yields) == 1
         assert yields[0]["metadata"]["source_status"] is None
 
@@ -243,6 +291,10 @@ class TestIncremental:
             ], "nextSyncToken": "T2"},
         ]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         assert len(yields) == 1
         assert yields[0]["data"]["starts_at"] == "2026-11-20T10:00:00+00:00"
         assert read_state(tmp_state)["calendars"]["me@gmail.com"]["sync_token"] == "T2"
@@ -256,6 +308,10 @@ class TestIncremental:
             ], "nextSyncToken": "T2"},
         ]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         assert len(yields) == 1
         stamp = yields[0]
         assert stamp["data"] == {}  # stamp-only: beliefs untouched by the merge
@@ -273,7 +329,7 @@ class TestIncremental:
                            status="cancelled"),
             ], "nextSyncToken": "T2"},
         ]
-        assert list(provider.sync()) == []
+        assert [y for y in list(provider.sync()) if y['type'] == 'Event'] == []
 
     def test_410_clears_token_reseeds_and_forces_audit(self, provider, tmp_state):
         _seeded(provider, tmp_state)
@@ -300,6 +356,10 @@ class TestIncremental:
             ], "nextSyncToken": "T5"},
         ]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         # Reseed yielded both events, the forced audit re-listed both
         # (noop-absorbable) — no removal stamps anywhere.
         assert len(yields) == 4
@@ -318,7 +378,7 @@ class TestIncremental:
                            status="cancelled"),
             ], "nextSyncToken": "T2"},
         ]
-        stamps = list(provider.sync())
+        stamps = [y for y in list(provider.sync()) if y['type'] == 'Event']
         assert stamps[0]["metadata"]["source_status"] == "cancelled"
 
         provider._client.pages["me@gmail.com"] = [
@@ -327,6 +387,10 @@ class TestIncremental:
             ], "nextSyncToken": "T3"},
         ]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         meta = yields[0]["metadata"]
         assert meta["source_status"] is None
         assert meta["removed_at_source"] is None
@@ -342,6 +406,10 @@ class TestIncremental:
             ], "nextSyncToken": "T2"},
         ]
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         assert len(yields) == 1  # deferred, never failed
         # The truncated delta never reached nextSyncToken → token unchanged.
         assert read_state(tmp_state)["calendars"]["me@gmail.com"]["sync_token"] == "T1"
@@ -369,6 +437,10 @@ class TestAudit:
         ]
         provider._audit_interval_days = 0  # force due
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         assert len(yields) == 1
         stamp = yields[0]
         assert stamp["metadata"]["detection_source"] == "audit_diff"
@@ -382,7 +454,7 @@ class TestAudit:
             {"items": [], "nextSyncToken": "TX"},
         ]
         provider._audit_interval_days = 0
-        assert list(provider.sync()) == []
+        assert [y for y in list(provider.sync()) if y['type'] == 'Event'] == []
 
     def test_truncated_audit_diffs_nothing_and_stays_due(self, provider, tmp_state):
         # Review P0-1: a truncated audit must NOT diff a partial listing
@@ -396,6 +468,10 @@ class TestAudit:
         ]
         provider._audit_interval_days = 0
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         assert yields == []  # no stamps from a zero-page "listing"
         state = read_state(tmp_state)
         assert state["audit_last"] == "2026-11-16"  # unchanged → still due
@@ -418,6 +494,10 @@ class TestAudit:
         ]
         provider._audit_interval_days = 0
         yields = list(provider.sync())
+        # Calendar slice (2026-12-04): calendar-entity upserts precede the
+        # event lane; engine tests assert events (calendar upserts live in
+        # test_calendar_upserts.py)
+        yields = [y for y in yields if y['type'] == 'Event']
         ids = [y["data"]["source_id"] for y in yields]
         # Incremental delivered the new instance; the audit re-listed both.
         assert ids.count("new_inst") == 2

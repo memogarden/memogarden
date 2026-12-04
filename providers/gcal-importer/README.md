@@ -16,6 +16,15 @@ series links its instances via native `recurring_event_id`.
 
 ## Engine
 
+- **Calendar entities first** (Calendar slice, 2026-12-04): every selected
+  calendarList entry mirrors to a Core **Calendar** entity — the
+  container/scoping surface for its event stream (ConversationLog
+  chat-entity analogue) — yielded before that calendar's events so even a
+  first seed inherits the calendar's decision at the runtime scope ladder
+  (series → calendar → policy; the fail-closed Triage stamp is not a
+  decision). Scoping the calendar (or → Public) backfills its events via
+  the console's confirm dialog (`/mg edit` `cascade_members`). Zero scope
+  code here (SG-7).
 - **Incremental first** per calendar: `events.list(syncToken,
   singleEvents=true)`, identical parameter set every call (API contract).
   `cancelled` tombstones of stored events yield stamp-only upserts
