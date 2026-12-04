@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.memogarden.net/entities/calendar.schema.json",
+  "title": "Calendar",
+  "description": "A coherent calendar surface (e.g. a Google Calendar) — the container entity for a stream of Event entities, mirroring how a ConversationLog groups messages. One Calendar per (source, account, calendar_id); member events associate via their flat calendar_id field (no items array — RFC-016 §10.2 association-rides-the-key precedent). data.scopes semantics: the calendar's data.scopes is the blanket scope decision for its event stream. New events pick it up at ingestion unless a more specific series/instance decision exists; the fail-closed Triage stamp is not a decision; and relabeling the calendar may backfill existing events through an explicit operator-confirmed member cascade.",
+  "allOf": [
+    {
+      "$ref": "entity.schema.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "_type": {
+          "const": "Calendar"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "enum": ["google_calendar"],
+              "description": "Provider provenance; natural-key component; stored flat in entity.data (RFC-014 §2.2 storage mapping)."
+            },
+            "account": {
+              "type": "string",
+              "description": "RFC-012 INV-7 attribution — the account whose calendarList surfaced this calendar; natural-key component. A shared calendar visible from two accounts yields one Calendar per account, matching Event keying."
+            },
+            "calendar_id": {
+              "type": "string",
+              "description": "Native calendar id; natural-key component; THE member-join key — Event entities carry the same flat calendar_id."
+            },
+            "title": {
+              "type": ["string", "null"],
+              "description": "Display name (gcal calendarList summary)."
+            },
+            "description": {"type": ["string", "null"]},
+            "timezone": {
+              "type": ["string", "null"],
+              "description": "Calendar default timeZone (IANA), when the source provides it."
+            },
+            "access_role": {
+              "type": "string",
+              "description": "Source access role (gcal: owner/writer/reader/freeBusyReader) — documents why selection picked or skipped this calendar (RFC-014 §4: owner-role default; calendar_ids allowlist overrides)."
+            },
+            "etag": {
+              "type": ["string", "null"],
+              "description": "Source change token; rides the runtime upsert no-op rule (stored etag unchanged → skip, no churn)."
+            },
+            "scopes": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "Runtime-applied scope labels (bare scope uuids; entity analogue of fact metadata.scopes). The calendar's blanket decision for its event stream: present-but-empty [] is a real decision (= unscoped/public, sticky). Provider-set scopes win over it; per-series (api#94) and per-instance decisions refine it; the fail-closed policy applies only while the calendar is undecided."
+            }
+          },
+          "required": ["source", "account", "calendar_id"]
+        }
+      }
+    }
+  ]
+}
