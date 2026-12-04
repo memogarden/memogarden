@@ -4,10 +4,18 @@ entities (RFC-014; registered as `gcal`).
 Contract: ENTITY_UPSERTS provider. sync() yields dicts of the RFC-014 §3
 shape — {"op": "upsert_entity", "type": "Event", "key": {...}, "data":
 {...}, "metadata": {...}} — and the runtime stores (natural-key lookup →
-etag no-op/update/create + scope policy + per-item commit). The runtime's
+etag no-op/update/create + scope ladder + per-item commit). The runtime's
 `since` timestamp is accepted but ignored: the cursor is Google's own
 syncToken, provider-managed in a per-subject state file (gmail historyId
 precedent).
+
+Calendar slice (2026-12-04): each selected calendarList entry also
+mirrors into a Core **Calendar** entity — the container/scoping surface
+for its event stream (ConversationLog chat-entity analogue) — yielded
+BEFORE that calendar's events so even a first seed inherits the
+calendar's decision at the runtime ladder. Zero scope code here (SG-7):
+the entity carries identity + display context; labels belong to the
+runtime, the operator, and the ladder.
 
 Engine (RFC-014 §4, RFC-012 §4.10 discipline):
 1. Incremental first, per configured calendar: events.list(syncToken,
@@ -104,6 +112,17 @@ class GoogleCalendarProvider:
         """
         client = self._get_client()
         calendars = self._select_calendars(client)
+        # Calendar entities FIRST (Calendar slice, 2026-12-04): each
+        # selected calendar lands as a Core Calendar entity before its
+        # events, so even a first seed's events inherit the calendar's
+        # decision at the runtime ladder (the per-item commits land them
+        # in entity order). Yield order is the WhatsApp chat-entity
+        # lesson inverted: chats yielded last stranded first-run messages
+        # in triage; calendars must precede their events.
+        for calendar in calendars:
+            if calendar.get("id"):
+                yield self._calendar_upsert(calendar)
+        calendars = [c for c in calendars if c.get("id")]
         state = load_state(self._state_path)
         if state.get("account") not in (None, self._account_id):
             # Subject mismatch (reused/copied state file) — reseed
@@ -492,6 +511,47 @@ class GoogleCalendarProvider:
             "account": self._account_id,
             "calendar_id": cid,
             "source_id": event_id,
+        }
+
+    def _calendar_upsert(self, calendar: dict) -> dict:
+        """Calendar slice (2026-12-04): mirror one selected calendarList
+        entry into a Core Calendar entity — the container/scoping surface
+        for its event stream (ConversationLog chat-entity analogue).
+
+        Natural key {source, account, calendar_id} — the same triple Event
+        entities carry flat, and the member-join key for the runtime's
+        calendar inheritance and the operator's member cascade. data adds
+        display + selection context (title/description/timezone/
+        access_role — why selection picked or skipped this calendar,
+        RFC-014 §4) and the calendarList etag, which rides the runtime's
+        no-op rule (unchanged entry → no churn, decision untouched)."""
+        cid = calendar.get("id")
+        data: dict = {
+            "source": "google_calendar",
+            "account": self._account_id,
+            "calendar_id": cid,
+            # Explicit None for clearable fields (RFC-014 §3.2 merge
+            # semantics): calendarList entries arrive complete on change.
+            "title": calendar.get("summary") or None,
+            "description": calendar.get("description") or None,
+            "timezone": calendar.get("timeZone") or None,
+            "access_role": calendar.get("accessRole") or None,
+        }
+        if calendar.get("etag"):
+            data["etag"] = calendar["etag"]
+        return {
+            "op": "upsert_entity",
+            "type": "Calendar",
+            "key": {
+                "source": "google_calendar",
+                "account": self._account_id,
+                "calendar_id": cid,
+            },
+            "data": data,
+            "metadata": {
+                "provider": "gcal-importer",
+                "stream": "calendar_entity",
+            },
         }
 
     def _moment(self, when: dict) -> str | None:
