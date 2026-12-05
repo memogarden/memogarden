@@ -217,6 +217,12 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     from .parse import parse_message_pane
 
     target = row_ref or '#pane-side span[title="{}"]'.format(_css_escape(chat_name))
+    # Belt over the snapshot-row CHAT_FILTERS guard (12-01): a transient
+    # "Loading…"/placeholder name can also arrive via --chat or a stale
+    # manifest — never attribute to it.
+    if chat_name in CHAT_FILTERS:
+        logger.warning("refusing to scan placeholder chat name %r", chat_name)
+        return []
     # real_click=False (default): synthetic clicks are pure JS — zero
     # compositor involvement, zero popups, but WhatsApp rows don't
     # activate (sessions#28) → only the already-open chat scrapes per
@@ -230,6 +236,8 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     # Wait for the pane to actually switch (live finding 2026-12-01: a
     # fixed 1s settle raced the render — later chats read the previous
     # pane and got deduped away). Budget ~6s, then give up on this row.
+    # Ride out mid-switch renders: keep polling while the changed text
+    # does not yet name the clicked chat, break as soon as it does.
     text = None
     for _ in range(6):
         time.sleep(1)
@@ -237,7 +245,8 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
         candidate = raw.get("text", "") if isinstance(raw, dict) else str(raw)
         if scan_chat.last_pane is None or candidate != scan_chat.last_pane:
             text = candidate
-            break
+            if chat_name in candidate:
+                break
     if text is None:
         return []  # pane never switched — row wasn't a chat (or click raced)
     scan_chat.last_pane = text
@@ -245,9 +254,22 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     # the chat list's preview rows parse as messages (live finding: every
     # chat inherited 1069_Voyage's latest via its list preview). The pane
     # header repeats the open chat's name AFTER the list — cut there.
+    # Attribution guard (12-05 loading-mis-scrape: 7 messages were stored
+    # under a "Loading…" channel — the clicked row's name was the
+    # mid-switch placeholder, the header never rendered it, rfind missed,
+    # and the UNSLICED content (chat list included) parsed as messages:
+    # three real pane rows (hash-exact twins were ingested correctly by
+    # the next tick) plus four chat-list rows (timestamp + preview)
+    # wearing message shapes). When the header never names the clicked
+    # chat, the pane is stale/foreign/still-loading — parse nothing:
+    # visible failure beats silent misattribution; the next tick retries.
     header_idx = text.rfind(chat_name)
-    if header_idx > 0:
-        text = text[header_idx:]
+    if header_idx <= 0:
+        logger.warning(
+            "pane never showed %r after switch — skipping chat this tick "
+            "(mid-switch or loading header)", chat_name)
+        return []
+    text = text[header_idx:]
     rows = parse_message_pane(text)
     out: list[StagingMessage] = []
     noise_prefixes = (
