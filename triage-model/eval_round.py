@@ -3,10 +3,15 @@
 regen against the frozen recommendations (same join as the console tracker,
 `GET /api/v1/triage/eval`, but full-round instead of first-100).
 
-Usage: eval_round.py [--since ISO8601]
+Usage: eval_round.py [--since ISO8601] [--recs PATH]
+(--recs lets dev sidecars be scored without touching the live one.)
 Valid because recommend.py is the only writer of the sidecar and regen folds
 the round's decisions into the new training set — run this BEFORE the next
 `recommend.py` regen, or the window is gone (round-4 lesson).
+
+Tree unit (RFC-017 §4.8): Actions may address a tree through any of its
+origins/members — targets resolve to the canonical origin via the tree
+manifest before scoring; a tree decided twice scores once, latest wins.
 
 Read-only on soil.db / core.db; ~2s.
 """
@@ -17,6 +22,9 @@ from pathlib import Path
 SOIL = Path.home() / ".local/share/memogarden/soil.db"
 CORE = Path.home() / ".local/share/memogarden/core.db"
 RECS = Path.home() / ".local/share/memogarden/triage-model/recommendations.json"
+
+sys.path.insert(0, str(Path(__file__).parent))
+import ontology  # noqa: E402  (tree manifest: member -> canonical origin)
 
 
 def loads(value):
@@ -42,12 +50,22 @@ def identify(cur, uuid):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--since", help="override window start (ISO8601 UTC)")
+    ap.add_argument("--recs", type=Path, default=RECS,
+                    help="sidecar path (dev runs point at a scratch sidecar)")
     args = ap.parse_args()
 
-    doc = json.loads(RECS.read_text())
+    doc = json.loads(args.recs.read_text())
     recs = doc["recs"]
     since = args.since or doc["generated_at"]
     tau = doc.get("tau")
+
+    # Tree manifest: an Action target may name ANY member of a tree; resolve
+    # to the canonical origin before joining recs (RFC-017 §4.8). Absent
+    # manifest = no member resolution, direct hits only.
+    try:
+        member_to_origin = ontology.manifest().get("member_to_origin", {})
+    except FileNotFoundError:
+        member_to_origin = {}
 
     soil = sqlite3.connect(f"file:{SOIL}?mode=ro", uri=True)
     soil.row_factory = sqlite3.Row
@@ -58,7 +76,7 @@ def main():
            INDEXED BY idx_item_realized
            WHERE _type = 'Action' AND superseded_by IS NULL
              AND json_extract(data, '$.actor_type') = 'operator'
-             AND json_extract(data, '$.operation') = 'amend'
+             AND json_extract(data, '$.operation') IN ('amend', 'decide')
              AND realized_at >= ?
            ORDER BY realized_at ASC""",
         (since,),
@@ -76,8 +94,13 @@ def main():
             scope_labels[r["uuid"]] = label
             scope_labels[f"core_{r['uuid']}"] = label
 
-    # Latest decision per target (pre-amend uuid = sidecar key).
+    # Latest decision per RESOLVED tree key (rows arrive realized_at ASC, so
+    # dict overwrite = latest wins): a tree addressed through any of its
+    # origins/members scores once. Resolution: direct recs hit first, else
+    # member -> canonical origin via the manifest; unresolvable targets keep
+    # their raw uuid and land in the no-rec bucket.
     decisions = {}
+    decisions_in = 0
     for row in rows:
         d = loads(row["data"]) or {}
         params = d.get("params") or {}
@@ -87,8 +110,11 @@ def main():
         scopes = (params.get("metadata") or {}).get("scopes")
         if scopes is None:
             continue
+        decisions_in += 1
+        key = target if target in recs else member_to_origin.get(target, target)
         decided = scope_labels.get(scopes[0], scopes[0]) if scopes else "unclassified"
-        decisions[target] = {"decided": decided, "at": row["realized_at"]}
+        decisions[key] = {"decided": decided, "at": row["realized_at"]}
+    tree_dedup = decisions_in - len(decisions)
 
     scored, soft, unknown = [], [], []
     for target, dec in decisions.items():
@@ -109,13 +135,16 @@ def main():
     agree_ex_ns = sum(1 for _, d, r in ex_ns if r["pred"] == d["decided"])
 
     print(f"window      : decisions realized_at >= {since}  (tau={tau})")
+    print(f"unit        : tree (sidecar unit: {doc.get('unit', 'unspecified')})")
     print(f"sidecar     : {doc['model']} generated {doc['generated_at']}")
     wins = sorted({d['at'][:16] for _, d, _ in scored} |
                   {d['at'][:16] for _, d, _ in soft} |
                   {d['at'][:16] for _, d in unknown})
-    print(f"round span  : {wins[0]} .. {wins[-1]}  ({len(wins)} active minutes)")
+    if wins:  # empty window = honest zero, don't crash on wins[0]
+        print(f"round span  : {wins[0]} .. {wins[-1]}  ({len(wins)} active minutes)")
     print()
-    print(f"decisions   : {len(decisions)} targets "
+    print(f"decisions   : {len(decisions)} trees "
+          f"({decisions_in} decisions in, {tree_dedup} deduped) "
           f"(scored {len(scored)}, soft {len(soft)}, "
           f"out-of-pool {len(unknown)})")
     if scored:

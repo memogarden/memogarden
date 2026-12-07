@@ -385,6 +385,13 @@ def build(soil_conn, core_conn, out_dir: Path) -> dict:
         canon = min(origins)
         pool.append(make_record(canon, origins, component, members,
                                 children_of, artifact_content, soil_conn))
+        # Pool trees join the manifest too: the tree-granularity eval must
+        # resolve an Action naming ANY member of a tree the operator decides
+        # AFTER this build (that is exactly the round being scored).
+        manifest_trees[canon] = {"aliases": sorted(origins),
+                                 "members": sorted(component)}
+        for m in component:
+            member_to_origin[m] = canon
         stats["pool_trees"] += 1
 
     # ---- singles pass (lockstep with resolve's singles) -------------------
@@ -423,6 +430,8 @@ def build(soil_conn, core_conn, out_dir: Path) -> dict:
             pool.append(make_record(uuid_, [uuid_], [uuid_], members,
                                     children_of, artifact_content,
                                     soil_conn))
+            manifest_trees[uuid_] = {"aliases": [uuid_], "members": [uuid_]}
+            member_to_origin[uuid_] = uuid_
             stats["pool_singles"] += 1
         # None: never-labeled pre-policy legacy — skip silently
 

@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
 """Generate triage recommendations for the operator console.
 
-Reads the triage-labeled pool from soil.db (read-only), runs the chosen
-decision model, writes the sidecar the API consumes:
+Reads the tree-level triage pool (ontology.triage_pool(), RFC-017 §4.8:
+one record = one tree, one vote), runs the chosen decision model, writes
+the sidecar the API consumes:
 
     ~/.local/share/memogarden/triage-model/recommendations.json
-    (override with MEMOGARDEN_TRIAGE_RECS)
+    (override with MEMOGARDEN_TRIAGE_RECS; --out PATH for dev runs —
+    worktree/dev runs MUST pass --out, the default is the LIVE sidecar)
 
 Only non-escalated decisions (confidence >= tau) are written — absence in
 the sidecar means "operator decides unaided". Re-run after new ingestion;
-items added later simply have no recommendation until the next run.
+trees added later simply have no recommendation until the next run.
+Each tree's entry is published under EVERY origin uuid (alias keying) so
+the console/eval can address the tree through any of its origins.
 
-Usage: recommend.py <regex|lfm25-enc-350m|d1-omni-600M> [--tau 0.7]
+Usage: recommend.py <regex|bge-small|modernbert-base|lfm25-enc-350m|d1-omni-600M>
+       [--tau 0.7] [--with-regex] [--out PATH]
 """
 import json
 import re
-import sqlite3
 import sys
 import time
 from collections import Counter
@@ -25,54 +29,9 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
 from ontology import (DEFAULT_TAU, DEFAULT_TAU_SOFT, KNN_SHARPEN,
-                      CRITERIA, Meter, text_of)  # noqa: E402
+                      CRITERIA, Meter, text_of, triage_pool)  # noqa: E402
 
-DB = Path.home() / ".local/share/memogarden/soil.db"
 OUT_DIR = Path.home() / ".local/share/memogarden/triage-model"
-TRIAGE_UUID = "2d58e049-6202-4c57-beeb-83f71ada6a9b"
-TAG_RE = re.compile(r"<[^>]+>")
-WS_RE = re.compile(r"\s+")
-
-
-def clean(text, n=512):
-    if not text:
-        return ""
-    if "<" in text and ">" in text:
-        text = TAG_RE.sub(" ", text)
-    return WS_RE.sub(" ", text).strip()[:n]
-
-
-def load_pool():
-    con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
-    rows = con.execute(
-        """SELECT uuid, _type, data, metadata FROM item
-           WHERE superseded_by IS NULL
-             AND EXISTS (SELECT 1 FROM json_each(metadata, '$.scopes') je
-                         WHERE je.value = ?)""",
-        (TRIAGE_UUID,),
-    ).fetchall()
-    pool = []
-    for uuid, _type, data, metadata in rows:
-        d = json.loads(data)
-        rec = {"uuid": f"soil_{uuid}" if not uuid.startswith("soil_") else uuid,
-               "type": _type, "sender": "", "subject": "", "body": "", "filename": ""}
-        if _type == "Email":
-            rec["sender"] = d.get("from_address", "") or ""
-            rec["subject"] = (d.get("title", "") or "")[:200]
-            rec["body"] = clean(d.get("description", ""))
-        else:
-            meta = json.loads(metadata or "{}")
-            eu = meta.get("email_uuid")
-            if eu:
-                prow = con.execute("SELECT data FROM item WHERE uuid=?", (eu,)).fetchone()
-                if prow:
-                    pd = json.loads(prow[0])
-                    rec["sender"] = pd.get("from_address", "") or ""
-                    rec["subject"] = (pd.get("title", "") or "")[:200]
-                    rec["body"] = clean(pd.get("description", ""))
-            rec["filename"] = d.get("filename", "") or ""
-        pool.append(rec)
-    return pool
 
 
 def recommend_regex(pool, tau):
@@ -110,6 +69,7 @@ def recommend_mb_knn(pool, tau, tau_soft=None, k=5, backbone="bge-small"):
 
     repo = BACKBONES[backbone]
     cache_dir = HERE / "cache"
+    cache_dir.mkdir(exist_ok=True)  # fresh checkout/worktree has no cache/ yet
     tok = AutoTokenizer.from_pretrained(repo)
     model = AutoModel.from_pretrained(repo).eval()
 
@@ -129,8 +89,12 @@ def recommend_mb_knn(pool, tau, tau_soft=None, k=5, backbone="bge-small"):
         return torch.cat(outs).numpy().astype(np.float32)
 
     tag = backbone.split("-")[0]
-    train_emb_p = cache_dir / f"{tag}_train_emb.npz"
-    train_meta_p = cache_dir / f"{tag}_train_meta.json"
+    # NEW filenames for the tree unit (RFC-017 §4.8) — the frozen item-era
+    # caches keep their old meaning untouched.
+    train_emb_p = cache_dir / f"{tag}_trees_train_emb.npz"
+    train_meta_p = cache_dir / f"{tag}_trees_train_meta.json"
+    E_tr = None
+    uuids = labels = []
     if train_emb_p.exists() and train_meta_p.exists():
         z = np.load(train_emb_p)
         # embeddings are label-independent and cacheable, but LABELS must be
@@ -141,11 +105,16 @@ def recommend_mb_knn(pool, tau, tau_soft=None, k=5, backbone="bge-small"):
         live = {r["uuid"]: r["label"] for r in gold()}
         uuids = [u for u in z.files if u in live]
         dropped = len(z.files) - len(uuids)
-        labels = [live[u] for u in uuids]
-        E_tr = np.vstack([z[u] for u in uuids])
-        print(f"train embeddings cached: {len(uuids)} "
-              f"({dropped} stale/excluded, labels re-read live)", flush=True)
-    else:
+        # A fully-stale cache (unit change, rebuilt gold) must fall through
+        # to the rebuild — vstack([]) would crash here otherwise.
+        if uuids:
+            labels = [live[u] for u in uuids]
+            E_tr = np.vstack([z[u] for u in uuids])
+            print(f"train embeddings cached: {len(uuids)} "
+                  f"({dropped} stale/excluded, labels re-read live)",
+                  flush=True)
+    if E_tr is None:
+        g = gold()
         g = gold()
         train = [r for r in g if r["split"] == "train"]
         train_meta = {r["uuid"]: r["label"] for r in train}
@@ -157,8 +126,8 @@ def recommend_mb_knn(pool, tau, tau_soft=None, k=5, backbone="bge-small"):
         print(f"train embeddings built: {len(uuids)}", flush=True)
 
     # pool embeddings from the shared cache (embed only missing)
-    cache_npz = cache_dir / f"{tag}_pool_emb.npz"
-    cache_meta = cache_dir / f"{tag}_pool_meta.json"
+    cache_npz = cache_dir / f"{tag}_trees_pool_emb.npz"
+    cache_meta = cache_dir / f"{tag}_trees_pool_meta.json"
     import hashlib
     cached = {}
     cached_meta = {}
@@ -205,9 +174,10 @@ def recommend_mb_knn(pool, tau, tau_soft=None, k=5, backbone="bge-small"):
                 votes[labels[ti]] = votes.get(labels[ti], 0.0) + float(wi)
             pred = max(votes, key=votes.get)
             conf = votes[pred]
-            # Events/Notes are out-of-distribution (gold has none — and the
-            # operator's own pattern labels chores Household): display-only.
-            ood = r.get("type") not in ("Email", "File")
+            # Document joins the in-distribution set (RFC-017 §4.8): its
+            # content lane gives real signal now. Messages (rare pool
+            # singles) stay out-of-distribution -> soft/display-only.
+            ood = r.get("type") not in ("Email", "File", "Document")
             # Exploration signal (operator proposal 2026-11-24): cosine
             # distance to the NEAREST decided anchor — higher = farther from
             # everything already labeled = each decision populates the most
@@ -342,10 +312,13 @@ def main():
     tau = 0.7
     if "--tau" in sys.argv:
         tau = float(sys.argv[sys.argv.index("--tau") + 1])
+    out_path = OUT_DIR / "recommendations.json"
+    if "--out" in sys.argv:
+        out_path = Path(sys.argv[sys.argv.index("--out") + 1])
 
     meter = Meter(f"recommend:{model}")
-    pool = load_pool()
-    print(f"triage pool: {len(pool)} items, tau={tau}", flush=True)
+    pool = triage_pool()
+    print(f"triage pool: {len(pool)} trees, tau={tau}", flush=True)
     t0 = time.perf_counter()
     if model == "regex":
         recs = recommend_regex(pool, tau)
@@ -372,7 +345,7 @@ def main():
         raise SystemExit(f"unknown model {model}")
     elapsed = time.perf_counter() - t0
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     from datetime import datetime, timezone
     # Binary gate semantics (operator verdict 2026-11-22): pass = confident
     # unclassified (bulk-clearable); everything else = escalate. 4-scope
@@ -380,22 +353,35 @@ def main():
     for v in recs.values():
         v["gate"] = "pass" if (v["pred"] == "unclassified"
                                and not v.get("soft")) else "escalate"
+    # Gates count canonical entries ONLY — compute BEFORE alias expansion.
     gates = Counter(v["gate"] for v in recs.values())
+    n_canon = len(recs)
+    # Alias keying (RFC-017): one tree votes once, but the api may address
+    # the tree through ANY of its origins (tree cards join via origins[0],
+    # the eval tracker via whatever origin uuid the Action named). Publish
+    # the SAME entry object under every alias. Only entries that exist
+    # expand — absence stays a meaningful "operator decides unaided".
+    n_alias = 0
+    for r in pool:
+        for alias in r["origins"][1:]:
+            if r["uuid"] in recs:
+                recs[alias] = recs[r["uuid"]]
+                n_alias += 1
     doc = {
         "model": f"{model}+knn5" if model in BACKBONES else model,
+        "unit": "tree (RFC-017 §4.8)",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "tau": tau,
-        "pool_size": len(pool),
+        "pool_size": len(pool),  # TREE records, canonical only
         "gates": dict(gates),
         "recs": recs,
     }
-    out_path = OUT_DIR / "recommendations.json"
     tmp = out_path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(doc, ensure_ascii=False))
     tmp.replace(out_path)  # atomic swap — the API stats the live file
-    print(f"wrote {len(recs)} recommendations -> {out_path} "
-          f"({elapsed:.0f}s, {100*len(recs)/len(pool):.0f}% coverage)", flush=True)
-    print(meter.summarize([], notes=f"pool={len(pool)} covered={len(recs)}"))
+    print(f"wrote {n_canon} trees ({n_alias} alias keys) -> {out_path} "
+          f"({elapsed:.0f}s, {100*n_canon/len(pool):.0f}% coverage)", flush=True)
+    print(meter.summarize([], notes=f"pool={len(pool)} covered={n_canon}"))
 
 
 if __name__ == "__main__":

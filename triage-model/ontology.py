@@ -17,14 +17,22 @@ Ontology as of 2026-11-21 (operator definitions, incl. tonight's refinements):
   institution alerts carrying amounts. Cycle notifications ("e-bill ready",
   "payment successful") are unclassified.
 - Personal: personal arrangements — legal will, sensitive family matters.
+
+Dataset unit as of RFC-017 §4.8 (2026-12): one record = one TREE (a
+canonical origin plus all its alias origins), not one item — a tree votes
+once, and the console/eval may address it through any of its origins.
 """
 import json
+import os
 import time
 from pathlib import Path
 
 import psutil
 
 HERE = Path(__file__).parent
+# Dataset dir override: dev runs from an agent worktree point
+# TRIAGE_MODEL_DATA at a scratch dir so the live dataset is never touched.
+DATA_DIR = Path(os.environ.get("TRIAGE_MODEL_DATA", HERE / "data"))
 CLASSES = ["Household", "Personal", "Finances", "NS", "unclassified"]
 
 # ---------------------------------------------------------------------------
@@ -90,9 +98,15 @@ CRITERIA = {
 
 
 def text_of(rec):
-    """Item -> single text bundle (512B truncation contract)."""
+    """Tree record -> single text bundle (512B truncation contract).
+
+    5th field `content` (Artifact markdown head) arrives with the tree unit;
+    tree caches get NEW filenames, so it cannot collide with the frozen
+    item-era cache hashes.
+    """
     parts = [rec.get("sender", ""), rec.get("subject", ""),
-             rec.get("filename", ""), rec.get("body", "")]
+             rec.get("filename", ""), rec.get("body", ""),
+             rec.get("content", "")]
     return " || ".join(p for p in parts if p)
 
 
@@ -101,11 +115,16 @@ def load_jsonl(p):
 
 
 def gold():
-    return load_jsonl(HERE / "data" / "gold.jsonl")
+    return load_jsonl(DATA_DIR / "gold_trees.jsonl")
 
 
 def triage_pool():
-    return load_jsonl(HERE / "data" / "triage_pool.jsonl")
+    return load_jsonl(DATA_DIR / "pool_trees.jsonl")
+
+
+def manifest():
+    """tree_manifest.json (build_trees.py) -> dict; caller handles absence."""
+    return json.loads((DATA_DIR / "tree_manifest.json").read_text())
 
 
 class Meter:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Re-verification matrix: {ModernBERT, bge-small} x {logreg, kNN-5} on the
-leakage-aware (template/thread-level) split.
+tree-level leakage-aware split (RFC-017 §4.8: unit = one tree).
 
 For each backbone:
   - embed gold train + eval once (cached per backbone)
@@ -8,8 +8,8 @@ For each backbone:
   - kNN-5: LOO on scoped + direct holdout eval
   - escalate curve on all out-of-sample decisions
 
-Writes results/re-verification.json. Usage: eval_matrix.py <backbone_key>
-  backbone_key in {mb, bge}
+Writes results/re-verification_{key}_trees.json. Usage:
+eval_matrix.py <backbone_key>, backbone_key in {mb, bge}
 """
 import json
 import sys
@@ -53,8 +53,11 @@ def main():
                 print(f"  embed {i + 64}/{len(recs)}", flush=True)
         return torch.cat(outs).numpy().astype(np.float32)
 
-    cache_p = HERE / "cache" / f"evalmat_{key}.npz"
-    meta_p = HERE / "cache" / f"evalmat_{key}.json"
+    # Tree-unit caches (RFC-017 §4.8) — new filenames, item-era caches keep
+    # their old meaning. Same order-meta assertion as before.
+    cache_p = HERE / "cache" / f"evalmat_{key}_trees.npz"
+    meta_p = HERE / "cache" / f"evalmat_{key}_trees.json"
+    meta_p.parent.mkdir(exist_ok=True)  # fresh checkout/worktree has no cache/ yet
     g = gold()
     train = [r for r in g if r["split"] == "train"]
     evalu = [r for r in g if r["split"] == "eval"]
@@ -171,7 +174,7 @@ def main():
     out["embed_eval_seconds"] = round(time.perf_counter() - t, 1)
     print(json.dumps(out, indent=1))
     (HERE / "results").mkdir(exist_ok=True)
-    (HERE / "results" / f"re-verification_{key}.json").write_text(
+    (HERE / "results" / f"re-verification_{key}_trees.json").write_text(
         json.dumps(out, indent=1))
 
 
