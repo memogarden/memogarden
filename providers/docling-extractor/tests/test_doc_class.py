@@ -1,9 +1,16 @@
-"""doc_class rules — pinned against the operator-confirmed 19-doc sample.
+"""doc_class rules v2 — pinned against the operator-confirmed sample.
 
 The fixtures below are content snippets in the shape of the real corpus
 (issuer headers, marker phrases) — the assertions pin the CONFIRMED
 classes, content-only (labels are never consulted), per the operator's
-rulings: filenames are never a signal; mixed/unknown route to Triage.
+rulings: filenames are never a signal (A2).
+
+Semantics are C1 (register, amends A2 — provisional): `mixed` is
+retired; a consolidated/multi-section document is a composition, not a
+type. Where C1's product-family `statement` redefinition flips a
+19-doc-sample confirmation (Consolidated-Statement-titled docs and
+Cashline were confirmed `overview` under the old composition-based
+definition), the test documents the flip and points at C1.
 """
 
 from doc_class import classify
@@ -20,22 +27,27 @@ def _dbls_statement_head(month: str) -> str:
         "## Transaction Details as at "
         f"{month}\n\n"
         "## Supplementary Retirement Scheme\n"
-        "| Supplementary Retirement Scheme Account - Date "
-        "| Description | Balance (SGD) |\n"
-        "|---|---|---|\n"
+        "| Date | Description | Contract No. | Withdrawal (-) | "
+        "Deposit (+) | Balance (SGD) |\n"
+        "|---|---|---|---|---|---|\n"
+        "| Balance Brought Forward | | | | | SGD 672.35 |\n"
+        "| Total Balance Carried Forward: | | | | | SGD 672.35 |\n"
     )
 
 
 class TestConfirmedSample:
-    def test_summary_plus_transaction_table_is_mixed_to_triage(self):
-        """The DBS-style shape: summary sections AND transaction tables in
-        one document — the edge case the operator ruled to Triage."""
+    def test_consolidated_statement_with_ledger_is_statement_high(self):
+        """The DBS COMBINE shape (was `mixed` under v1): summary sections
+        AND a transaction ledger in one document — C1: the statement
+        product family wins; composition lives in structure."""
         r = classify(_dbls_statement_head("30 Jun 2025"))
-        assert r["doc_class"] == "mixed"
-        assert r["mixed"] is True
-        assert r["confidence"] == "low"
+        assert r["doc_class"] == "statement"
+        assert r["confidence"] == "high"   # family marker + structural ledger
+        assert r["structure"]["transaction_tables"] >= 1
+        assert r["institution"] == "DBS POSB"
+        assert r["period"] == "2025-06"    # "as at 30 Jun 2025"
 
-    def test_transaction_table_without_summary_markers_is_statement(self):
+    def test_ledger_without_family_markers_is_statement_medium(self):
         r = classify(
             "## Debit Cards\n\nfor ACCOUNT: 002-38692-5\n\nAs at 09 Jul 2025\n\n"
             "| DATE | DESCRIPTION - TRANSACTION DATE | AMOUNT(S$) |\n"
@@ -43,10 +55,13 @@ class TestConfirmedSample:
             "| 24 Jun | SIMPLYGO SINGAPORE SGP 22 JUN | $ 50.00 |\n"
         )
         assert r["doc_class"] == "statement"
-        assert r["confidence"] == "medium"   # one marker matched
-        assert r["mixed"] is False
+        assert r["confidence"] == "medium"   # structural, single marker
+        assert r["period"] == "2025-07"
 
-    def test_summary_only_statement_head_is_overview(self):
+    def test_consolidated_statement_title_only_is_statement_medium(self):
+        """Was confirmed `overview` under the old composition-based
+        definition — C1 flips title/product-family docs to statement
+        (month-to-month stability; the 2026-12-07 DBS 3-page shape)."""
         r = classify(
             "S/N: EN05011103474341\n\nLUCA NG 37 PUNGGOL FIELD SINGAPORE\n\n"
             "## Account Summary as at 31 Oct 2026\n\nDeposits\n\n"
@@ -55,10 +70,11 @@ class TestConfirmedSample:
             "| My Account | 046-208683-5 | SGD 1.00 |\n\n"
             "DBS\n\nPOSB\n\n## Consolidated Statement\n"
         )
-        assert r["doc_class"] == "overview"
-        assert r["mixed"] is False
+        assert r["doc_class"] == "statement"
+        assert r["confidence"] == "medium"   # title only, no ledgers
+        assert r["structure"]["transaction_tables"] == 0
 
-    def test_uob_credit_card_statement_is_statement(self):
+    def test_uob_credit_card_statement_is_statement_high(self):
         r = classify(
             "UOB\n\nMR NG JUN SIANG\n\n## Credit Card(s) Statement\n\n"
             "| Summary Card Name | Card Number | Total Amount | Minimum Payment |\n"
@@ -69,9 +85,10 @@ class TestConfirmedSample:
             "| 15 OCT | 15 OCT | PREVIOUS BALANCE | 1,635.06 |\n"
         )
         assert r["doc_class"] == "statement"
-        assert r["mixed"] is False
+        assert r["confidence"] == "high"   # two family markers
+        assert r["institution"] == "UOB"
 
-    def test_senoko_tax_invoice_is_bill(self):
+    def test_senoko_tax_invoice_is_bill_high(self):
         r = classify(
             "Senoko\n\n## ELECTRICITY TAX INVOICE\n\n"
             "MR NG JUN SIANG 37 PUNGGOL FIELD SINGAPORE\n\n"
@@ -81,8 +98,10 @@ class TestConfirmedSample:
         )
         assert r["doc_class"] == "bill"
         assert r["confidence"] == "high"
+        assert r["institution"] == "Senoko"
+        assert r["period"] == "2026-10"    # range-end month wins
 
-    def test_sp_services_utility_bill_is_bill(self):
+    def test_sp_services_utility_bill_is_bill_high(self):
         r = classify(
             "MR NG JUN SIANG\n\n## September 2026 Bill\n\n"
             "Account No. 8957965646\n\nTotal Amount Payable: $150.43\n\n"
@@ -90,23 +109,29 @@ class TestConfirmedSample:
         )
         assert r["doc_class"] == "bill"
         assert r["confidence"] == "high"
+        assert r["institution"] == "SP Group"
 
-    def test_uob_cashline_is_overview(self):
+    def test_uob_cashline_is_statement(self):
+        """Was confirmed `overview` — its literal 'Statement of Account'
+        heading is statement-family evidence under C1; the payment-due
+        language is the credit facility's terms, not the species."""
         r = classify(
             "## Cashline\n\nStatement of Account\n\n"
             "CASHLINE ACCOUNT NO 082-489134-0\n\n"
             "CREDIT LIMIT S$5,750.00\n\nAVAILABLE BALANCE S$5,750.00\n\n"
             "Total Outstanding Balance S$10.00\n"
         )
-        assert r["doc_class"] == "overview"
-        assert r["confidence"] == "high"
+        assert r["doc_class"] == "statement"
+        assert r["confidence"] == "medium"
 
     def test_aia_change_of_plan_is_notice(self):
         r = classify(
-            "Oct 23, 2026\n\nDear Ng Jun Siang (Huang Junxiang),\n\n"
+            "AIA Pte Ltd\n\nOct 23, 2026\n\n"
+            "Dear Ng Jun Siang (Huang Junxiang),\n\n"
             "Approval of Change of Plan request with Premium Notice enclosed.\n"
         )
         assert r["doc_class"] == "notice"
+        assert r["institution"] == "AIA"
 
     def test_aia_policy_contract_is_policy(self):
         r = classify(
@@ -130,48 +155,70 @@ class TestConfirmedSample:
         r = classify("FRONT\n\n<!-- image -->")
         assert r["doc_class"] == "unknown"
         assert r["confidence"] == "low"
+        assert r["period"] is None
 
 
-class TestMixedAndEdges:
-    def test_statement_and_overview_markers_copresent_is_mixed(self):
-        """The One Account / COMBINE shape: overview-dominant body with an
-        embedded transaction-details table — the edge case that routes to
-        Triage pending the single-class vs tags decision."""
-        r = classify(
-            "UOB\n\nNG JUN SIANG\n\n## Statement of Account\n\n"
-            "Period: 01 Nov 2022 to 30 Nov 2022\n\n"
-            "| Account Overview as at 30 Nov 2022 | (SGD) |\n"
-            "| Deposits | 964.46 |\n\n"
-            "## ONE Account Interest Overview\n\n"
-            "--------- End of Summary------------\n\n"
-            "| Account Transaction Details | Description | Amount |\n"
-        )
-        assert r["doc_class"] == "mixed"
-        assert r["mixed"] is True
-        assert r["confidence"] == "low"
+class TestC1TagsAndEdges:
+    def test_verdict_has_no_mixed_key(self):
+        """C1: mixed is retired as a stored value — composition lives in
+        classification.structure."""
+        r = classify(_dbls_statement_head("30 Jun 2025"))
+        assert "mixed" not in r
 
-    def test_mixed_requires_overview_dominance(self):
-        # overview + bill co-presence is NOT the ruled mixed pair
+    def test_empty_ledger_shells_still_count_as_ledgers(self):
+        """The DBS Nov-2026 5-page reality: SRS/CPFIS sections present but
+        no movements — brought/carried-forward shells. The section exists;
+        the month was quiet. Doc stays statement/high (the shell rows ride
+        inside _dbls_statement_head's ledger table)."""
+        r = classify(_dbls_statement_head("30 Nov 2026"))
+        assert r["doc_class"] == "statement"
+        assert r["confidence"] == "high"
+        assert r["structure"]["transaction_tables"] == 1
+        assert r["structure"]["transaction_rows"] == 2
+        assert r["period"] == "2026-11"
+
+    def test_overview_and_bill_copresence_is_bill(self):
+        # bill outranks overview when no statement-family marker present
         r = classify(
             "## Account Summary as at 31 Oct 2026\n\n"
             "Total Amount Payable: $150.43\n\nPayment Due: 18 Sep 2026\n"
         )
-        assert r["doc_class"] == "bill"          # bill outranks, not mixed
-        assert r["mixed"] is False
+        assert r["doc_class"] == "bill"
 
-    def test_statement_dominant_copresence_is_statement(self):
-        """The UOB CC shape: summary header + a dominant transaction
-        table — confirmed statement, not mixed."""
+    def test_coaching_invoice_with_total_amount_due_is_bill(self):
+        """EJC_Invoice_261202: short invoice, 'total amount due' (not
+        'payable') + 'invoice no.' — the marker pair makes it bill."""
         r = classify(
-            "UOB\n\nMR NG JUN SIANG\n\n## Credit Card(s) Statement\n\n"
-            "| Post Date | Trans Date | Description of Transaction | Amount |\n"
-            "| 15 OCT | 15 OCT | PREVIOUS BALANCE | 1,635.06 |\n"
+            "## Invoice\n\nBilled To\n\nNG JUN SIANG Invoice No. 261202\n\n"
+            "30 Nov 2026\n\n## Item 1:\n\nCoaching - Dec session 1 "
+            "SGD 300 SGD 300\n\nTotal Amount Due SGD 300\n"
         )
-        assert r["doc_class"] == "statement"
-        assert r["mixed"] is False
+        assert r["doc_class"] == "bill"
+        assert r["confidence"] == "high"   # two bill markers (v1 ≥2 convention)
 
-    def test_no_rule_matched_is_unknown(self):
+    def test_period_range_end_month_wins(self):
+        r = classify(
+            "Senoko\n\n## ELECTRICITY TAX INVOICE\n\n"
+            "Billing Period 14 Sep 2026 to 1 Oct 2026\n\n"
+            "TOTAL DUE (SGD) $82.02\n\nInvoice No. INV0006714982\n\n"
+            "Summary of Charges\n\nTax Invoice Grand Total $82.02\n\n"
+            "please make payment to United Overseas Bank account 114-127-788-5\n"
+        )
+        assert r["period"] == "2026-10"
+
+    def test_institution_ignores_lowercase_and_word_fragments(self):
+        # 'dbs' only as a word; 'dbss' inside a token must not match
+        r = classify(
+            "## Statement\n\nDBS Treasures account statement of account\n\n"
+            "transactions below\n" + "filler content " * 10
+        )
+        assert r["institution"] == "DBS POSB"
+
+    def test_no_rule_matched_is_unknown_with_tags(self):
         r = classify("lorem ipsum dolor sit amet consectetur adipiscing elit "
                      "sed do eiusmod tempor incididunt ut labore et dolore")
         assert r["doc_class"] == "unknown"
         assert "no rule matched" in r["evidence"][0]
+        assert r["structure"] == {"tables": 0, "transaction_tables": 0,
+                                  "transaction_rows": 0}
+        assert r["institution"] is None and r["period"] is None
