@@ -117,9 +117,13 @@ wt/
 .playwright-mcp/
 .zcode/
 
-# triage decision-model working folder: model caches, venvs, embeddings
+# triage decision-model working folder: model caches, venvs, embeddings,
+# datasets, logs — the SCRIPTS are tracked (RFC-017 P3 tree model); the
+# heavy artifacts around them stay local-only
 triage-model/*
 !triage-model/README.md
+!triage-model/*.py
+!triage-model/*.sh
 memogarden-docling/
 memogarden-artilab/
 memogarden-artifact-handler/
