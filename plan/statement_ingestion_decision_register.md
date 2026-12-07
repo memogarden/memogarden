@@ -447,7 +447,8 @@ inheritance).
   no statement-family marker) → policy → notice → statement (ledger
   structural OR family marker) → overview → document → unknown.
   Structural ledger detection reuses content_checks' operator-tested
-  `iter_tables`/`_col_map`/`_is_transaction_table`.
+  `iter_tables`/`_is_transaction_table` (with its internal column-role
+  map).
 - **Evidence**: the DBS Nov-2026 pair trace (issue #25) — rules-v1
   scored real consolidated statements `mixed/low` via a 2-vs-1 keyword
   count; mixed was 185/391 live (47%). v2 dry-run over all 391 live

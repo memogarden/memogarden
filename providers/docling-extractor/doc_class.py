@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import re
 
-from content_checks import _col_map, _is_transaction_table, iter_tables
+from content_checks import _is_transaction_table, iter_tables
 
 ENUM = (
     "statement", "overview", "bill", "notice", "policy",
@@ -125,14 +125,21 @@ def _structure(content: str) -> dict:
 
 
 def _institution(text: str) -> tuple:
-    """Issuer from content; returns (institution, evidence)."""
+    """Issuer from content; returns (institution, evidence).
+
+    Earliest match in the DOCUMENT wins, not first list entry — a
+    payment-instruction bank named deep in the body must not override
+    the letterhead issuer (a Senoko bill paying via UOB is Senoko's)."""
+    best = None
     for name, pattern in ISSUERS:
-        m = re.search(pattern, text)
-        if m:
+        m = pattern.search(text)
+        if m and (best is None or m.start() < best[0]):
             line_start = text.rfind("\n", 0, m.start()) + 1
             line_end = text.find("\n", m.end())
             line = text[line_start:(line_end if line_end != -1 else None)]
-            return name, [line.strip()[:80]]
+            best = (m.start(), name, line.strip()[:80])
+    if best:
+        return best[1], [best[2]]
     return None, []
 
 
@@ -211,13 +218,12 @@ def classify(content: str) -> dict:
         # A credit-facility statement (Cashline) carries payment-due
         # language too — the statement-family marker wins the species,
         # the bill markers are the facility's terms, not the document's.
-        return result("bill", "high" if scores["bill"] >= 2 else "medium",
-                      [ev_line("bill")])
+        return result("bill", "high", [ev_line("bill")])  # branch gated ≥2
     if (scores.get("policy", 0) >= 1 and tx == 0
             and "statement" not in scores):
         return result("policy", "high", [ev_line("policy")])
-    if (scores.get("notice", 0) >= 2 and "statement" not in scores
-            and "overview" not in scores):
+    if (scores.get("notice", 0) >= 2 and tx == 0
+            and "statement" not in scores and "overview" not in scores):
         return result("notice", "high", [ev_line("notice")])
     if tx >= 1 or scores.get("statement", 0) >= 1:
         conf = "high" if ((scores.get("statement", 0) >= 1 and tx >= 1)

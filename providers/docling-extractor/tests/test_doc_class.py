@@ -205,12 +205,28 @@ class TestC1TagsAndEdges:
             "please make payment to United Overseas Bank account 114-127-788-5\n"
         )
         assert r["period"] == "2026-10"
+        assert r["institution"] == "Senoko"  # letterhead, not the pay-to bank
+
+    def test_notice_with_ledger_is_statement(self):
+        """The notice ladder carries the ledger guard like bill/policy —
+        correspondence with an embedded transaction ledger is a
+        statement-family document."""
+        r = classify(
+            "Dear Ms Ng\n\nApproval of Change of Plan\n\n"
+            "your premium Notice is enclosed below\n\n"
+            "| Date | Description | Contract No. | Withdrawal (-) | "
+            "Deposit (+) | Balance (SGD) |\n"
+            "|---|---|---|---|---|---|\n"
+            "| Balance Brought Forward | | | | | SGD 672.35 |\n"
+            "| Total Balance Carried Forward: | | | | | SGD 672.35 |\n"
+        )
+        assert r["doc_class"] == "statement"
 
     def test_institution_ignores_lowercase_and_word_fragments(self):
         # 'dbs' only as a word; 'dbss' inside a token must not match
         r = classify(
             "## Statement\n\nDBS Treasures account statement of account\n\n"
-            "transactions below\n" + "filler content " * 10
+            "transactions below\n" + "filler dbss content " * 10
         )
         assert r["institution"] == "DBS POSB"
 
