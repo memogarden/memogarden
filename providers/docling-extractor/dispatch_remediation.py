@@ -52,7 +52,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from system.core import get_core
-from system.soil import Fact, SystemRelation, current_day, generate_soil_uuid, get_soil
+from system.soil import (
+    Fact,
+    SystemRelation,
+    current_day,
+    generate_soil_uuid,
+    get_soil,
+    resolve_live,
+)
 
 import doc_class
 
@@ -507,11 +514,21 @@ def is_answered(soil, msg_uuid: str) -> bool:
 # ============================================================================
 
 def load_attachment(soil, att_uuid: str):
+    """The source File fact for a remediation request — resolved to its
+    LIVE generation before the SG-9 scope copy. A relabel is a new
+    superseding version, so the operator's decision lives on the live
+    row; the stale row a request happened to reference minted payloads
+    with pre-decision scopes (5+ Triage payloads on decided Finances
+    trees, 12-05 evening — requests from 11-30 referenced Files amended
+    v1→v4 since). resolve_live is the canonical walker (the api's
+    current_labels shares it); unknown uuids resolve to themselves and
+    keep the 'not found' failure below."""
+    live_uuid, _chain = resolve_live(soil, att_uuid)
     conn = soil._get_connection()
     return conn.execute(
         "SELECT uuid, data, metadata FROM item "
         "WHERE _type = 'File' AND uuid IN (?, ?)",
-        (uid_plain(att_uuid), uid_prefixed(att_uuid)),
+        (uid_plain(live_uuid), uid_prefixed(live_uuid)),
     ).fetchone()
 
 
@@ -530,7 +547,12 @@ def _handle(soil, msg_row, req: dict) -> dict:
     att_meta = json.loads(att_row["metadata"]) if att_row["metadata"] else {}
     att_data = json.loads(att_row["data"]) if att_row["data"] else {}
     att = {
-        "uuid": uid_prefixed(att_row["uuid"]),
+        # Historical pointer from the request (house rule: pointers stay
+        # capture-time, readers resolve — api chains.py matches derived_from
+        # per generation; the rederive fallback matches recorded
+        # source.file_uuid). load_attachment resolved LIVE only for the
+        # scope copy below; the uuid must not move.
+        "uuid": uid_prefixed(req["file_uuid"]),
         "filename": att_data.get("filename"),
         "sha": att_data.get("sha256"),
         "content_path": att_data.get("content_path"),

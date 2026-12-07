@@ -35,9 +35,18 @@ from system.soil import (
     current_day,
     generate_soil_uuid,
     get_soil,
+    resolve_live,
 )
 
 from content_checks import is_uob_content, run_checks
+
+
+def uid_plain(uuid: str) -> str:
+    return uuid[5:] if uuid.startswith("soil_") else uuid
+
+
+def uid_prefixed(uuid: str) -> str:
+    return uuid if uuid.startswith("soil_") else f"soil_{uuid}"
 
 PROTOCOL = "remediation.request.v1"
 LANE = "triage"
@@ -135,12 +144,21 @@ def _mint_request(soil, art: dict, reason: str) -> str:
         "derived_from": file_uuid,
     }
     # SG-9 by hand: the derived request is never more visible than its
-    # source File; artifact scopes are the fallback.
-    frow = soil._get_connection().execute(
-        "SELECT metadata FROM item WHERE uuid IN (?, ?)",
-        (file_uuid[5:] if (file_uuid or "").startswith("soil_") else file_uuid,
-         file_uuid if (file_uuid or "").startswith("soil_") else f"soil_{file_uuid}"),
-    ).fetchone()
+    # source File; artifact scopes are the fallback. The File is read at
+    # its LIVE generation (resolve_live): a relabel is a new superseding
+    # version, so the operator's decision lives on the live row — the
+    # request's pointer may reference a superseded version whose scopes
+    # predate the decision (the 12-05 evening re-pollution class). A
+    # file-less artifact (no source bytes) skips to the fallback — same
+    # explicit refusal the api's flag route raises (artifacts.py).
+    if file_uuid:
+        live_uuid, _chain = resolve_live(soil, file_uuid)
+        frow = soil._get_connection().execute(
+            "SELECT metadata FROM item WHERE uuid IN (?, ?)",
+            (uid_plain(live_uuid), uid_prefixed(live_uuid)),
+        ).fetchone()
+    else:
+        frow = None
     fmeta = json.loads(frow["metadata"]) if frow and frow["metadata"] else {}
     scopes = [s for s in (fmeta.get("scopes") or []) if isinstance(s, str)]
     if not scopes:

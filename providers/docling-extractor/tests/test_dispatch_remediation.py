@@ -11,6 +11,7 @@ providers/docling-extractor/tests -q`
 
 import json
 import os
+import sqlite3
 import tempfile
 from pathlib import Path
 
@@ -119,3 +120,84 @@ class TestTickState:
         st.note_attempt("m")
         st.park("m", "reason")
         assert "m" not in st.attempts and st.parked["m"] == "reason"
+
+
+class TestLoadAttachment:
+    """load_attachment resolves the request's file reference to its LIVE
+    generation before the SG-9 scope copy.
+
+    The 2026-12-05 evening re-pollution: 11-30-era requests referenced
+    Files since amended v1→v4 (operator decided Finances on the live
+    chain); the raw row read copied the SUPERSEDED row's stale [Triage]
+    onto freshly minted payloads. A relabel is a new version — the
+    operator's decision lives there (the api's current_labels shares
+    this rule via resolve_live).
+    """
+
+    @staticmethod
+    def _soil_with_chain(*versions):
+        """In-memory item table (real column shapes) + a _Soil stub.
+        versions = [metadata_dict, ...] oldest first; each supersedes the
+        previous, the last one live."""
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.execute(
+            """CREATE TABLE item (
+                   uuid TEXT PRIMARY KEY, _type TEXT NOT NULL,
+                   realized_at TEXT NOT NULL, canonical_at TEXT NOT NULL,
+                   integrity_hash TEXT, fidelity TEXT NOT NULL DEFAULT 'full',
+                   superseded_by TEXT, superseded_at TEXT,
+                   data TEXT NOT NULL, metadata TEXT)""")
+        n = len(versions)
+        for i, meta in enumerate(versions):
+            uuid = f"soil_file-{i}"
+            supd = f"soil_file-{i + 1}" if i < n - 1 else None
+            conn.execute(
+                "INSERT INTO item VALUES (?, 'File', ?, ?, NULL, 'full', ?, NULL, ?, ?)",
+                (uuid, f"2026-12-0{i + 1}T00:00:00+00:00",
+                 f"2026-12-0{i + 1}T00:00:00+00:00", supd,
+                 json.dumps({"filename": "scan.pdf", "content_path": "ab/cd/ef.json"}),
+                 json.dumps(meta)))
+
+        class _Soil:
+            _get_connection = staticmethod(lambda: conn)
+
+        return _Soil(), conn
+
+    def test_superseded_reference_resolves_to_live_scopes(self):
+        soil, _conn = self._soil_with_chain(
+            {"scopes": ["triage-uuid"]},          # v1 — what the request holds
+            {"scopes": ["fin-uuid"]},             # v2 — live, decided
+        )
+        row = dr.load_attachment(soil, "soil_file-0")
+        assert row is not None
+        assert json.loads(row["metadata"])["scopes"] == ["fin-uuid"]
+
+    def test_multi_hop_chain_resolves_to_last_generation(self):
+        """The real 12-05 shape: File amended 4× — decide → re-open →
+        re-file. Only the last generation's scopes may be copied."""
+        soil, _conn = self._soil_with_chain(
+            {"scopes": ["triage-uuid"]},
+            {"scopes": ["fin-uuid"]},
+            {"scopes": ["fin-uuid", "triage-uuid"]},  # the re-open shape
+            {"scopes": ["fin-uuid"]},                 # live after re-file
+        )
+        row = dr.load_attachment(soil, "soil_file-0")
+        assert json.loads(row["metadata"])["scopes"] == ["fin-uuid"]
+
+    def test_live_file_read_verbatim(self):
+        soil, _conn = self._soil_with_chain({"scopes": []})
+        row = dr.load_attachment(soil, "soil_file-0")
+        assert json.loads(row["metadata"])["scopes"] == []
+
+    def test_unknown_uuid_returns_none(self):
+        soil, _conn = self._soil_with_chain({"scopes": ["triage-uuid"]})
+        assert dr.load_attachment(soil, "soil_absent") is None
+
+    def test_row_uuid_stays_prefixed(self):
+        soil, _conn = self._soil_with_chain(
+            {"scopes": ["triage-uuid"]},
+            {"scopes": ["fin-uuid"]},
+        )
+        row = dr.load_attachment(soil, "soil_file-0")
+        assert row["uuid"] == "soil_file-1"  # the LIVE generation's uuid
