@@ -1,6 +1,20 @@
 #!/usr/bin/env python3
 """Generate triage recommendations for the operator console.
 
+The model's contract (operator ruling 2026-12-07): a ROUTINE detector.
+Its only job is to assess whether an item follows a template already in
+gold (contents do not deviate semantically) and, if so, follow the prior
+classification — the neighbours' labels. Distance to the nearest gold
+anchor must stay small for that: every kNN recommendation additionally
+requires nn_dist <= rho (routine radius, default DEFAULT_ROUTINE_RHO
+0.10). Non-routine items land in triage on the shadow of a doubt — NO
+entry at any confidence; absence in the sidecar = operator decides
+unaided. --rho 1.0 reproduces the legacy no-radius behaviour for
+everything EXCEPT the tau_soft floor, which is enforced as documented
+(below tau_soft: no entry; pre-2026-12-07 code emitted a soft entry for
+every sub-tau item — that discrepancy is closed). regex (and lfm/d1)
+runners predate the gate and carry no nn_dist — exempt from the radius.
+
 Reads the tree-level triage pool (ontology.triage_pool(), RFC-017 §4.8:
 one record = one tree, one vote), runs the chosen decision model, writes
 the sidecar the API consumes:
@@ -9,14 +23,14 @@ the sidecar the API consumes:
     (override with MEMOGARDEN_TRIAGE_RECS; --out PATH for dev runs —
     worktree/dev runs MUST pass --out, the default is the LIVE sidecar)
 
-Only non-escalated decisions (confidence >= tau) are written — absence in
-the sidecar means "operator decides unaided". Re-run after new ingestion;
-trees added later simply have no recommendation until the next run.
+Only routine in-band decisions (tau_soft <= confidence, nn_dist <= rho)
+are written. Re-run after new ingestion; trees added later simply have
+no recommendation until the next run.
 Each tree's entry is published under EVERY origin uuid (alias keying) so
 the console/eval can address the tree through any of its origins.
 
 Usage: recommend.py <regex|bge-small|modernbert-base|lfm25-enc-350m|d1-omni-600M>
-       [--tau 0.7] [--with-regex] [--out PATH]
+       [--tau 0.7] [--rho 0.1] [--with-regex] [--out PATH]
 """
 import json
 import re
@@ -28,8 +42,8 @@ from pathlib import Path
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
-from ontology import (DEFAULT_TAU, DEFAULT_TAU_SOFT, KNN_SHARPEN,
-                      CRITERIA, Meter, text_of, triage_pool)  # noqa: E402
+from ontology import (DEFAULT_TAU, DEFAULT_TAU_SOFT, DEFAULT_ROUTINE_RHO,
+                      KNN_SHARPEN, CRITERIA, Meter, text_of, triage_pool)  # noqa: E402
 
 OUT_DIR = Path.home() / ".local/share/memogarden/triage-model"
 
@@ -50,7 +64,8 @@ BACKBONES = {
 }
 
 
-def recommend_mb_knn(pool, tau, tau_soft=None, k=5, backbone="bge-small"):
+def recommend_mb_knn(pool, tau, tau_soft=None, k=5, backbone="bge-small",
+                     rho=DEFAULT_ROUTINE_RHO):
     """kNN over ModernBERT embeddings of the operator's own decisions.
 
     After two calibration failures (balanced=squashed probs, plain-MLE and
@@ -60,6 +75,12 @@ def recommend_mb_knn(pool, tau, tau_soft=None, k=5, backbone="bge-small"):
     voting is both accurate and honestly confident; rare classes (NS n=2)
     surface only when genuinely similar items exist. Train embeddings are
     cached; pool embeddings come from the shared cache.
+
+    Routine radius (operator ruling 2026-12-07): nn_dist <= rho is the
+    ROUTINE band — outside it the model abstains entirely (no entry at
+    any confidence): prior-following is only for template-following
+    items. rho=1.0 restores the legacy no-radius behaviour except the
+    tau_soft floor, now enforced as documented.
     """
     import json as _json
     import numpy as np
@@ -160,6 +181,7 @@ def recommend_mb_knn(pool, tau, tau_soft=None, k=5, backbone="bge-small"):
     T = E_tr                                                  # (m, d) normalized
     out = {}
     soft = 0
+    routine_ct = 0
     B = 256
     for i in range(0, len(pool), B):
         sims = M[i:i + B] @ T.T                                # (b, m)
@@ -182,21 +204,50 @@ def recommend_mb_knn(pool, tau, tau_soft=None, k=5, backbone="bge-small"):
             # distance to the NEAREST decided anchor — higher = farther from
             # everything already labeled = each decision populates the most
             # empty region of the space. Written on every entry; the console
-            # explores (?sort=explore) farthest-first.
+            # explores (?sort=explore) farthest-first. Since 2026-12-07 it
+            # is ALSO the routine gate: see rho below.
             nn_dist = round(float(1.0 - sims[j].max()), 4)
             entry = {"pred": pred, "confidence": round(conf, 4),
                      "runner": f"{tag}-knn5", "nn_dist": nn_dist}
-            if conf >= tau and not ood:
-                out[r["uuid"]] = entry
-            else:
-                entry["soft"] = True
-                out[r["uuid"]] = entry
-                soft += 1
+            # Routine radius (operator ruling 2026-12-07): the model is a
+            # ROUTINE detector — follow the prior classification ONLY for
+            # template-following items (nn_dist <= rho); anything farther
+            # is non-routine and lands in triage on the shadow of a doubt
+            # (NO entry at any confidence).
+            routine = nn_dist <= rho
+            if routine:
+                routine_ct += 1
+                if not ood:
+                    if conf >= tau:
+                        out[r["uuid"]] = entry              # HARD rec
+                        continue
+                    if conf >= tau_soft:
+                        entry["soft"] = True                # SOFT lean
+                        out[r["uuid"]] = entry
+                        soft += 1
+                        continue
+                    # below the tau_soft floor: no entry at all (the
+                    # documented tiering, enforced as of 2026-12-07)
+                elif conf >= tau_soft:
+                    # OOD type: never hard; display-only lean when routine
+                    # and above the floor.
+                    entry["soft"] = True
+                    out[r["uuid"]] = entry
+                    soft += 1
+                    continue
+            # Non-routine (nn_dist > rho) or below the soft floor: fall
+            # through — NO entry; absence = operator decides unaided.
+    print(f"routine-band: {routine_ct} of {len(pool)} (routine rho={rho})",
+          flush=True)
     print(f"recs: {len(out) - soft} (>= {tau}), soft: {soft} "
           f"(>= {tau_soft})", flush=True)
     return out
 
 
+# Non-production backburners (2026-12-07): lfm/d1 predate the binary gate
+# and carry no nn_dist, so they are EXEMPT from the routine radius — their
+# selection stays plain `conf >= tau`. Do not route them through the kNN
+# gate logic; entries they emit simply have no distance to gate on.
 def recommend_lfm(pool, tau):
     import numpy as np
     import torch
@@ -245,6 +296,8 @@ def recommend_lfm(pool, tau):
     return out
 
 
+# Non-production backburner — see the recommend_lfm note: no nn_dist,
+# exempt from the routine radius, selection untouched.
 def recommend_d1(pool, tau):
     import re
     import torch
@@ -312,24 +365,30 @@ def main():
     tau = 0.7
     if "--tau" in sys.argv:
         tau = float(sys.argv[sys.argv.index("--tau") + 1])
+    rho = DEFAULT_ROUTINE_RHO
+    if "--rho" in sys.argv:
+        rho = float(sys.argv[sys.argv.index("--rho") + 1])
     out_path = OUT_DIR / "recommendations.json"
     if "--out" in sys.argv:
         out_path = Path(sys.argv[sys.argv.index("--out") + 1])
 
     meter = Meter(f"recommend:{model}")
     pool = triage_pool()
-    print(f"triage pool: {len(pool)} trees, tau={tau}", flush=True)
+    print(f"triage pool: {len(pool)} trees, tau={tau}, rho={rho}", flush=True)
     t0 = time.perf_counter()
     if model == "regex":
         recs = recommend_regex(pool, tau)
     elif model in ("modernbert-base", "bge-small"):
-        recs = recommend_mb_knn(pool, tau, backbone=model)
+        recs = recommend_mb_knn(pool, tau, backbone=model, rho=rho)
         if "--with-regex" in sys.argv:
             # OPT-IN only (2026-11-22 operator verdict: base gate is
             # bge+kNN ALONE — regex added ~4pts false alarms to buy back
             # exactly 1 escalation). Scoped regex hits still outrank the
             # statistical fallback when explicitly requested; regex
             # 'unclassified' (noise gate) never overrides a kNN vote.
+            # Regex entries (runner starts with "regex") are rule matches
+            # with no nn_dist — EXEMPT from the routine radius; where the
+            # radius dropped a kNN entry, a regex hit still joins here.
             rx = recommend_regex(pool, tau)
             for k, v in rx.items():
                 cur = recs.get(k)
@@ -372,6 +431,7 @@ def main():
         "unit": "tree (RFC-017 §4.8)",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "tau": tau,
+        "rho": rho,  # routine radius; kNN entries only (regex/lfm/d1 exempt)
         "pool_size": len(pool),  # TREE records, canonical only
         "gates": dict(gates),
         "recs": recs,

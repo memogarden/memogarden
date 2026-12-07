@@ -55,6 +55,16 @@ DEFAULT_TAU_SOFT = 0.3
 # lowering it lets the 98%-unclassified prior flatten everything.
 KNN_SHARPEN = 10.0
 
+# Routine radius (operator ruling 2026-12-07): the model is a ROUTINE
+# detector — follow prior classifications ONLY for template-following
+# items whose distance to the nearest gold anchor is small; anything
+# else lands in triage on the shadow of a doubt (no recommendation).
+# rho=0.10 is data-derived, not taste: LOO band correctness <0.10 is
+# 93-100%, 0.10-0.20 falls to 64-74%, >0.20 to 19-26% (hit median
+# nn_dist 0.007, miss median 0.213). Revisit via the console eval
+# tracker, not by taste.
+DEFAULT_ROUTINE_RHO = 0.10
+
 # criteria text for decision-model / prompt-based classification
 CRITERIA = {
     "unclassified": (

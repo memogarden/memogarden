@@ -12,7 +12,7 @@ votes once), eval at tree granularity.
 | piece | role |
 |---|---|
 | `build_trees.py` | tree-level dataset builder — SERVER venv, imports the canonical provenance graph (`api.provenance._load_graph`); writes `gold_trees`/`pool_trees`/`tree_manifest` |
-| `recommend.py` | sidecar generator (see Production below); writes `nn_dist` per entry (cosine distance to nearest decided anchor — the exploration signal, 2026-11-24) |
+| `recommend.py` | sidecar generator (see Production below); writes `nn_dist` per entry (cosine distance to nearest decided anchor — the exploration signal, 2026-11-24; the routine gate since 2026-12-07, see Production) |
 | `extend_train_cache.py` | run between `build_trees.py` and `recommend.py`: append new gold trees' embeddings to the frozen train cache — skipped = new decisions silently never vote (round-4/5 lesson: the gap hit 1,578 members) |
 | `eval_round.py` | offline round eval BEFORE the next regen: scores decisions since `generated_at` against the frozen sidecar (same join as the tracker, full round; `--recs PATH` scores dev sidecars; targets resolve to canonical trees via `tree_manifest.json`) — regen resets the tracker window (round-4 lesson) |
 | `build_dataset.py` | legacy r≤9 ITEM-era builder — kept for history; do NOT run for v4 |
@@ -51,9 +51,31 @@ once, latest wins.
   (bulk-clearable); `gate: escalate` = needs human (pred/confidence there
   = router SUGGESTION; 4-scope routing secondary). ⚠️ `pool_size` counts
   TREES; `gates` counts canonical entries only (pre-alias).
-- **Two tiers**: `pred >= τ` hard rec (badge + apply, counts toward the
-  eval); `>= τ-0.2` soft lean (muted `✦?`, display only). τ=0.5 shipped.
-  No backfill (2026-11-22): pass items keep the flash UX until confirmed.
+- **Two tiers**: `conf >= τ` hard rec (badge + apply, counts toward the
+  eval); `τ-0.2 <= conf < τ` soft lean (muted `✦?`, display only). τ=0.5
+  shipped. No backfill (2026-11-22): pass items keep the flash UX until
+  confirmed. Below τ-0.2 escalates with NO output at all — the docs always
+  said so, but pre-2026-12-07 code actually emitted a soft entry for every
+  sub-τ item; the discrepancy was closed 2026-12-07 (floor now enforced).
+- **Routine radius (ρ=0.10, operator ruling 2026-12-07)**: the model is a
+  ROUTINE detector — it follows prior classifications ONLY for
+  template-following items; anything beyond routine lands in triage on
+  the shadow of a doubt (no recommendation at all). Measured basis
+  (cached embeddings + live sidecar): LOO hit median nn_dist 0.007 vs
+  miss median 0.213; band correctness <0.10 → 93–100%, 0.10–0.20 →
+  64–74%, >0.20 → 19–26% — the cliff sits at 0.10. Selection:
+
+  | entry | requires |
+  |---|---|
+  | hard rec | `conf >= τ` AND `nn_dist <= ρ` (gate pass additionally requires `pred=unclassified`) |
+  | soft lean ✦? | `τ-0.2 <= conf < τ` AND `nn_dist <= ρ` |
+  | (none) | anything else — lands in triage, operator decides unaided |
+
+  OOD types (not Email/File/Document, e.g. Message) are never hard: soft
+  lean only, same radius and floor conditions. Regex entries (rule
+  matches, no `nn_dist`) are exempt from the radius; `--rho 1.0` =
+  legacy no-radius behaviour (minus the soft floor, which is enforced as
+  documented). Revisit ρ via the console eval tracker, not by taste.
 - **Sidecar**: `~/.local/share/memogarden/triage-model/recommendations.json`
   (atomic; mtime pickup; `MEMOGARDEN_TRIAGE_RECS` overrides; doc has
   `"unit": "tree (RFC-017 §4.8)"`); `nn_dist` powers `?sort=explore`
