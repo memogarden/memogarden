@@ -44,8 +44,10 @@ the source File's current scope labels (SG-9 inheritance, Triage
 fallback — file_scopes_or_triage), data.source={file_uuid, sha256,
 origin_path} (the linkage:
 artifact -> fact; reverse lookups query
-json_extract(data,'$.source.file_uuid')), data.category="unknown"
-(categorisation is a later slice), data.extraction={engine, version,
+json_extract(data,'$.source.file_uuid')), data.doc_class +
+data.classification={method, confidence, evidence, structure,
+institution, period} per doc_class v2 (register C1 — item metadata;
+scopes stay the task/policy plane), data.extraction={engine, version,
 seconds, pages, truncated}.
 
 canonical_at = the source file's mtime (documents have a real user time);
@@ -464,9 +466,11 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
     truncated = len(content) > MAX_CONTENT_CHARS
     if truncated:
         content = content[:MAX_CONTENT_CHARS]
-    # Stage-2 v1 (register D10 revised): content-only doc_class rules at
-    # the extraction seam — filenames are never a signal; mixed/unknown
-    # stay in Triage (operator ruling 2026-11-27). Evidence rides along.
+    # Stage-2 v2 (register C1, amends A2 — provisional): content-only
+    # species rules at the extraction seam — filenames are never a
+    # signal; unknown stays in Triage (D11). Species +
+    # structure/institution/period tags ride along as item metadata; no
+    # `mixed` value — composition lives in classification.structure.
     verdict = doc_class.classify(content)
     artifact_data = {
         "label": filename,
@@ -476,13 +480,14 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
         "source": {"document_uuid": document_uuid,
                    "file_uuid": fact_uuid, "sha256": sha,
                    "origin_path": rel},
-        "category": "unknown",
         "doc_class": verdict["doc_class"],
         "classification": {
-            "method": "rules-v1",
+            "method": "rules-v2",
             "confidence": verdict["confidence"],
             "evidence": verdict["evidence"],
-            "mixed": verdict["mixed"],
+            "structure": verdict["structure"],
+            "institution": verdict["institution"],
+            "period": verdict["period"],
             "classified_at": datetime.now(timezone.utc).isoformat(),
         },
         "extraction": {

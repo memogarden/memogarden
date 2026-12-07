@@ -470,10 +470,12 @@ def rederive_artifact(new_doc_uuid: str, att_uuid: str, old_doc_uuid: str | None
         data["content_type"] = "text/markdown"
         data["doc_class"] = classification["doc_class"]
         data["classification"] = {
-            "method": "rules-v1",
+            "method": "rules-v2",
             "confidence": classification.get("confidence"),
             "evidence": classification.get("evidence", []),
-            "mixed": bool(classification.get("mixed")),
+            "structure": classification.get("structure", {}),
+            "institution": classification.get("institution"),
+            "period": classification.get("period"),
             "classified_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
         data["extraction"] = {

@@ -416,3 +416,53 @@ comments in `soil.sql` corrected in the same slice.
 > part concept), Email's `attachment_count`/`attachment_filenames` summary
 > pair, historical register/RFC prose. api `d0cf500` (735 tests) · docling
 > 28 · rss 68 · sessions 35+3 · artilab typecheck.
+
+## Addendum — 2026-12-07 (doc_class v2; issue memogarden#25)
+
+### C1 — doc_class composition tags (amends A2) — PROVISIONAL
+
+`mixed` is retired as a stored class value; a consolidated/multi-section
+document is a **composition, not a type**. Planes stay separated: scopes
+carry the intent/data policy for the **task** (context), while doc_class
+and the classification tags are metadata of the **item** — a doc-level
+`category` was a plane-confusion and is RETIRED (it was 391/391
+"unknown"; the scope dimension remains the triage model's + `data.scopes`
+inheritance).
+
+- **`statement` is redefined** from A2's "(tabled transaction rows)" to
+  "**issued as the account's statement product**" (product family).
+  Title/product markers (`consolidated statement`, `credit card(s)
+  statement`, `statement of account`) move from the overview rule list
+  to the statement family. A statement month with no movements (empty
+  transaction sections — DBS Nov-2026 SRS/CPFIS shells) remains
+  `statement`, tagged rows: 0. Month-to-month composition must never
+  flip a document's class.
+- **Classification object gains the D10 triad it always promised**:
+  `classification.structure` = `{tables, transaction_tables,
+  transaction_rows}` (extractability gate for stage 3 — the #14 agent
+  reads the TAG, not the class), `classification.institution` +
+  `classification.period` (YYYY-MM), all content-only, evidence-carrying,
+  `None`/`unknown` when not derivable. Filenames stay banned (A2).
+- **Species ladder** (doc_class v2): bill (≥2 bill markers, no ledgers,
+  no statement-family marker) → policy → notice → statement (ledger
+  structural OR family marker) → overview → document → unknown.
+  Structural ledger detection reuses content_checks' operator-tested
+  `iter_tables`/`_is_transaction_table` (with its internal column-role
+  map).
+- **Evidence**: the DBS Nov-2026 pair trace (issue #25) — rules-v1
+  scored real consolidated statements `mixed/low` via a 2-vs-1 keyword
+  count; mixed was 185/391 live (47%). v2 dry-run over all 391 live
+  artifacts: 185 mixed→statement, 37 overview→statement (every
+  "overview" doc in the corpus carries a statement-product title; the
+  class legitimately empties here), 3 bill→statement (Cashline
+  marker-noise months), 0 statement regressions; institution identified
+  383/391 (310 DBS POSB / 69 UOB / rest), period 300/391.
+- **Consumers re-pointed** (api branch, same cycle): console queue
+  default filter `mixed` (value ceases to exist) → review-pending;
+  projection carries structure/institution/period; additive filters.
+  D11 visibility semantics untouched — scope stamps flow from the
+  source File, never doc_class.
+- **Migration**: `backfill_doc_class.py --reclassify` (dry → diff →
+  wet), idempotent on `classification.method == "rules-v2"`,
+  PRESERVES `classification.review` human verdicts (content unchanged
+  → prior review valid). `category` key removed corpus-wide.
