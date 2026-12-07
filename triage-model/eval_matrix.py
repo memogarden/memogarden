@@ -84,7 +84,8 @@ def main():
     E_tr, E_sc, E_ev = M(train), M(scoped), M(evalu)
     y_ev = [r["label"] for r in evalu]
 
-    out = {"backbone": repo, "split": "template/thread-level (leakage-aware)"}
+    out = {"backbone": repo,
+           "split": "template-bucket per tree (leakage-aware, RFC-017 P3)"}
 
     # ---- logreg (balanced, the eval-standard head from the first round)
     lr = LogisticRegression(max_iter=2000, class_weight="balanced")
@@ -142,12 +143,19 @@ def main():
         return preds, confs
 
     labels = y_tr_u + y_sc
+    corpus_uuids = [r["uuid"] for r in train] + [r["uuid"] for r in scoped]
     E_T = np.vstack([E_tr, E_sc])
     n_tr, n_sc = len(E_tr), len(E_sc)
-    # scoped LOO: corpus index of scoped item i is n_tr + i
+    # scoped LOO: exclude EVERY corpus position of the query uuid, not just
+    # its scoped index — manual trees sit in `train` AND `scoped` (the split
+    # only ever evals unclassified), so a self-index-only exclusion let the
+    # train copy vote for itself (item-era inflation, RFC-017 §1's exact
+    # near-duplicate class; found cross-checking the P3 anatomy 2026-12-07).
     loo_pred, loo_conf = [], []
     for i in range(n_sc):
-        p, c = knn_block(E_sc[i:i + 1], exclude_idx={n_tr + i})
+        own = {idx for idx, u in enumerate(corpus_uuids)
+               if u == corpus_uuids[n_tr + i]}
+        p, c = knn_block(E_sc[i:i + 1], exclude_idx=own)
         loo_pred.append(p[0]); loo_conf.append(c[0])
     loo_ok = [p == y for p, y in zip(loo_pred, y_sc)]
     ev_pred, ev_conf = knn_block(E_ev)
