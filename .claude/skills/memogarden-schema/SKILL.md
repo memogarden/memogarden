@@ -8,6 +8,10 @@ description: SQLite schema modification workflow for MemoGarden — the two
 
 # Working with SQLite Schema
 
+> ARCHIVED — canonical skill lives at ~/.zcode/skills/memogarden-schema
+> (same-remote submodule retired 2026-12-08, see canonical for current pin
+> ritual).
+>
 > **ARCHIVED 2026-12-01** — canonical copy lives at
 > `~/.zcode/skills/memogarden-schema/` (ZCode harness) and continues to be
 > updated there (two-layer contract SOP pointer added). Don't "heal" this
