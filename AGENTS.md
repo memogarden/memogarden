@@ -4,7 +4,7 @@ This document provides context and guidelines for AI assistants (Claude, GPT, et
 
 ## Project Overview
 
-**MemoGarden** is a personal information system with AI agents as first-class users — humans and agents use the same APIs. It began with financial information (a belief-based transaction capture and reconciliation system, not traditional budgeting software) and grows toward all personal information.
+**MemoGarden** is a personal information system with AI agents as first-class users — humans and agents use the same APIs. It began with financial information (a belief-based transaction capture and reconciliation system, not traditional budgeting software) and now spans transactions, documents, messages, calendars, tasks, and browsing sessions.
 
 ### Core Philosophy
 
