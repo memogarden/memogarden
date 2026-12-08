@@ -1,25 +1,42 @@
-# RFC-018: Transaction Reconciliation -- Row Identity & Tx<->Row Links
+# Transaction Reconciliation Workflow Specification
 
-**Version:** 0.1  
-**Status:** Draft -- primitives + rulings ratified 2026-12-08, build pending  
-**Date:** 2026-12-08  
-**Extends:** RFC-017 Section 4.7
+**Version:** 0.1
+**Status:** Design ratified 2026-12-08 (workflow rulings Section 11) -- build pending
+**Last Updated:** 2026-12-08
+**Parent:** RFC-017 Section 4.7 (Transactions) -- a process riding ratified RFCs, not an RFC
+**Implements:** the reconciliation workflow -- row identity, tx<->row links, drain-time entity minting, row-centric completeness -- under RFC-017's ratified model
 
 ---
 
-## 1. Problem
+## 1. Scope
 
-Statement artifacts (bank and merchant documents) hold transaction rows only as rendered markdown, while Billy (the budget app and transaction system of record) holds transaction state. No structured row representation or provenance binding connects the two stores.
+This document specifies the **transaction reconciliation workflow**: binding
+Billy transactions (the transaction state system of record) to statement
+artifact rows as provenance. Reconciliation is a **process**, not a new
+feature or design constraint. It introduces no new model rules -- every
+governing constraint is already ratified across RFC-017 (Sections 4.1, 4.3,
+4.4, 4.6, and 4.7) and RFC-010 (attributed Actions). This specification pins
+the workflow and data shapes that implement those ratified rules;
+implementation is a later build slice.
 
-Reconciliation -- binding Billy transactions to statement rows as provenance -- requires three primitives:
+History note: the same-day RFC wrapper
+(`plan/rfc_018_transaction_reconciliation_v0_1.md`, commit `f7b1af9`) was
+retired on 2026-12-08 on the operator's ruling (`process != RFC`). The RFC-018
+number remains open for the next genuine design.
 
-- **Row identity:** an identity scheme for transaction rows inside statement artifacts, including multi-table documents.
-- **Tx<->row link model:** a relation model supporting many-to-many cardinality without version-pinning fragility.
-- **Reconciliation lifecycle:** entity minting, completeness rules, and inheritance semantics consistent with RFC-017.
+## 2. Relationship to ratified RFCs
 
-This document is a design-only record; implementation is a later build slice.
+| RFC | Governing rule | What this workflow rides |
+|---|---|---|
+| RFC-017 Section 4.7 | Transactions are entities awaiting reconciliation; reconciliation creates the provenance link; inheritance per Section 4.4 | Drain-time Transaction entities and provenance links. Two workflow-level refinements are recorded as rulings (Section 11), not model changes: pre-reconciliation default = public/unscoped (not Triage); the star model with a designation rule |
+| RFC-017 Section 4.1 | Relations stay dumb | `reconciled_by` joins the passive-by provenance family; row-ref targets keep document trees intact |
+| RFC-017 Section 4.3 | Decisions and links bind to logical items, not versions | Content-addressed row identity; no version stamps on relations |
+| RFC-017 Section 4.4 | `pin > origin decision > default` | The conflict designation rule and pins |
+| RFC-017 Section 4.6 | Re-derivation persists the tree | A changed row dangles its links loudly rather than silently re-pointing |
+| RFC-010 | Attributed Actions | Audit home for creation-time context (`content_version`, match method, actor) |
+| RFC-008 | Entity hash chains, `version++` same-uuid | Tx entity stability across edits (representation reference only) |
 
-## 2. Measured ground truth (2026-12-08)
+## 3. Measured ground truth (2026-12-08)
 
 Model decisions below are grounded in live store state measured 2026-12-08:
 
@@ -38,16 +55,16 @@ Model decisions below are grounded in live store state measured 2026-12-08:
 | Provenance builder | `provenance.py` builds trees from soil `contained_by`/`result_of`, fact `metadata.derived_from`, and Artifact `data.source` pointers; entities resolve at live version. `result_of` is dominated by provider-run bookkeeping. |
 | Accuracy baseline | Row-level accuracy has never been measured (nothing to measure). Document-level identification was audited 2026-12-01 (374/375). |
 
-## 3. Row identity -- content-addressed, embedded in the artifact
+## 4. Row identity -- content-addressed, embedded in the artifact
 
-### 3.1 Ontological status and embedded storage
+### 4.1 Ontological status and embedded storage
 
 - **Rows are fragments, not entities.** They are derived knowledge per RFC-017 Section 4.4: they inherit the artifact's classification transitively and are never independently scoped, decided, or queued.
 - **No new storage table.** The extracted row index is embedded in artifact data as an optional `tables[]` key beside `classification.structure`.
 - **Per-table shape:** `{table_fp, ord, page, rows: [{row_key, ord, date, desc, amount, direction, currency, raw_cells}]}`.
 - **Co-versioned by construction:** rows ride the same data blob as the content they were extracted from. A rows/content mismatch is unrepresentable, and old versions remain auditable through the entity version chain.
 
-### 3.2 Content-addressed identity
+### 4.2 Content-addressed identity
 
 Identity follows the same content-hash convention as fragment ids:
 
@@ -60,23 +77,23 @@ Identity follows the same content-hash convention as fragment ids:
 - Genuinely duplicate rows (same canonical content) share one identity -- they are indistinguishable and inheritance-irrelevant.
 - `ord` within a table is display and audit metadata only, never identity.
 
-### 3.3 Why position is excluded
+### 4.3 Why position is excluded
 
 - Re-OCR and engine migration rewrite markdown, invalidating ordinals (the RFC-017 Section 4.6 / Section 4.3 persistence requirement).
 - Content addressing survives every edit that leaves a row's canonical content intact and dangles loudly when the row itself changes.
 - Chosen over minted uuids plus fuzzy re-matching, which can silently mis-relink after garble. For provenance, loud beats silent.
 - Same-engine re-runs of the same PDF are deterministic, so dangles occur only at engine-shaped migration events -- rare and batch-repairable.
 
-### 3.4 Invariants and extractor contract
+### 4.4 Invariants and extractor contract
 
 - **Derived-data invariant:** a content change without recomputed rows drops the rows or flags them absent at that version ("unextracted"); links hitting an absent row surface for repair (loud state).
 - **Schema change:** embedding rows in artifact data requires `artifact.schema.json` to add the optional `tables` key.
 - **Query path:** match-candidate search uses `json_extract` over `<= 368` statement artifacts (trivial at this scale). A generic derived-index cache may be built from artifact data later only if performance ever demands -- not before (no premature platform optimization).
 - **Pure extractor:** the row extractor is a pure function from docling JSON -> typed rows (`date`, `description`, `amount`, `direction`, `balance`, `currency`), reusing doc_class v2 per-table ledger verdicts (which tables are transaction tables) rather than re-deriving table classification.
 
-## 4. Links -- one kind, dumb, content-addressed
+## 5. Links -- one kind, dumb, content-addressed
 
-### 4.1 Relation kind and target grammar
+### 5.1 Relation kind and target grammar
 
 | Field | Specification |
 |---|---|
@@ -88,34 +105,34 @@ Identity follows the same content-hash convention as fragment ids:
 - `reconciled_by` joins the passive-by provenance family: reconciliation is provenance/evidence, not derivation. `result_of` stays pure (already dominated by provider-run bookkeeping).
 - The target grammar `stmt_row:<artifact_uuid>#^<table_fp>:<row_key>` is self-describing on sight.
 
-### 4.2 Cardinality and star topology
+### 5.2 Cardinality and star topology
 
 - **Many-to-many set of pairs** via the existing `UNIQUE(kind, source, target)` constraint on `system_relation`.
 - **Expected patterns:** many txs -> one row (invoice split + discount); one tx -> rows across multiple documents (card repayment vs card statement + merchant invoice). One tx -> many rows within a single table is not expected.
-- **Star refinement of RFC-017 Section 4.7:** a tx's `reconciled_by` edges form a star. RFC-017 Section 4.7's singular "an originating fact" is refined: a tx may carry multiple evidence links, with exactly one designated inheritance origin (rule in Section 6).
+- **Star refinement of RFC-017 Section 4.7:** a tx's `reconciled_by` edges form a star. RFC-017 Section 4.7's singular "an originating fact" is refined: a tx may carry multiple evidence links, with exactly one designated inheritance origin (rule in Section 7).
 - **Allocation arithmetic** (row amount minus discount = sum of linked txs) stays Billy-side; MemoGarden holds links only.
 
-### 4.3 Logical binding, audit trail, and resolution
+### 5.3 Logical binding, audit trail, and resolution
 
 - **No version stamps on the relation** (RFC-017 Section 4.3 logical binding; `system#11`/`#14` collapse at read). Content addressing gives finer survival than version pinning: a link survives any artifact edit that leaves the row untouched; only a change to that row dangles it.
 - **Audit in the Action:** creation-time context (`content_version` at reconciliation, tx entity version, match method, confidence, actor) belongs to the attributed RFC-010 Action that created the link. The relation row stays dumb (RFC-017 Section 4.1); the Action is the audit trail.
 - **Non-transitive, resolver-joinable:** `tx -> row ref -> artifact -> tree decision` is one documented resolver join. Transitivity is resolver behavior, not claimed relation algebra. Inheritance needs zero new semantics: the tx inherits its designated origin's standing decision via the RFC-017 Section 4.4 order.
 
-## 5. Transaction entities -- drain-time minting
+## 6. Transaction entities -- drain-time minting
 
 - **Core entities, minted at drain time:** Transactions are Core `Transaction` entities (RFC-017 Section 4.7 ratified "transactions are entities"; schema exists). Every Billy transaction becomes an entity when drained; Billy remains transaction state-truth; the Core entity is a belief snapshot with provenance (strings-only `account`/`category` per the ruled drain).
 - **Default classification ruling (2026-12-08):** Transactions are assumed not to contain personal/sensitive information and do not enter triage. Drained transaction entities immediately carry public/unscoped scope until otherwise re-scoped (reconciliation inheritance or pin). This refines RFC-017 Section 4.7's "pending classification (default: Triage)": for transactions, the pre-reconciliation default is public/unscoped, and unreconciled transactions never appear in triage.
 - **Schema gap:** `schemas/types/entities/transaction.schema.json` gains an optional external-ref field -- `refs: {"billy": "<uuid>"}` (mirroring Billy's own `source`/`external_id` pattern) -- plus a partial unique index on it (the `idx_event_verdict_identity` precedent) to make double-minting impossible.
 
-## 6. Reconciliation model -- row-centric
+## 7. Reconciliation model -- row-centric
 
-### 6.1 Completeness and matching flow
+### 7.1 Completeness and matching flow
 
 - **Completeness burden sits on rows, not txs** (ruling 2026-12-08): every statement row must be reconciled to one or more transactions or be explained/justified (e.g. bank fee with no tx). Transactions need not all reconcile -- cash transactions legitimately have no statement row.
 - **Statement completion:** a statement artifact is reconciled when every row is linked or explained.
 - **Matching flow:** for a statement, filter transaction entities by period (statement period vs `transaction_date`), then reconcile. Unreconciled transactions surface nowhere (per ruling).
 
-### 6.2 Multi-origin designation and classification states
+### 7.2 Multi-origin designation and classification states
 
 - **Designation rule (multi-origin, ruling 2026-12-08):** if all of a tx's linked origins' standing classifications agree -> inherit silently; if they differ -> inheritance is blocked (tx keeps its pre-link public/unscoped default), and the conflict surfaces once for operator designation; a pin (RFC-017 Section 4.4, outranks everything) or explicit origin choice resolves it. This applies RFC-017 Section 4.1's "a would-be second parent is an anomaly to escalate" to tx stars.
 
@@ -126,7 +143,7 @@ Identity follows the same content-hash convention as fragment ids:
 | Reconciled, conflicting origins | Pre-link default (public/unscoped) until designated | Surfaces once for operator designation |
 | Pinned (at any time) | Pin classification (RFC-017 Section 4.4) | Outranks inheritance and conflict |
 
-## 7. Relations registry -- conventions first
+## 8. Relations registry -- conventions first
 
 - New document `schemas/relations.md` (created in the build slice) records one row per relation kind with five properties:
   - **Reading:** `source <kind> target`
@@ -137,13 +154,13 @@ Identity follows the same content-hash convention as fragment ids:
 - Seeded with the six live kinds (`supersedes`, `result_of`, `contained_by`, `replies_to`, `triggers`, `explicit_link`) plus `reconciled_by`.
 - Schema enforcement (`CHECK` constraints, kinds table) is deferred until a second consumer needs it -- naming conventions now, schema when necessary.
 
-## 8. Match semantics -- frame only (later phase)
+## 9. Match semantics -- frame only (later phase)
 
 - **Per-institution normalization:** ruleset mined from the 368 statements (`classification.institution` and `classification.period` already extracted). Direction comes from column roles (header conventions such as `"Withdrawal (-)"` / `"Deposit (+)"`) over unsigned cells, stripping comma thousands separators and normalizing per-bank date formats to canonical ISO in `row_key` canonicalization.
 - **FX:** amounts are stored as-statemented (statement currency); conversion to home currency is Billy belief-side arithmetic. MemoGarden links never re-denominate.
 - **Matching vs confirmation:** auto-match candidates (amount + date window + normalized description) versus manual confirm will be decided by the accuracy audit results, not now.
 
-## 9. Build sequence (after this RFC)
+## 10. Build sequence
 
 1. **Row extractor:** pure function over docling JSON; reuse ledger detector verdicts; write `tables[]` into artifact data behind the identity scheme ratified here.
 2. **Backfill:** only 39/368 statement artifacts have live docling documents; re-derive the rest (RFC-017 Section 4.6 tree persistence) from their File PDFs.
@@ -152,7 +169,9 @@ Identity follows the same content-hash convention as fragment ids:
 5. **Reconciliation flow:** link verb + row-centric reconciliation flow + statement completeness state.
 6. **Relations registry:** author `schemas/relations.md`.
 
-## 10. Ratification record (2026-12-08, structured Q&A)
+## 11. Rulings record (2026-12-08, structured Q&A)
+
+These rulings govern the workflow within the ratified model; the RFC wrapper was retired the same day and the rulings stand as workflow rulings.
 
 | # | Question | Ruling |
 |---|---|---|
@@ -167,7 +186,7 @@ Identity follows the same content-hash convention as fragment ids:
 | 9 | Allocation arithmetic? | Billy-side; MemoGarden holds links only |
 | 10 | Conventions? | Relations registry doc-first; schema enforcement deferred |
 
-## 11. Open questions (parked)
+## 12. Open questions (parked)
 
 1. **Artifact-edit backfill invariant:** the exact mechanism ensuring embedded rows are recomputed (or flagged absent) when artifact content is edited outside the extractor -- accepted design, mechanism deferred. Links dangle loudly until then by design.
 2. Auto-match thresholds and confirmation UX -- after the accuracy audit.
