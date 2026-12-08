@@ -1,7 +1,7 @@
 # MemoGarden Identity Provider Specification
 
 **Version:** 0.1
-**Status:** DRAFT pending operator review (core decisions ratified 2026-12-08)
+**Status:** RATIFIED 2026-12-09 — all v1 decisions ruled via operator review rounds; Phase 1 unblocked (v1.1 items retain provisional markers)
 **Last Updated:** 2026-12-08
 **Classification:** Design-of-record specification (no RFC number consumed -- per 2026-12-08 ruling: "processes ride RFCs as specs; RFC numbers only for genuine designs")
 **Related:** RFC-010 (Agent Identity & Attribution), RFC-011 (Scopes, Grants & Access -- explicitly out of IdP v1 token scope), RFC-015 (Operator Console & CLI -- Core password path retires last)
@@ -44,8 +44,10 @@ agent and provider architecture intact.
 | 10 | Email collection (12-08 review round) | Contact email collected at registration, stored unverified; verification/sending deferred (see §13 #9). |
 | 11 | Password KDF (2026-12-09) | v1 = native PBKDF2-SHA256 600k; Argon2id deferred to v1.1 via PHC lazy rehash (see §13 #5). |
 
-Unratified defaults in this document carry inline `provisional(2026-12-08):`
-markers per workspace convention.
+All v1 decisions were ruled via 2026-12-08/09 operator review rounds; this
+document is the design of record. Remaining `provisional(...)` markers denote
+**v1.1 future-work acceptance criteria** (not open v1 decisions) per workspace
+convention.
 
 ## 2. Non-goals
 
@@ -158,7 +160,7 @@ signing keys and peppers stay in Wrangler secrets, never in D1 or git.
   12-char floor, optional TOTP, recovery codes, and login rate-limiting are
   the compensating controls. Schedule v1.1 Argon2id once Phase 1 lands and
   accounts exist.
-- **Password policy:** `provisional(2026-12-08):` minimum 12 characters, maximum
+- **Password policy (ratified 2026-12-09):** minimum 12 characters, maximum
   128 characters, full UTF-8 allowed, no mandatory character-class rules (NIST
   SP 800-63B posture; supersedes Core's legacy 8-char floor in RFC-015 §3.1).
 
@@ -199,11 +201,11 @@ resource-side identity projection:
 | Credential | Lifetime | Transport / Storage | Revocation & rotation |
 |---|---|---|---|
 | IdP browser session | 30d rolling / 90d absolute | `__Host-mg_session` cookie (`HttpOnly; Secure; SameSite=Lax; Path=/`); opaque 256-bit token, PEPPER-hashed in D1 `sessions` | Immediate D1 delete; supports single-session logout and revoke-all |
-| Step-up assurance | Fresh re-auth within 10m (`provisional(2026-12-08):` 10m window) | `step_up_at` column on `sessions` row | Re-verified via password or TOTP on sensitive actions |
+| Step-up assurance | Fresh re-auth within 10m (ratified 2026-12-09) | `step_up_at` column on `sessions` row | Re-verified via password or TOTP on sensitive actions |
 | Authorization code | 60s, single-use | `auth_codes` in D1 (PEPPER-hashed code, `code_challenge`, `client_id`, `redirect_uri`, `nonce`) | Consumed atomically on first `/token`; replay revokes resulting token family |
 | Access token | 15 min | Signed JWT (`ES256`, `typ: at+jwt`) | Stateless verification via JWKS; short TTL bounds exposure |
 | ID token | 5 min | Signed JWT (`ES256`) | Authentication proof only; short TTL |
-| Browser/app refresh token | 30d rolling / 90d absolute (`provisional(2026-12-08):` match IdP session bounds) | Opaque 256-bit token, PEPPER-hashed in D1 `refresh_tokens` with `family_id` | Strict rotation on every use; reuse triggers full family revocation |
+| Browser/app refresh token | 30d rolling / 90d absolute (ratified 2026-12-09; matches IdP session bounds) | Opaque 256-bit token, PEPPER-hashed in D1 `refresh_tokens` with `family_id` | Strict rotation on every use; reuse triggers full family revocation |
 | Device refresh token | 90d absolute (non-rolling), revocable | Opaque 256-bit token in `refresh_tokens` bound to `devices.id` | Rotating with reuse detection; revoking device revokes family immediately |
 
 ### 6.2 Step-up re-authentication (ratified 2026-12-08)
@@ -303,7 +305,7 @@ All five high-privilege operations require a fresh password or TOTP check
   operator (`actor_type: "operator"`, `actor: username`), replacing RFC-015's
   `memogarden login` password flow. Automated local agents continue using bound
   `X-API-Key` credentials (`actor_type: "agent"`, `actor: core_<uuid>`).
-- **v1.1 option (`provisional(2026-12-08):`):** approving a device at `/link`
+- **v1.1 option (path ratified 2026-12-09):** approving a device at `/link`
   (or binding via Core operator CLI) may optionally associate `devices.id` with
   a pre-minted Core `Agent` entity (`core_<uuid>`) owned by the same user, so
   device-token requests carry RFC-010 `actor_type: "agent"` attribution. The
@@ -323,7 +325,7 @@ All five high-privilege operations require a fresh password or TOTP check
   hand-edit or temporary short-scoped CF API token; Wrangler OAuth cannot edit
   DNS). Worker queries Cloudflare DNS-over-HTTPS (`1.1.1.1/dns-query`,
   `type=TXT`), marks `status = 'verified'`, and sets `reverify_due_at = +90d`.
-- **90-day re-verification:** `provisional(2026-12-08):` a daily Cron Trigger
+- **90-day re-verification (ratified 2026-12-09):** a daily Cron Trigger
   re-checks domains within 14d of `reverify_due_at` and warns in `/domains` if
   the TXT record is missing; past `reverify_due_at`, status flips to `expired`
   and new `/authorize` calls for clients under that domain fail closed until
@@ -412,7 +414,7 @@ require zero migration changes.
   25B rows read / 50M rows written / 5 GB storage, zero egress). At <=100
   users, usage sits well under quota (~6x CPU-ms headroom even with Argon2id
   WASM). Configure a Cloudflare billing alert and spend cap notification at
-  launch (`provisional(2026-12-08):` alert at $7/mo, hard review at $10/mo).
+  launch (ratified 2026-12-09: alert at $7/mo, hard review at $10/mo).
 - **Observability:** `observability.enabled = true` in `wrangler.jsonc`. Emit
   structured JSON events for auth success/failure, step-up, refresh reuse
   detection, domain verification, device approval/revocation, and invite
@@ -429,7 +431,7 @@ require zero migration changes.
   (creates a rollback bookmark automatically), (3) if restoring after a
   credential incident, rotate `SESSION_PEPPER` and revoke post-incident
   sessions, (4) verify JWKS + test login. Optional supplement:
-  `provisional(2026-12-08):` weekly encrypted `wrangler d1 export --remote`
+  ratified 2026-12-09: weekly encrypted `wrangler d1 export --remote`
   alongside the nightly `~/sysinfo` backup lane.
 - **JWKS signing key rotation (zero downtime):**
   1. Generate a new ES256 JWK with a fresh `kid` (e.g. `mg-2026-12`).
@@ -439,7 +441,7 @@ require zero migration changes.
   3. Wait >=45 min (2x 15m access token TTL + 5m JWKS cache TTL + skew).
   4. Clear `JWKS_KEY_PREVIOUS` (on key compromise, clear immediately after step
      2 so old tokens stop validating within the 5m JWKS cache window).
-  Cadence: `provisional(2026-12-08):` annual routine rotation, or immediate on
+  Cadence: ratified 2026-12-09: annual routine rotation, or immediate on
   suspected exposure.
 
 ## 13. Open questions
@@ -449,16 +451,16 @@ is not blocked; ratify or amend during operator review.
 
 | # | Question | Provisional default |
 |---|---|---|
-| 1 | Login lockout / rate-limit thresholds | `provisional(2026-12-08):` per-account + per-IP-prefix progressive delay after 5 failures (30s -> 2m -> 10m -> 30m cap); 15m lockout after 15 failures in 1h (Turnstile gates every attempt). |
-| 2 | Recovery-code count & format | `provisional(2026-12-08):` 10 single-use codes, 64-bit entropy each (`XXXX-XXXX-XXXX-XXXX` Crockford Base32). |
-| 3 | Invite code expiry | `provisional(2026-12-08):` 14d default at mint time (max 30d). |
-| 4 | Audit / security log retention | `provisional(2026-12-08):` 90d in D1 `audit_events` (daily Cron prune); Workers Logs per CF Paid default. |
+| 1 | Login lockout / rate-limit thresholds | **RATIFIED 12-09 (AUQ):** per-account + per-IP-prefix progressive delay after 5 failures (30s -> 2m -> 10m -> 30m cap); 15m lockout after 15 failures in 1h (Turnstile gates every attempt). |
+| 2 | Recovery-code count & format | **RATIFIED 12-09 (AUQ):** 10 single-use codes, 64-bit entropy each (`XXXX-XXXX-XXXX-XXXX` Crockford Base32). |
+| 3 | Invite code expiry | **RATIFIED 12-09 (AUQ):** 14d default at mint time (max 30d). |
+| 4 | Audit / security log retention | **RATIFIED 12-09 (AUQ):** 90d in D1 `audit_events` (daily Cron prune); Workers Logs per CF Paid default. |
 | 5 | Password KDF parameters | **RATIFIED 12-09 (operator, simplicity ruling):** v1 = native WebCrypto PBKDF2-SHA256 `600,000` iterations (PHC-stored). Argon2id WASM (`m=19456 KiB, t=2, p=1`, Workers-adapted package) deferred to v1.1 hardening via transparent lazy rehash on next login — `provisional(2026-12-09):` v1.1 acceptance = Phase 1 live accounts exist + benchmark <150 ms CPU. |
-| 6 | Password policy floor | `provisional(2026-12-08):` min 12 / max 128 UTF-8 chars, no composition rules. |
-| 7 | Step-up re-auth freshness window | `provisional(2026-12-08):` 10 minutes after fresh password or TOTP verification. |
-| 8 | App refresh-token lifetime ceiling | `provisional(2026-12-08):` 30d rolling / 90d absolute (matching IdP session; device refresh tokens remain strictly 90d absolute). |
+| 6 | Password policy floor | **RATIFIED 12-09 (AUQ):** min 12 / max 128 UTF-8 chars, no composition rules. |
+| 7 | Step-up re-auth freshness window | **RATIFIED 12-09 (AUQ):** 10 minutes after fresh password or TOTP verification. |
+| 8 | App refresh-token lifetime ceiling | **RATIFIED 12-09 (AUQ):** 30d rolling / 90d absolute (matching IdP session; device refresh tokens remain strictly 90d absolute). |
 | 9 | Email collection, verification & reset | **RATIFIED 12-08 amendment (operator):** collect a contact email at registration (`accounts.email` UNIQUE lowercase; `email_verified_at` NULL until verified). Verification/sending infrastructure stays deferred until CF Email Service adoption; OIDC `email` claim reports `email_verified: false` until then. The §11.1 privacy-policy rewrite explicitly covers storing user emails. |
-| 10 | Core Agent binding on device approval | `provisional(2026-12-08):` v1.1 option binding `devices.id` to an existing operator-minted Core `Agent` entity (`core_<uuid>`), preserving RFC-010 INV-1. |
+| 10 | Core Agent binding on device approval | **RATIFIED 12-09 (AUQ) as v1.1 path:** v1.1 option binding `devices.id` to an existing operator-minted Core `Agent` entity (`core_<uuid>`), preserving RFC-010 INV-1. |
 
 ## 14. Standards compliance & deviations
 
