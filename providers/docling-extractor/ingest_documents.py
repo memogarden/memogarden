@@ -98,13 +98,28 @@ MAX_SINGLE_FILE_BYTES = 100 * 1024 * 1024
 MAX_PAGES = int(os.environ.get("DOCLING_MAX_PAGES", "150"))
 SMALL_TIMEOUT_S = int(os.environ.get("DOCLING_SOCK_TIMEOUT_S", "1800"))
 LARGE_S_PER_PAGE = int(os.environ.get("DOCLING_LARGE_S_PER_PAGE", "90"))
+# Per-tick wall budget for Phase 2 (external Soil File drain + heal), in
+# seconds. Keeps minutely timer runs bounded and responsive to fresh arrivals
+# while leaving the Docling worker warm between ticks. <= 0 disables the cap.
+DRAIN_BUDGET_S = int(os.environ.get("DOCLING_DRAIN_BUDGET_S", "1200"))
 # Stage-2: the document-mint backfill (legacy artifacts without a
 # Document fact) runs only in idle tail, under a per-tick wall budget.
 DOCUMENT_BACKFILL_BUDGET_S = int(
     os.environ.get("DOCLING_DOCUMENT_BACKFILL_BUDGET_S", "480")
 )
 
-OK, FAILED, DEFERRED, DUP = "ok", "failed", "deferred", "dup"
+OK, FAILED, DEFERRED, DUP, PERMANENT = (
+    "ok", "failed", "deferred", "dup", "permanent",
+)
+
+_UNSET = object()
+_TRANSIENT_ERROR_MARKERS = (
+    "memoryerror",
+    "timeout",
+    "timed out",
+    "bad request",
+    "cannot allocate memory",
+)
 
 
 def log(msg: str) -> None:
@@ -120,17 +135,116 @@ def sha256_of(path: Path) -> str:
     return h.hexdigest()
 
 
-def page_count(pdf_path: Path) -> int | None:
+def is_pdf_file(pdf_path: Path) -> bool:
+    """Quick magic-byte check (PDF spec allows up to 1024 leading bytes before
+    ``%PDF-``). Rejects HTML error pages, images, or binary blobs misnamed
+    ``.pdf`` without invoking pdfinfo or the Docling worker."""
     try:
-        out = subprocess.run(
+        with pdf_path.open("rb") as f:
+            return b"%PDF-" in f.read(1024)
+    except OSError:
+        return False
+
+
+def _probe_pdfinfo(pdf_path: Path) -> tuple[int | None, str | None]:
+    """Run ``pdfinfo`` once to extract page count and detect user-password
+    encryption. Owner-only restrictions (empty open password) exit 0 with a
+    page count and remain convertible."""
+    try:
+        res = subprocess.run(
             ["pdfinfo", str(pdf_path)], capture_output=True, text=True, timeout=30
-        ).stdout
-        for line in out.splitlines():
-            if line.startswith("Pages:"):
-                return int(line.split()[-1])
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return None
-    return None
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None, None
+    if res.returncode != 0:
+        err = (res.stderr or "").lower()
+        if "incorrect password" in err:
+            return None, "password_protected"
+        return None, None
+    for line in res.stdout.splitlines():
+        if line.startswith("Pages:"):
+            try:
+                return int(line.split()[-1]), None
+            except ValueError:
+                return None, None
+    return None, None
+
+
+def page_count(pdf_path: Path) -> int | None:
+    return _probe_pdfinfo(pdf_path)[0]
+
+
+_DEFAULT_PAGE_COUNT = page_count
+
+
+def inspect_pdf(pdf_path: Path) -> tuple[int | None, str | None]:
+    """Lazily validate a candidate PDF and return ``(pages, permanent_reason)``.
+
+    Checks ``%PDF-`` magic bytes first, then runs a single ``pdfinfo`` call
+    (honoring monkeypatched ``page_count`` in tests). ``permanent_reason`` is
+    non-None only for unconvertible content (``not_pdf``, ``password_protected``).
+    """
+    if not is_pdf_file(pdf_path):
+        return None, "not_pdf"
+    if page_count is not _DEFAULT_PAGE_COUNT:
+        return page_count(pdf_path), None
+    return _probe_pdfinfo(pdf_path)
+
+
+def failed_file_path() -> Path:
+    """Path to the permanent-failure quarantine ledger (keyed by sha256).
+
+    Defaults next to ``LOCK_FILE`` so tests that redirect ``LOCK_FILE`` into a
+    temp directory never touch the live ledger.
+    """
+    env_val = os.environ.get("DOCLING_FAILED_FILE")
+    if env_val:
+        return Path(env_val)
+    return LOCK_FILE.with_name("failed.json")
+
+
+def load_failed_shas() -> dict[str, dict]:
+    path = failed_file_path()
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return data
+        log(f"WARN: ignoring non-dict failed ledger at {path}")
+        return {}
+    except (OSError, ValueError) as e:
+        log(f"WARN: failed to read {path}: {e}")
+        return {}
+
+
+def record_failed_sha(
+    failed_map: dict[str, dict],
+    *,
+    sha: str,
+    reason: str,
+    detail: str,
+    filename: str,
+    file_uuid: str,
+    source: str,
+    account: str | None = None,
+) -> None:
+    """Persist a permanent conversion failure keyed by sha256 so future ticks
+    do not retry encrypted/corrupt/non-PDF attachments forever."""
+    failed_map[sha] = {
+        "reason": reason,
+        "detail": detail[:240],
+        "filename": filename,
+        "file_uuid": file_uuid,
+        "source": source,
+        "account": account,
+        "failed_at": datetime.now(timezone.utc).isoformat(),
+    }
+    path = failed_file_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(failed_map, indent=2, sort_keys=True), encoding="utf-8")
+    tmp.replace(path)
 
 
 def pending_new_pdfs() -> list[Path]:
@@ -182,6 +296,26 @@ def uid_prefixed(uuid: str) -> str:
 
 
 from utils.scope import normalized_scope_set as _normalized_scope_set
+
+
+def _effective_scope_set(raw_scopes, triage_set: frozenset[str]) -> frozenset[str]:
+    """Mirror ``file_scopes_or_triage`` as a frozenset for sha256 dedupe: an
+    explicit ``[]`` (Public / unclassified decision) stays ``frozenset()`` and
+    must not collapse back into ``triage_set``; only an absent/null ``scopes``
+    key falls back to Triage."""
+    if raw_scopes is None:
+        return triage_set
+    if isinstance(raw_scopes, str):
+        try:
+            parsed = json.loads(raw_scopes)
+        except ValueError:
+            return triage_set
+        if isinstance(parsed, list):
+            return _normalized_scope_set(parsed)
+        return triage_set
+    if isinstance(raw_scopes, list):
+        return _normalized_scope_set(raw_scopes)
+    return triage_set
 
 
 def fact_exists_for_sha(
@@ -424,16 +558,19 @@ def _artifact_uuid_for_attachment(core, att: str) -> str | None:
 def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
                   filename: str, triage: str, large: bool = False,
                   canonical_at: str | None = None,
-                  source: str = "documents_watch") -> tuple[str, str]:
+                  source: str = "documents_watch",
+                  pages: int | None | object = _UNSET) -> tuple[str, str]:
     """Convert via the worker; capture the engine output as a Document
     fact; create the Core Artifact derived from that Document.
 
-    Returns (OK | FAILED | DEFERRED | DUP, detail). DEFERRED = the
+    Returns (OK | FAILED | PERMANENT | DEFERRED | DUP, detail). DEFERRED = the
     document is over the page cap and this call is not an idle-phase
     slot — it does not touch the worker, so it can never clog the
     pipeline. DUP = a live chain already covers this sha256 (issue #21
     ingest-time content dedupe): skipped without touching the worker,
-    the mint being the bug this guard exists to stop.
+    the mint being the bug this guard exists to stop. PERMANENT = the worker
+    cleanly rejected the PDF content (corrupt/unsupported/encrypted) so
+    callers should quarantine the sha rather than retry every tick.
     """
     with get_soil() as soil:
         inherit_scopes = file_scopes_or_triage(soil, fact_uuid, triage)
@@ -442,19 +579,23 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
     if covering:
         return DUP, (f"live chain {covering[:13]}… already covers sha "
                      f"{sha[:12]}… — skipped")
-    pages = page_count(store_path)
+    if pages is _UNSET:
+        pages = page_count(store_path)
     if pages is not None and pages > MAX_PAGES and not large:
         return DEFERRED, f"{pages} pages > cap {MAX_PAGES} — deferred to idle"
     timeout_s = SMALL_TIMEOUT_S
     if large:
         # scale with page count so a monster conversion can complete
-        timeout_s = max(SMALL_TIMEOUT_S, pages * LARGE_S_PER_PAGE + 600)
+        timeout_s = max(SMALL_TIMEOUT_S, (pages or 0) * LARGE_S_PER_PAGE + 600)
     try:
         resp = worker_convert(store_path, timeout_s)
     except (OSError, RuntimeError, ValueError) as e:
         return FAILED, f"worker unreachable: {e}"
     if resp.get("status") != "ok":
-        return FAILED, f"convert failed: {str(resp.get('error', '?'))[:160]}"
+        err = str(resp.get("error", "?"))
+        if any(m in err.lower() for m in _TRANSIENT_ERROR_MARKERS):
+            return FAILED, f"convert failed: {err[:160]}"
+        return PERMANENT, f"convert failed: {err[:160]}"
 
     canonical = canonical_at or datetime.now(timezone.utc).isoformat()
     with get_soil() as soil:
@@ -615,33 +756,83 @@ def resolve_drain_sources(cli_sources: str | None = None,
     return tuple(out)
 
 
-def missing_artifacts(
-    extra_sources: tuple[str, ...] = (),
-) -> tuple[list[dict], list[dict]]:
-    """Live File facts without a live Artifact, split by page cap.
+def resolve_drain_accounts(cli_accounts: str | None = None) -> tuple[str, ...]:
+    """Resolve optional account filter (case-insensitive) for account-bearing
+    extra Soil ``File`` sources such as ``gmail_api``.
 
-    Always includes `documents_watch` (heal/idle); when `extra_sources` is
+    Default empty tuple (unfiltered). Set ``DOCLING_DRAIN_ACCOUNTS`` (comma-
+    separated, e.g. ``ngjunsiang@gmail.com``) or pass ``--drain-accounts`` to
+    stage rollout per account. Sources without ``metadata.account`` (such as
+    ``documents_watch`` and ``browser_session``) are never filtered out.
+    ``*`` clears the filter.
+    """
+    raw_parts: list[str] = []
+    env_val = os.environ.get("DOCLING_DRAIN_ACCOUNTS", "")
+    if env_val:
+        raw_parts.extend(env_val.split(","))
+    if cli_accounts:
+        raw_parts.extend(cli_accounts.split(","))
+
+    out: list[str] = []
+    for part in raw_parts:
+        s = part.strip().lower()
+        if not s:
+            continue
+        if s == "*":
+            return ()
+        if s not in out:
+            out.append(s)
+    return tuple(out)
+
+
+def missing_candidates(
+    extra_sources: tuple[str, ...] = (),
+    extra_accounts: tuple[str, ...] = (),
+    failed_shas: dict[str, dict] | set[str] | None = None,
+) -> list[dict]:
+    """Live File facts without a live Artifact, ordered without invoking
+    ``pdfinfo`` so large backlogs (thousands of Gmail PDFs) do not fork a
+    subprocess per queued file on every tick.
+
+    Always includes ``documents_watch`` (heal/idle); when ``extra_sources`` is
     non-empty (via DOCLING_DRAIN_SOURCES / --drain-downloads / --drain-sources),
-    also picks up live PDF `File` facts from those Soil sources (or `*` for
-    any source). Superseded Files are history — healing them re-mints
-    duplicates (the 2026-11-30 CSS20 lesson)."""
+    also picks up live PDF ``File`` facts from those Soil sources (or ``*`` for
+    any source), matching both ``mime_type = 'application/pdf'`` and ``.pdf``
+    filenames (for senders that attach PDFs as ``application/octet-stream``).
+    Ordering prioritizes ``documents_watch`` → ``browser_session`` → other
+    sources, newest-first (``canonical_at DESC``) within each tier.
+    """
+    is_pdf_sql = (
+        "(lower(COALESCE(json_extract(data, '$.mime_type'), '')) = 'application/pdf' "
+        "OR lower(COALESCE(json_extract(data, '$.filename'), '')) LIKE '%.pdf')"
+    )
+    params_list: list[str] = []
+    acct_clause = ""
+    if extra_accounts:
+        acct_placeholders = ", ".join("?" for _ in extra_accounts)
+        acct_clause = (
+            " AND (json_extract(metadata, '$.account') IS NULL "
+            f"OR lower(json_extract(metadata, '$.account')) IN ({acct_placeholders}))"
+        )
+
     if not extra_sources:
         where_source = "json_extract(metadata, '$.source') = 'documents_watch'"
-        params: tuple = ()
     elif "*" in extra_sources:
         where_source = (
             "(json_extract(metadata, '$.source') = 'documents_watch' "
-            "OR lower(COALESCE(json_extract(data, '$.mime_type'), '')) = 'application/pdf')"
+            f"OR ({is_pdf_sql}{acct_clause}))"
         )
-        params = ()
+        params_list.extend(extra_accounts)
     else:
         placeholders = ", ".join("?" for _ in extra_sources)
         where_source = (
             "(json_extract(metadata, '$.source') = 'documents_watch' "
             f"OR (json_extract(metadata, '$.source') IN ({placeholders}) "
-            "AND lower(COALESCE(json_extract(data, '$.mime_type'), '')) = 'application/pdf'))"
+            f"AND {is_pdf_sql}{acct_clause}))"
         )
-        params = tuple(extra_sources)
+        params_list.extend(extra_sources)
+        params_list.extend(extra_accounts)
+    params = tuple(params_list)
 
     with get_soil() as soil:
         facts = soil._get_connection().execute(
@@ -652,6 +843,7 @@ def missing_artifacts(
                        json_extract(data, '$.content_path') AS content_path,
                        json_extract(metadata, '$.origin_path') AS origin_path,
                        json_extract(metadata, '$.source') AS source,
+                       json_extract(metadata, '$.account') AS account,
                        json_extract(metadata, '$.scopes') AS scopes
                 FROM item
                 WHERE _type = 'File'
@@ -659,7 +851,13 @@ def missing_artifacts(
                   AND json_extract(data, '$.content_path') IS NOT NULL
                   AND json_extract(data, '$.sha256') IS NOT NULL
                   AND {where_source}
-                ORDER BY realized_at ASC""",
+                ORDER BY CASE json_extract(metadata, '$.source')
+                           WHEN 'documents_watch' THEN 0
+                           WHEN 'browser_session' THEN 1
+                           ELSE 2
+                         END ASC,
+                         canonical_at DESC,
+                         realized_at DESC""",
             params,
         ).fetchall()
         supersede_edges = soil._get_connection().execute(
@@ -713,13 +911,14 @@ def missing_artifacts(
             if r["sha"]
         }
     triage_set = frozenset({triage}) if triage else frozenset()
-    small: list[dict] = []
-    large: list[dict] = []
+    pending: list[dict] = []
     seen_shas: set[tuple[str, frozenset[str]]] = set()
     for row in facts:
         if uid_plain(row["uuid"]) in have_uuids:
             continue
-        effective_scopes = _normalized_scope_set(row["scopes"]) or triage_set
+        if failed_shas and row["sha"] in failed_shas:
+            continue
+        effective_scopes = _effective_scope_set(row["scopes"], triage_set)
         sha_key = (row["sha"], effective_scopes)
         if sha_key in have_shas or sha_key in seen_shas:
             continue
@@ -732,9 +931,31 @@ def missing_artifacts(
             log(f"HEAL-SKIP {row['filename']} — invalid size ({size} B)")
             continue
         seen_shas.add(sha_key)
-        pages = page_count(store_path)
         f = dict(row)  # sqlite3.Row is immutable — copy before annotating
         f["store_path"] = store_path
+        pending.append(f)
+    return pending
+
+
+def missing_artifacts(
+    extra_sources: tuple[str, ...] = (),
+    extra_accounts: tuple[str, ...] = (),
+    failed_shas: dict[str, dict] | set[str] | None = None,
+) -> tuple[list[dict], list[dict]]:
+    """Live File facts without a live Artifact, split by page cap.
+
+    Retained for callers/tests that expect ``(small, large)`` eagerly split;
+    ``main()`` iterates ``missing_candidates()`` lazily so large backlogs do
+    not run ``pdfinfo`` over thousands of queued files on every tick.
+    """
+    small: list[dict] = []
+    large: list[dict] = []
+    for f in missing_candidates(
+        extra_sources=extra_sources,
+        extra_accounts=extra_accounts,
+        failed_shas=failed_shas,
+    ):
+        pages = page_count(f["store_path"])
         (large if (pages is not None and pages > MAX_PAGES) else small).append(f)
     return small, large
 
@@ -752,7 +973,13 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--drain-sources",
         default=None,
         help="comma-separated Soil File metadata.source values to drain alongside documents_watch "
-             "(e.g. browser_session,gmail or '*' for all PDFs; merges with DOCLING_DRAIN_SOURCES)",
+             "(e.g. browser_session,gmail_api or '*' for all PDFs; merges with DOCLING_DRAIN_SOURCES)",
+    )
+    ap.add_argument(
+        "--drain-accounts",
+        default=None,
+        help="optional comma-separated metadata.account filter for account-bearing sources like "
+             "gmail_api (merges with DOCLING_DRAIN_ACCOUNTS; '*' = unfiltered)",
     )
     ap.add_argument(
         "--dry-run",
@@ -768,19 +995,26 @@ def main(argv: list[str] | None = None) -> int:
         cli_sources=args.drain_sources,
         drain_downloads=args.drain_downloads,
     )
+    extra_accounts = resolve_drain_accounts(cli_accounts=args.drain_accounts)
+    failed_map = load_failed_shas()
 
     if args.dry_run:
         candidates = pending_new_pdfs()
-        small_missing, large_missing = missing_artifacts(extra_sources=extra_sources)
+        pending = missing_candidates(
+            extra_sources=extra_sources,
+            extra_accounts=extra_accounts,
+            failed_shas=failed_map,
+        )
         log(f"DRY-RUN: extra_sources={list(extra_sources)} | "
-            f"watch={len(candidates)} | small_files={len(small_missing)} | "
-            f"large_files={len(large_missing)}")
+            f"extra_accounts={list(extra_accounts)} | "
+            f"watch={len(candidates)} | pending_files={len(pending)} | "
+            f"quarantined={len(failed_map)}")
         for src in candidates:
             log(f"  [watch] {src}")
-        for f in small_missing:
-            log(f"  [small] {f['uuid'][:13]}… source={f.get('source')} {f['filename']}")
-        for f in large_missing:
-            log(f"  [large] {f['uuid'][:13]}… source={f.get('source')} {f['filename']}")
+        for f in pending:
+            acct = f" account={f['account']}" if f.get("account") else ""
+            log(f"  [pending] {f['uuid'][:13]}… {f.get('canonical_at', '')[:10]} "
+                f"source={f.get('source')}{acct} {f['filename']}")
         return 0
 
     DONE_DIR.mkdir(parents=True, exist_ok=True)
@@ -798,7 +1032,7 @@ def main(argv: list[str] | None = None) -> int:
         log("FATAL: Triage / Untrusted scope not found in core — not ingesting")
         return 1
 
-    processed = healed = dups = skipped = failed = deferred = 0
+    processed = healed = dups = skipped = failed = deferred = quarantined = 0
 
     # Phase 1 — fresh files: new documents ALWAYS go first
     candidates = pending_new_pdfs()
@@ -820,7 +1054,16 @@ def main(argv: list[str] | None = None) -> int:
                 dups += 1
                 continue
             store_path = STORE_ROOT / sha[0:2] / sha[2:4] / f"{sha}.pdf"
-            pages = page_count(store_path)
+            pages, perm_err = inspect_pdf(store_path)
+            if perm_err:
+                record_failed_sha(
+                    failed_map, sha=sha, reason=perm_err, detail=perm_err,
+                    filename=src.name, file_uuid=fact_uuid or "",
+                    source="documents_watch",
+                )
+                quarantined += 1
+                log(f"ARTIFACT-SKIP({perm_err}) {rel} ({sha[:12]}…) — quarantined")
+                continue
             large = pages is not None and pages > MAX_PAGES
             if large:
                 deferred += 1
@@ -828,10 +1071,18 @@ def main(argv: list[str] | None = None) -> int:
                     "converts in an idle-phase slot")
                 continue
             ok, detail = make_artifact(store_path, fact_uuid, sha,
-                                       str(rel), src.name, triage)
+                                       str(rel), src.name, triage, pages=pages)
             if ok == OK:
                 processed += 1
                 log(f"ARTIFACT {rel} -> {detail}")
+            elif ok == PERMANENT:
+                record_failed_sha(
+                    failed_map, sha=sha, reason="convert_failed", detail=detail,
+                    filename=src.name, file_uuid=fact_uuid or "",
+                    source="documents_watch",
+                )
+                quarantined += 1
+                log(f"ARTIFACT-QUARANTINED {rel}: {detail}")
             else:
                 failed += 1
                 log(f"ARTIFACT-FAILED {rel}: {detail} — fact kept, artifact deferred")
@@ -839,27 +1090,79 @@ def main(argv: list[str] | None = None) -> int:
             failed += 1
             log(f"ERROR {src}: {type(e).__name__}: {e}")
 
-    # Phase 2 — heal small facts (crash/outage recovery + flagged extra Soil File sources)
-    small_missing, large_missing = missing_artifacts(extra_sources=extra_sources)
-    for f in small_missing:
+    # Phase 2 — heal small facts (crash/outage recovery + flagged extra Soil
+    # File sources), newest-first, lazily probed, preemptible by fresh
+    # ~/Documents arrivals, and bounded by DRAIN_BUDGET_S per tick.
+    pending = missing_candidates(
+        extra_sources=extra_sources,
+        extra_accounts=extra_accounts,
+        failed_shas=failed_map,
+    )
+    large_missing: list[dict] = []
+    paused_early = False
+    deadline = (time.monotonic() + DRAIN_BUDGET_S) if DRAIN_BUDGET_S > 0 else None
+    checked = 0
+    for f in pending:
+        fresh = pending_new_pdfs()
+        if fresh:
+            log(f"DRAIN-PAUSED: {len(fresh)} new document(s) arrived — "
+                f"{len(pending) - checked} pending file(s) deferred to next tick")
+            paused_early = True
+            break
+        if deadline is not None and time.monotonic() >= deadline:
+            log(f"DRAIN-BUDGET: {DRAIN_BUDGET_S}s budget reached — "
+                f"{len(pending) - checked} pending file(s) left for later ticks")
+            paused_early = True
+            break
+        checked += 1
         src_tag = f.get("source") or "documents_watch"
-        ok, detail = make_artifact(f["store_path"], f["uuid"], f["sha"],
-                                   f["origin_path"] or f["filename"],
-                                   f["filename"], triage,
-                                   canonical_at=f.get("canonical_at"),
-                                   source=src_tag)
-        if ok == OK:
-            healed += 1
-            log(f"ARTIFACT({src_tag}) {f['filename']} -> {detail}")
-        elif ok == DUP:
-            dups += 1
-            log(f"ARTIFACT({src_tag}-dup) {f['filename']} — {detail}")
-        else:
+        try:
+            pages, perm_err = inspect_pdf(f["store_path"])
+            if perm_err:
+                record_failed_sha(
+                    failed_map, sha=f["sha"], reason=perm_err, detail=perm_err,
+                    filename=f["filename"], file_uuid=f["uuid"],
+                    source=src_tag, account=f.get("account"),
+                )
+                quarantined += 1
+                log(f"ARTIFACT-SKIP({perm_err}:{src_tag}) {f['filename']} ({f['sha'][:12]}…)")
+                continue
+            if pages is not None and pages > MAX_PAGES:
+                f["pages"] = pages
+                large_missing.append(f)
+                deferred += 1
+                continue
+            ok, detail = make_artifact(f["store_path"], f["uuid"], f["sha"],
+                                       f["origin_path"] or f["filename"],
+                                       f["filename"], triage,
+                                       canonical_at=f.get("canonical_at"),
+                                       source=src_tag, pages=pages)
+            if ok == OK:
+                healed += 1
+                log(f"ARTIFACT({src_tag}) {f['filename']} -> {detail}")
+            elif ok == DUP:
+                dups += 1
+                log(f"ARTIFACT({src_tag}-dup) {f['filename']} — {detail}")
+            elif ok == DEFERRED:
+                large_missing.append(f)
+                deferred += 1
+            elif ok == PERMANENT:
+                record_failed_sha(
+                    failed_map, sha=f["sha"], reason="convert_failed", detail=detail,
+                    filename=f["filename"], file_uuid=f["uuid"],
+                    source=src_tag, account=f.get("account"),
+                )
+                quarantined += 1
+                log(f"ARTIFACT-QUARANTINED({src_tag}) {f['filename']}: {detail}")
+            else:
+                failed += 1
+                log(f"ARTIFACT-FAILED {f['filename']}: {detail}")
+        except Exception as e:  # noqa: BLE001 — one bad file must not stop the batch
             failed += 1
-            log(f"ARTIFACT-FAILED {f['filename']}: {detail}")
+            log(f"ERROR({src_tag}) {f['filename']}: {type(e).__name__}: {e}")
 
     # Phase 3 — idle tail: LARGE documents, preemptible by new arrivals
-    if large_missing:
+    if large_missing and not paused_early:
         log(f"IDLE: {len(large_missing)} large document(s) queued "
             f"(> {MAX_PAGES} pages); pausing if new files arrive")
         for f in large_missing:
@@ -873,13 +1176,22 @@ def main(argv: list[str] | None = None) -> int:
                                        f["origin_path"] or f["filename"],
                                        f["filename"], triage, large=True,
                                        canonical_at=f.get("canonical_at"),
-                                       source=src_tag)
+                                       source=src_tag,
+                                       pages=f.get("pages", _UNSET))
             if ok == OK:
                 processed += 1
                 log(f"ARTIFACT(large:{src_tag}) {f['filename']} -> {detail}")
             elif ok == DUP:
                 dups += 1
                 log(f"ARTIFACT(large-dup) {f['filename']} — {detail}")
+            elif ok == PERMANENT:
+                record_failed_sha(
+                    failed_map, sha=f["sha"], reason="convert_failed", detail=detail,
+                    filename=f["filename"], file_uuid=f["uuid"],
+                    source=src_tag, account=f.get("account"),
+                )
+                quarantined += 1
+                log(f"ARTIFACT-QUARANTINED(large:{src_tag}) {f['filename']}: {detail}")
             else:
                 failed += 1
                 log(f"ARTIFACT-FAILED(large) {f['filename']}: {detail}")
@@ -889,7 +1201,7 @@ def main(argv: list[str] | None = None) -> int:
     # arrivals, under a per-tick wall budget (re-conversion costs ~1-2
     # min/doc; the backlog drains over successive ticks). Each pass mints
     # the Document fact and relinks the artifact's source to it.
-    backlog = missing_documents()
+    backlog = [] if paused_early else missing_documents()
     if backlog:
         log(f"DOC-BACKFILL: {len(backlog)} artifact(s) without a Document — "
             f"minting under a {DOCUMENT_BACKFILL_BUDGET_S}s budget")
@@ -939,7 +1251,8 @@ def main(argv: list[str] | None = None) -> int:
                 log(f"DOC-MINT-ERROR {f['filename']}: {type(e).__name__}: {e}")
 
     log(f"done: {processed} artifacts ({healed} healed), {dups} dups, "
-        f"{skipped} skipped, {deferred} deferred, {failed} failed")
+        f"{skipped} skipped, {deferred} deferred, {quarantined} quarantined, "
+        f"{failed} failed")
     return 0 if failed == 0 else 1
 
 
