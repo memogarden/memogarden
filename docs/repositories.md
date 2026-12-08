@@ -1,6 +1,6 @@
 # MemoGarden Repository Structure
 
-**Last Updated:** 2026-11-19
+**Last Updated:** 2026-12-08
 **Status:** Session 14+
 
 Complete reference for MemoGarden repositories and their structure.
@@ -250,6 +250,15 @@ These are related to MemoGarden but not part of the core system.
 - `handler/daemon.py` - unix socket server, idle self-exit (docling/embed template)
 - `scripts/systemd/` - `memogarden-artifact-handler.{socket,service}` (RuntimeDirectory pattern)
 **Persisted by:** the thin bridge in `memogarden-api/api/artifact_spans.py` into the canonical span tables (schema 20261130); read via `GET /api/v1/artifacts/<uuid>/spans`; consumed by ArtiLab's hover overlay
+
+### `memogarden-idp/`
+
+**Purpose:** memogarden-idp — self-hosted identity provider: OIDC IdP at `accounts.memogarden.net` on Cloudflare Workers + D1; replaces Cloudflare Access across all apps (one app at a time, then full retirement)
+
+**Status:** Scaffolded (2026-12-08); Phase 0 — spec pending (to be drafted at `plan/identity_provider_specification_v0_1.md`). Private repo [github.com/memogarden/memogarden-idp](https://github.com/memogarden/memogarden-idp). Ruled 2026-12-08: Workers Paid + D1 (Free tier's 10 ms CPU cap cannot hash passwords), invite codes + recovery codes, ≤100 users, device-management web UI in scope. Wrangler deploys from the local clone — repo privacy has no bearing on deployment.
+**Contains:**
+- `src/index.ts` - placeholder fetch handler (nothing deployed yet)
+- `wrangler.jsonc` - placeholder config; D1 binding (apac location hint; Time Travel durability) + `accounts.memogarden.net` route land with Phase 1
 
 ### `app-budget/`
 
