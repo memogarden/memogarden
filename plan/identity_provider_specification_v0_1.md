@@ -41,6 +41,8 @@ agent and provider architecture intact.
 | 7 | Lifetimes & step-up | IdP session 30d rolling / 90d absolute; access token 15m; ID token ~5m; rotating refresh tokens with reuse detection (family revocation); device refresh tokens 90d absolute; step-up re-auth on 5 privileged actions. |
 | 8 | MFA & abuse control | Optional per-account TOTP at launch + Cloudflare Turnstile on signup/login/invite-redeem; schema passkey-ready, passkeys deferred; recovery codes as break-glass. |
 | 9 | Device UI | Same Worker serves `/link` (RFC 8628 approval) and `/devices` (list/revoke) under session-cookie auth. |
+| 10 | Email collection (12-08 review round) | Contact email collected at registration, stored unverified; verification/sending deferred (see §13 #9). |
+| 11 | Password KDF (2026-12-09) | v1 = native PBKDF2-SHA256 600k; Argon2id deferred to v1.1 via PHC lazy rehash (see §13 #5). |
 
 Unratified defaults in this document carry inline `provisional(2026-12-08):`
 markers per workspace convention.
@@ -134,18 +136,28 @@ signing keys and peppers stay in Wrangler secrets, never in D1 or git.
 
 ### 5.2 Password hashing and policy
 
-- **Default KDF:** Argon2id computed **in-isolate via a bundled WASM library**
-  -- the Workers runtime provides NO native Argon2 (WebCrypto ships only
-  PBKDF2) and Cloudflare offers no hashing service; this is an ordinary npm
-  dependency compiled to WASM, not a TS reimplementation. Use a
-  Workers-adapted package (`@rabbit-company/argon2id` or `hash-wasm-edge`;
-  plain `hash-wasm`'s dynamic WASM instantiation is unreliable in the Workers
-  sandbox). Stored in PHC format (`$argon2id$...`), with WebCrypto native
-  PBKDF2-SHA256 fallback if Phase 1 benchmarking hits isolate ceilings --
-  `provisional(2026-12-08):` Argon2id WASM target `m=19456 KiB, t=2, p=1`
-  (OWASP baseline; ~19 MiB fits the 128 MB isolate comfortably) or
-  PBKDF2-SHA256 `600,000` iterations; PHC prefix enables transparent lazy
-  rehash on successful login.
+- **Default KDF (ratified 2026-12-09, simplicity ruling):** WebCrypto-native
+  **PBKDF2-SHA256, 600,000 iterations** (OWASP's listed setting; matches the
+  shipping defaults of large IdPs — authentik runs PBKDF2 at ~1M iterations,
+  Auth0/Supabase run non-memory-hard bcrypt). Zero dependencies, no WASM
+  loading risk in the Workers sandbox, ~100–300 ms CPU per check on Workers
+  Paid. Stored in PHC format (`$pbkdf2$...`).
+- **Argon2id upgrade path (v1.1, `provisional(2026-12-09):`):** memory-hard
+  KDFs resist GPU/ASIC offline cracking ~1–2 orders of magnitude better than
+  PBKDF2; Keycloak 25/26 made Argon2id (7 MB) their non-FIPS default. When
+  added, compute in-isolate via a bundled Workers-adapted WASM package
+  (`@rabbit-company/argon2id` or `hash-wasm-edge`; plain `hash-wasm`'s
+  dynamic WASM instantiation is unreliable in the Workers sandbox), target
+  `m=19456 KiB, t=2, p=1` (OWASP baseline; ~19 MiB fits the 128 MB isolate
+  comfortably). PHC prefixes are self-describing, so the upgrade is a
+  transparent **lazy rehash on next successful login** — no migration, no
+  lock-in; the same mechanism later raises PBKDF2 iterations if OWASP
+  guidance moves.
+- **Security implication accepted (2026-12-09):** the one real PBKDF2 gap is
+  GPU offline-cracking throughput against a leaked credential DB; the
+  12-char floor, optional TOTP, recovery codes, and login rate-limiting are
+  the compensating controls. Schedule v1.1 Argon2id once Phase 1 lands and
+  accounts exist.
 - **Password policy:** `provisional(2026-12-08):` minimum 12 characters, maximum
   128 characters, full UTF-8 allowed, no mandatory character-class rules (NIST
   SP 800-63B posture; supersedes Core's legacy 8-char floor in RFC-015 §3.1).
@@ -441,7 +453,7 @@ is not blocked; ratify or amend during operator review.
 | 2 | Recovery-code count & format | `provisional(2026-12-08):` 10 single-use codes, 64-bit entropy each (`XXXX-XXXX-XXXX-XXXX` Crockford Base32). |
 | 3 | Invite code expiry | `provisional(2026-12-08):` 14d default at mint time (max 30d). |
 | 4 | Audit / security log retention | `provisional(2026-12-08):` 90d in D1 `audit_events` (daily Cron prune); Workers Logs per CF Paid default. |
-| 5 | Password KDF parameters | `provisional(2026-12-08):` Argon2id WASM (`m=19456 KiB, t=2, p=1`), falling back to WebCrypto PBKDF2-SHA256 (`600,000` iter) if Phase 1 Workers Paid benchmark exceeds 150 ms CPU or isolate RAM limits. |
+| 5 | Password KDF parameters | **RATIFIED 12-09 (operator, simplicity ruling):** v1 = native WebCrypto PBKDF2-SHA256 `600,000` iterations (PHC-stored). Argon2id WASM (`m=19456 KiB, t=2, p=1`, Workers-adapted package) deferred to v1.1 hardening via transparent lazy rehash on next login — `provisional(2026-12-09):` v1.1 acceptance = Phase 1 live accounts exist + benchmark <150 ms CPU. |
 | 6 | Password policy floor | `provisional(2026-12-08):` min 12 / max 128 UTF-8 chars, no composition rules. |
 | 7 | Step-up re-auth freshness window | `provisional(2026-12-08):` 10 minutes after fresh password or TOTP verification. |
 | 8 | App refresh-token lifetime ceiling | `provisional(2026-12-08):` 30d rolling / 90d absolute (matching IdP session; device refresh tokens remain strictly 90d absolute). |
