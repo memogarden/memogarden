@@ -128,18 +128,24 @@ signing keys and peppers stay in Wrangler secrets, never in D1 or git.
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `accounts` | `id` (`acc_<uuidv4>`, immutable OIDC `sub`), `username` (`UNIQUE`, lowercase), `password_hash`, `role` (`'operator' \| 'user'`), `totp_secret_enc`, `totp_enabled_at`, `totp_last_step`, `disabled_at`, `created_at`, `updated_at` | Passkey-ready by keeping credentials modular: future `webauthn_credentials` table links via `account_id` without altering `accounts`. |
+| `accounts` | `id` (`acc_<uuidv4>`, immutable OIDC `sub`), `username` (`UNIQUE`, lowercase), `email` (`UNIQUE`, lowercase, nullable), `email_verified_at` (nullable), `password_hash`, `role` (`'operator' \| 'user'`), `totp_secret_enc`, `totp_enabled_at`, `totp_last_step`, `disabled_at`, `created_at`, `updated_at` | Passkey-ready by keeping credentials modular: future `webauthn_credentials` table links via `account_id` without altering `accounts`. Email collected at registration per 12-08 operator amendment; verification slot ready for CF Email Service later. |
 | `invites` | `id`, `code_hash` (`UNIQUE`), `created_by`, `note`, `expires_at`, `redeemed_by`, `redeemed_at`, `created_at` | Single-use; operator-only minting (requires step-up). Atomic consume inside D1 transaction/batch at signup. |
 | `recovery_codes` | `id`, `account_id`, `code_hash`, `used_at`, `created_at` | Single-use break-glass codes, PEPPER-hashed; regeneration invalidates all prior unused codes. |
 
 ### 5.2 Password hashing and policy
 
-- **Default KDF:** Argon2id via WASM (`hash-wasm` or equivalent) stored in PHC
-  format (`$argon2id$...`), with WebCrypto native PBKDF2-SHA256 fallback if
-  Phase 1 benchmarking hits Workers isolate memory/CPU ceilings --
-  `provisional(2026-12-08):` Argon2id WASM target `m=19456 KiB, t=2, p=1` (OWASP
-  baseline) or PBKDF2-SHA256 `600,000` iterations; PHC prefix enables
-  transparent lazy rehash on successful login.
+- **Default KDF:** Argon2id computed **in-isolate via a bundled WASM library**
+  -- the Workers runtime provides NO native Argon2 (WebCrypto ships only
+  PBKDF2) and Cloudflare offers no hashing service; this is an ordinary npm
+  dependency compiled to WASM, not a TS reimplementation. Use a
+  Workers-adapted package (`@rabbit-company/argon2id` or `hash-wasm-edge`;
+  plain `hash-wasm`'s dynamic WASM instantiation is unreliable in the Workers
+  sandbox). Stored in PHC format (`$argon2id$...`), with WebCrypto native
+  PBKDF2-SHA256 fallback if Phase 1 benchmarking hits isolate ceilings --
+  `provisional(2026-12-08):` Argon2id WASM target `m=19456 KiB, t=2, p=1`
+  (OWASP baseline; ~19 MiB fits the 128 MB isolate comfortably) or
+  PBKDF2-SHA256 `600,000` iterations; PHC prefix enables transparent lazy
+  rehash on successful login.
 - **Password policy:** `provisional(2026-12-08):` minimum 12 characters, maximum
   128 characters, full UTF-8 allowed, no mandatory character-class rules (NIST
   SP 800-63B posture; supersedes Core's legacy 8-char floor in RFC-015 §3.1).
@@ -147,8 +153,9 @@ signing keys and peppers stay in Wrangler secrets, never in D1 or git.
 ### 5.3 Registration and recovery
 
 - **Invite redemption:** `POST /register` requires a valid Cloudflare Turnstile
-  token, an unredeemed non-expired invite code, an available username, and a
-  compliant password. Redemption creates the `accounts` row, marks the invite
+  token, an unredeemed non-expired invite code, an available username, a
+  compliant password, and a contact email (stored but UNVERIFIED -- see §13
+  #9). Redemption creates the `accounts` row, marks the invite
   redeemed, mints recovery codes (shown once), and starts a browser session.
 - **Break-glass recovery:** `POST /recover` requires Turnstile, username, a
   valid unused recovery code, and a new password. Consuming a code marks it
@@ -221,7 +228,7 @@ All five high-privilege operations require a fresh password or TOTP check
 |---|---|---|
 | `/.well-known/openid-configuration` | `GET` | Standard OIDC discovery doc (`issuer`, endpoints, `S256` PKCE, `ES256`, `token_endpoint_auth_methods_supported: ["none"]`, device grant URI) |
 | `/.well-known/jwks.json` | `GET` | Public JWK set (active + previous key during rotation); `Cache-Control: public, max-age=300` |
-| `/authorize` | `GET` | Authorization Code + mandatory PKCE (`code_challenge_method=S256`; `plain` rejected). Verifies client exists, `redirect_uri` matches byte-for-byte, domain status is `verified`, and `session.account_id === client.owner_account_id` (mismatch fails closed with `access_denied`). |
+| `/authorize` | `GET` | Authorization Code + mandatory PKCE (`code_challenge_method=S256`; `plain` rejected). Verifies client exists, `redirect_uri` matches byte-for-byte, domain status is `verified`, and `session.account_id === client.owner_account_id` (mismatch fails closed with `access_denied`). `state` REQUIRED for browser clients (stricter than RFC 6749, per Security BCP); responses carry `iss` (RFC 9207). |
 | `/token` | `POST` | Handles `authorization_code` (verifies PKCE `code_verifier` + exact `redirect_uri`), `refresh_token` (rotation + reuse detection), and `urn:ietf:params:oauth:grant-type:device_code` (RFC 8628). |
 | `/revoke` | `POST` | RFC 7009 token revocation; revokes the presented refresh token and its entire `family_id`. |
 | `/device/authorize` | `POST` | RFC 8628 device authorization initiation (§8). |
@@ -355,7 +362,7 @@ All five high-privilege operations require a fresh password or TOTP check
 
 | Phase | Target | Why this order & specific prerequisites |
 |---|---|---|
-| 2a (Pilot) | `readly` (`:7428`, `readly.ngjunsiang.me`) | **Recommended pilot:** lowest blast radius (read-only against Core via loopback `MEMOGARDEN_API_KEY`; writes only local `state.json` read marks) and zero `memogarden-api` token-bridge dependency. Proves OIDC PKCE, IdP SSO, server session verification, WebAPK public paths, and SW probe rework in isolation. |
+| 2a (Pilot) | `readly` (`:7428`, `readly.ngjunsiang.me`) | **Pilot ratified 2026-12-08:** lowest blast radius (read-only against Core via loopback `MEMOGARDEN_API_KEY`; writes only local `state.json` read marks) and zero `memogarden-api` token-bridge dependency. Proves OIDC PKCE, IdP SSO, server session verification, WebAPK public paths, and SW probe rework in isolation. |
 | 2b | `artilab` (`:7429`, `artilab.ngjunsiang.me`) | Artilab's server holds zero credentials and proxies browser Bearer tokens straight to `memogarden-api`. Validates Core's new IdP JWKS verifier + `sub <-> users.id` resolution on a real PWA before touching the operator console or `/cmd` surfaces. |
 | 2c | `tada` (`:7427`) then `billy` (`:7430`) | **Hard pre-gate blocker:** both apps expose `/cmd` as an **unauthenticated read-write endpoint behind CF Access** today (load-bearing). Gate `/cmd` and all write routes behind IdP session / Bearer JWT verification BEFORE dropping CF Access on either app. |
 | 2d | `operator` (`:8600`, console + CLI) | Switch `console_bp` (`/console/*`) to IdP OIDC PKCE and CLI `memogarden login` to RFC 8628. Keep Core `/auth/login` + RFC-015 `POST /auth/change-password` active as break-glass during cutover; **retire RFC-015 Core password path LAST** after live verification. |
@@ -438,5 +445,31 @@ is not blocked; ratify or amend during operator review.
 | 6 | Password policy floor | `provisional(2026-12-08):` min 12 / max 128 UTF-8 chars, no composition rules. |
 | 7 | Step-up re-auth freshness window | `provisional(2026-12-08):` 10 minutes after fresh password or TOTP verification. |
 | 8 | App refresh-token lifetime ceiling | `provisional(2026-12-08):` 30d rolling / 90d absolute (matching IdP session; device refresh tokens remain strictly 90d absolute). |
-| 9 | Email verification & reset later | `provisional(2026-12-08):` deferred until CF Email Service adoption; omit `email` column from `accounts` in v1 (clean additive migration later). |
+| 9 | Email collection, verification & reset | **RATIFIED 12-08 amendment (operator):** collect a contact email at registration (`accounts.email` UNIQUE lowercase; `email_verified_at` NULL until verified). Verification/sending infrastructure stays deferred until CF Email Service adoption; OIDC `email` claim reports `email_verified: false` until then. The §11.1 privacy-policy rewrite explicitly covers storing user emails. |
 | 10 | Core Agent binding on device approval | `provisional(2026-12-08):` v1.1 option binding `devices.id` to an existing operator-minted Core `Agent` entity (`core_<uuid>`), preserving RFC-010 INV-1. |
+
+## 14. Standards compliance & deviations
+
+Operator presumption (2026-12-08): comply with prevailing web-auth RFCs;
+deviations are documented here rather than discovered later.
+
+| Standard | Status | Notes |
+|---|---|---|
+| RFC 6749 (OAuth 2.0) | Compliant | Owner-mismatch at `/authorize` returns the standard `access_denied` error (§4.1.2.1) — a policy refusal within the spec, not a protocol extension. |
+| RFC 6750 (Bearer) | Compliant | `/userinfo` and resource-server token verification. |
+| OIDC Core 1.0 + Discovery | Compliant | `openid` scope gates ID-token issuance; `nonce` echoed; discovery lists all REQUIRED metadata including `device_authorization_endpoint` (RFC 8628 §5). `at_hash` omitted — OPTIONAL for the code flow. |
+| RFC 7636 (PKCE) | Compliant (BCP-strict) | `S256` mandatory, `plain` rejected. |
+| RFC 8628 (device grant) | Compliant | 8-char Crockford `XXXX-XXXX` user_code per the RFC's legibility guidance; `slow_down` accumulates +5s per violation; `verification_uri_complete` supported. |
+| RFC 7009 (revocation) | Compliant | Public-client revocation via `client_id` + token; family-wide revocation is stricter than required. |
+| RFC 9068 (JWT access tokens) | Compliant | `typ: at+jwt` with `iss`/`sub`/`aud`/`exp`/`iat`/`jti`/`client_id`. |
+| RFC 9207 (issuer identification) | ADOPTED (recommended addition) | `/authorize` responses carry `iss` — mix-up defense at zero cost. |
+| RFC 6238 (TOTP) | Compliant | SHA-1 / 6-digit / 30s / ±1 step — deliberately the interoperable profile for authenticator apps; SHA-1 is not a known weakness in this construction. |
+| OAuth 2.0 Security BCP (BCP 240 lineage) | Compliant | Refresh rotation with reuse detection, PKCE on every flow, no implicit/hybrid flows, byte-exact `redirect_uri` matching. |
+| `state` parameter | Stricter than RFC (allowed) | REQUIRED for browser clients — BCP recommendation; RFC 6749 makes it only RECOMMENDED. |
+| First-party consent UX | Policy deviation (allowed) | No consent screen: clients are owner-private, so `prompt=consent` is satisfied silently. Revisit when cross-user sharing lands (§2). |
+| WebAuthn / passkeys | Deferred | Schema is passkey-ready (§5.1); will follow WebAuthn Level 3 at adoption. |
+
+No REQUIRED-level deviation from any listed RFC exists. The two deviations
+are: a stricter-than-RFC requirement (`state`), and a policy-level
+restriction on who may authorize (private clients) — both invisible to
+conformant client libraries beyond receiving `access_denied`.
