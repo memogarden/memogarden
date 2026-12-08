@@ -1,6 +1,6 @@
 -- MemoGarden Core Database Schema
--- Schema Version: 20261201
--- Description: Base Core tables + change feed (system#12 search-sync slice) + artifact spans (Project Studio §15; span_set keyed per position — same fragment may occur repeatedly)
+-- Schema Version: 20261208
+-- Description: Base Core tables + change feed (system#12 search-sync slice) + artifact spans (Project Studio §15; span_set keyed per position — same fragment may occur repeatedly) + transaction refs.billy external-ref identity (partial unique)
 --
 -- DESIGN:
 -- - entity: Global registry with JSON data field
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS _schema_metadata (
 );
 
 INSERT OR IGNORE INTO _schema_metadata VALUES
-    ('version', '20261201', datetime('now')),
+    ('version', '20261208', datetime('now')),
     ('base_schema', 'memogarden-core-base', datetime('now')),
     ('description', 'Core base tables only; type schemas in JSON', datetime('now')),
     ('epoch_date', '2020-01-01', datetime('now'));
@@ -57,6 +57,17 @@ CREATE INDEX IF NOT EXISTS idx_entity_type ON entity(type);
 CREATE INDEX IF NOT EXISTS idx_entity_hash ON entity(hash);
 CREATE INDEX IF NOT EXISTS idx_entity_previous_hash ON entity(previous_hash);
 CREATE INDEX IF NOT EXISTS idx_entity_updated ON entity(updated_at);
+
+-- Integrity-carrying (not performance): one Core Transaction per Billy
+-- transaction — `refs.billy` is the Billy transactions.uid a belief
+-- snapshot drains from, so a raced double-mint fails here with
+-- IntegrityError instead of silently duplicating the snapshot (the
+-- idx_event_verdict_identity precedent). Entities without a billy ref
+-- stay out of the index entirely (IS NOT NULL guard). See
+-- docs/database-indexes.md.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_entity_refs_billy
+ON entity(json_extract(data, '$.refs.billy'))
+WHERE json_extract(data, '$.refs.billy') IS NOT NULL;
 
 -- ============================================================================
 -- USER RELATION TABLE (Engagement signals with time horizon)

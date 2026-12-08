@@ -63,6 +63,18 @@
           "type": ["string", "null"],
           "description": "Additional notes or context",
           "examples": ["Monthly recurring expense", null]
+        },
+        "refs": {
+          "type": "object",
+          "description": "External-system identity refs. Billy remains transaction state-truth; the Core entity is the drain-time belief snapshot (public/unscoped by default, never triage).",
+          "properties": {
+            "billy": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "description": "Billy transactions.uid — the source-of-truth row this belief snapshot drains from. Enforced unique (partial unique index) so double-minting is impossible."
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": ["amount", "currency", "transaction_date", "account", "author"]
