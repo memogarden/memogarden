@@ -11,10 +11,14 @@ Supports statement row extraction for the transaction reconciliation workflow:
     Idempotent by default (skips artifacts already carrying `"tables"` unless
     `--force` is supplied).
   - Accuracy verification (`--audit`, `--audit-json`, `--sample-md`): runs
-    `row_extractor.audit_tables` across the statement corpus, summarizes
-    checksum verification and anomalies by product family, prints every failing
-    statement in full, and generates a markdown gold-sample audit pack for
-    operator eyeball review against source PDFs.
+    `row_extractor.audit_tables` across the statement corpus — preferring each
+    artifact's STORED `tables[]` (what reconciliation consumes; stable under
+    PDF-verified repairs, recorded as `audit_source: "stored"`) and falling
+    back to a fresh `extract_tables` preview when no tables are stored yet
+    (`audit_source: "fresh"`) — summarizes checksum verification and anomalies
+    by product family, prints every failing statement in full, and generates a
+    markdown gold-sample audit pack for operator eyeball review against
+    source PDFs.
   - Missing-docling recovery (`--convert-missing`): locates the source PDF via
     `source.file_uuid` (following `superseded_by`) or `source.sha256`, converts
     it via the docling worker, persists a Soil `Document` fact, and extracts
@@ -499,6 +503,7 @@ def process_statements(
 
         tables: list[dict[str, Any]] | None = None
         audit: dict[str, Any] | None = None
+        audit_source: str | None = None
 
         if doc is None:
             action = "missing_docling"
@@ -528,10 +533,22 @@ def process_statements(
                 )
                 if skip_write:
                     action = "skipped"
-                    tables = existing_tables if (apply_mode and existing_tables is not None) else extracted
+                    if existing_tables is not None:
+                        # Stored `tables[]` are what reconciliation consumes —
+                        # audit them instead of a fresh re-extraction so the
+                        # audit stays stable under PDF-verified repairs (a
+                        # still-fused docling grid would otherwise reproduce
+                        # the pre-repair rows). Fresh extraction remains the
+                        # backfill preview for artifacts without stored tables.
+                        tables = existing_tables
+                        audit_source = "stored"
+                    else:
+                        tables = extracted
+                        audit_source = "fresh"
                 else:
                     action = "pending_update" if apply_mode else "would_update"
                     tables = extracted
+                    audit_source = "fresh"
                     pending_updates.append((artifact_uuid, extracted))
                 if run_audit:
                     audit = row_extractor.audit_tables(
@@ -559,6 +576,7 @@ def process_statements(
             "extraction_engine": ext.get("engine"),
             "docling_source": source_kind,
             "docling_doc_uuid": doc_uuid,
+            "audit_source": audit_source,
             "had_existing_tables": had_existing,
             "action": action,
             "total_tables": total_tables,
@@ -631,6 +649,7 @@ def summarize_results(records: list[dict[str, Any]]) -> dict[str, Any]:
     status_counts: Counter[str] = Counter()
     action_counts: Counter[str] = Counter()
     anomaly_counts: Counter[str] = Counter()
+    audit_source_counts: Counter[str] = Counter()
     by_family: dict[str, dict[str, Any]] = {}
 
     total_tables = 0
@@ -671,12 +690,15 @@ def summarize_results(records: list[dict[str, Any]]) -> dict[str, Any]:
                 fstat[st] += 1
             checks_passed += audit.get("checks_passed", 0)
             checks_failed += audit.get("checks_failed", 0)
-            anoms = audit.get("anomalies") or []
-            if anoms:
-                statements_with_anomalies += 1
-                fstat["anomalies"] += len(anoms)
-                for a in anoms:
-                    anomaly_counts[a.get("kind") or "unknown"] += 1
+        anoms = audit.get("anomalies") or []
+        if anoms:
+            statements_with_anomalies += 1
+            fstat["anomalies"] += len(anoms)
+            for a in anoms:
+                anomaly_counts[a.get("kind") or "unknown"] += 1
+
+        if rec.get("audit_source"):
+            audit_source_counts[rec["audit_source"]] += 1
 
     ordered_families: dict[str, dict[str, Any]] = {}
     for fam in PRODUCT_FAMILY_ORDER:
@@ -703,6 +725,10 @@ def summarize_results(records: list[dict[str, Any]]) -> dict[str, Any]:
         },
         "checks_passed": checks_passed,
         "checks_failed": checks_failed,
+        "audit_sources": {
+            "stored": audit_source_counts.get("stored", 0),
+            "fresh": audit_source_counts.get("fresh", 0),
+        },
         "statements_with_anomalies": statements_with_anomalies,
         "total_anomalies": sum(anomaly_counts.values()),
         "anomaly_counts": dict(sorted(anomaly_counts.items(), key=lambda kv: (-kv[1], kv[0]))),
@@ -758,6 +784,11 @@ def format_audit_report(
         f"Tables={summary['total_tables']}, Rows={summary['total_rows']}"
     )
     lines.append(
+        "Audit input: stored tables[]="
+        f"{summary['audit_sources']['stored']} (what reconciliation consumes), "
+        f"fresh extraction={summary['audit_sources']['fresh']} (backfill preview)"
+    )
+    lines.append(
         "Docling sources: "
         + ", ".join(f"{k}={v}" for k, v in summary["docling_sources"].items())
     )
@@ -798,6 +829,7 @@ def format_audit_report(
             lines.append(
                 f"  - {rec['uuid']} | {rec['label']} | {rec['product_family']} | "
                 f"period={rec['inferred_period']} | source={rec['docling_source']} | "
+                f"audit_src={rec.get('audit_source') or '?'} | "
                 f"passed={audit['checks_passed']} failed={audit['checks_failed']}"
             )
             for fail in audit.get("failures") or []:
@@ -1111,6 +1143,9 @@ def render_sample_markdown(
         f"({pass_rate_checked:.1f}% pass of {checked} checked; {pass_rate_all:.1f}% of all; "
         f"{fail_rate_checked:.1f}% fail of checked)",
         f"- Check assertions: **{summary['checks_passed']}** passed, **{summary['checks_failed']}** failed",
+        f"- Audit input: **{summary['audit_sources']['stored']}** artifact(s) audited from stored "
+        f"tables[] (what reconciliation consumes), **{summary['audit_sources']['fresh']}** from "
+        "fresh extraction (backfill preview)",
         "",
         "## 1. Corpus Summary",
         "",
@@ -1190,7 +1225,8 @@ def render_sample_markdown(
                 f"- **Institution**: `{rec['institution']}` | **Inferred period**: `{rec['inferred_period']}`",
                 f"- **Docling source**: `{rec['docling_source']}` (`{rec['docling_doc_uuid']}`)",
                 f"- **Audit**: `fail` (passed={audit['checks_passed']}, failed={audit['checks_failed']}, "
-                f"tables={rec['total_tables']}, rows={rec['total_rows']})",
+                f"tables={rec['total_tables']}, rows={rec['total_rows']}; "
+                f"audit input: `{rec.get('audit_source') or '?'}`)",
                 "",
                 "**Discrepancy payload:**",
                 "```json",
@@ -1257,7 +1293,8 @@ def render_sample_markdown(
                 f"artifact engine `{rec['extraction_engine']}`)",
                 f"- **Audit status**: `{audit.get('status', 'not-run')}` "
                 f"(checks passed={audit.get('checks_passed', 0)}, failed={audit.get('checks_failed', 0)}, "
-                f"tables={rec['total_tables']}, rows={rec['total_rows']})",
+                f"tables={rec['total_tables']}, rows={rec['total_rows']}; "
+                f"audit input: `{rec.get('audit_source') or '?'}`)",
             ])
             rec_tables = rec.get("_tables") or []
             if not rec_tables:
