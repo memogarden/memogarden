@@ -12,7 +12,7 @@
 > index existing; the unique indexes below are the one partial exception
 > (they enforce integrity, not performance — see §Integrity).
 
-## core.db — declared in `schemas/sql/core.sql` (17)
+## core.db — declared in `schemas/sql/core.sql` (18)
 
 | index | table/columns | kind |
 |---|---|---|
@@ -32,6 +32,7 @@
 | `idx_providers_due` | providers(enabled, next_due_at) | index |
 | `idx_provider_runs_provider` | provider_runs(provider_name, started_at DESC) | index |
 | `idx_provider_runs_single_flight` | provider_runs(provider_name, account_id) WHERE status = 'running' | **partial UNIQUE** |
+| `idx_entity_refs_billy` | entity(json_extract(data, '$.refs.billy')) WHERE json_extract(data, '$.refs.billy') IS NOT NULL | **partial UNIQUE** |
 | `idx_provider_accounts_due` | provider_accounts(provider_name, status, next_due_at) | index |
 
 Plus derived/infra objects (declared, from the change-feed batch, system#12):
@@ -67,11 +68,14 @@ handled by the search ladder's live re-check, not by an AU trigger).
 
 ## Integrity-carrying unique indexes
 
-The two partial UNIQUE indexes are the only index-shaped objects whose
+The three partial UNIQUE indexes are the only index-shaped objects whose
 absence changes behavior rather than speed:
 
 - `idx_provider_runs_single_flight` — one running row per
   (provider, account); the DB-level half of provider single-flight.
+- `idx_entity_refs_billy` (2026-12-08) — one Core Transaction per Billy
+  transaction: `refs.billy` is the Billy transactions.uid a belief
+  snapshot drains from; double-minting fails with IntegrityError.
 - `idx_event_verdict_identity` (system#5, 2026-11-27) — one Event verdict
   fact per live event entity:
   `item(json_extract(data,'$.event_uuid')) WHERE _type='Event'
