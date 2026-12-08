@@ -95,6 +95,12 @@ PERIOD_PATTERNS = (
     ("as-at", re.compile(
         r"as at\s+(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE
         + r")\.?\s+(?P<year>\d{4})", re.I)),
+    # "Statement Date ... 12 NOV 2021" / "STATEMENT PRINTED ON 20 Mar 2020"
+    # (card/credit-line closing stamps — the closing month is the period).
+    ("statement-date", re.compile(
+        r"(?:statement\s+date|statement\s+printed\s+on)\b[^0-9\n]{0,40}"
+        r"(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE + r")\.?\s+(?P<year>\d{4})",
+        re.I)),
     # "01 Nov 2026 to 30 Nov 2026" (statement/billing period ranges) —
     # the END month wins.
     ("range-end", re.compile(
@@ -102,6 +108,28 @@ PERIOD_PATTERNS = (
         r"(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE
         + r")\.?\s+(?P<year>\d{4})", re.I)),
 )
+
+# Markdown row-split fallback (runs only after every PERIOD_PATTERN
+# missed): the docling MARKDOWN rendering of some statements (UOB card
+# months, DBS Cashline) puts the statement-date label and its value in
+# DIFFERENT table rows/cells — day on one row, MON YEAR on the next —
+# a gap the one-line pattern cannot span (it forbids \n). The label row
+# plus its next 1-3 meaningful lines are searched for the complementary
+# parts (_period_markdown_statement_date). Due-date rows are never
+# candidates nor complements.
+_MD_LABEL = re.compile(
+    r"statement\s+(?:date|summary)|statement\s+printed\s+on", re.I)
+_MD_DUE_DATE = re.compile(r"due\s+date", re.I)
+_MD_SEP_LINE = re.compile(r"^\s*\|[\s:|-]+\|\s*$")
+_MD_DAY_CELL = re.compile(r"^\s*(?P<day>\d{1,2})\s*$", re.I)
+_MD_DAY_MON_CELL = re.compile(
+    r"^\s*(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE + r")\.?\s*$", re.I)
+_MD_MON_YEAR_CELL = re.compile(
+    r"^\s*(?P<mon>" + _MONTH_RE + r")\.?\s+(?P<year>20\d{2})\s*$", re.I)
+_MD_YEAR_CELL = re.compile(r"^\s*(?P<year>20\d{2})\s*$", re.I)
+_MD_FULL_DATE = re.compile(
+    r"(?<!\d)(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE
+    + r")\.?\s+(?P<year>20\d{2})(?!\w)", re.I)
 
 
 def _structure(content: str) -> dict:
@@ -144,20 +172,203 @@ def _institution(text: str) -> tuple:
     return None, []
 
 
+def _month_num(mon: str) -> int | None:
+    """Month name (abbreviation or full word, any case) → 1-12; None if
+    not a month. The single mapping for every period extractor below."""
+    m = mon.lower()
+    return next((i + 1 for i, m0 in enumerate(_MONTHS) if m.startswith(m0)),
+                None)
+
+
 def _period(text: str) -> tuple:
     """Issue period YYYY-MM from content; returns (period, evidence).
 
-    Both patterns share their group layout (end month = group 2, end
-    year = group 3); evidence names which pattern matched.
+    PERIOD_PATTERNS run in priority order (as-at, one-line
+    statement-date, range-end; evidence names which matched). When all
+    three miss, a markdown fallback reassembles statement dates whose
+    label and value the MARKDOWN rendering split across table rows.
     """
     for name, pat in PERIOD_PATTERNS:
         m = pat.search(text)
         if m:
-            mon = m.group("mon").lower()
-            year = int(m.group("year"))
-            mm = next(i + 1 for i, m0 in enumerate(_MONTHS)
-                      if mon.startswith(m0))
-            return f"{year}-{mm:02d}", [f"{name}: {m.group(0)[:60]}"]
+            mm = _month_num(m.group("mon"))
+            if mm is not None:
+                year = int(m.group("year"))
+                return f"{year}-{mm:02d}", [f"{name}: {m.group(0)[:60]}"]
+    return _period_markdown_statement_date(text)
+
+
+def _md_cells(line: str) -> list | None:
+    """Pipe cells of a markdown table row (stripped), else None for
+    non-row lines."""
+    s = line.strip()
+    if not s.startswith("|"):
+        return None
+    return [c.strip() for c in s.strip("|").split("|")]
+
+
+def _md_period(
+    day_s: str, mon_s: str, year_s: str, combined: str,
+) -> tuple | None:
+    """Validated (YYYY-MM, evidence) from recombined date parts, else
+    None (day/month must actually be one)."""
+    mm = _month_num(mon_s)
+    day = int(day_s)
+    if mm is None or not 1 <= day <= 31:
+        return None
+    return (f"{int(year_s)}-{mm:02d}",
+            [f"statement-date-md: {combined!r}"[:60]])
+
+
+def _period_markdown_statement_date(text: str) -> tuple:
+    """Statement period from a date split across markdown table rows.
+
+    Earliest label row that reassembles a date wins (the _institution
+    earliest-offset convention). The shapes (label row on top):
+      | Statement Summary                 | 12        |
+      | Statement Date Total Credit Limit | NOV 2026  |  day + MON YEAR
+      | Statement Summary                 | 12 JAN    |
+      | Statement Date Total Credit Limit | 2022      |  DD MON + YEAR
+      | CASHLINE ACCOUNT NO | STATEMENT PRINTED ON | CREDIT LIMIT |
+      | 082-489134-0        | 21 Apr 2019           | S$5,750.00   |
+    (label-only row: the full date sits in a cell of the value row
+    below it). Returns (None, []) when nothing reassembles.
+    """
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if not _MD_LABEL.search(line):
+            continue
+        # The due-date guard is PER-CELL, not per-line: the Cashline
+        # header row legitimately carries 'PAYMENT DUE DATE' in ANOTHER
+        # column than the statement-date stamp; only rows whose own
+        # date-bearing cell is a due-date cell are rejected.
+        cells = _md_cells(line) or []
+        # Date segments carried by the label ROW. When a statement-date
+        # label cell exists, only cells AFTER it are scanned — the shape
+        # '| Statement Date | 13 | MAR 2022 |' puts the day and MON YEAR
+        # in the cells following the label, and scanning the whole row
+        # indiscriminately would lose the day→MON YEAR pairing.
+        label_col = None
+        for idx, c in enumerate(cells):
+            if _MD_LABEL.search(c) and not _MD_DUE_DATE.search(c):
+                label_col = idx
+                break
+        scan_cells = cells[label_col + 1:] if label_col is not None else cells
+        parts = []  # partial date segments carried by the label row
+        for c in scan_cells:
+            if _MD_DUE_DATE.search(c):
+                continue
+            m = _MD_DAY_CELL.match(c)
+            if m:
+                parts.append((m.group("day"), None))
+                continue
+            m = _MD_DAY_MON_CELL.match(c)
+            if m:
+                parts.append((m.group("day"), m.group("mon")))
+                continue
+            m = _MD_MON_YEAR_CELL.match(c)
+            if m:
+                parts.append((None, (m.group("mon"), m.group("year"))))
+        if cells and label_col is None:
+            # no statement-date cell on this line at all (the label hit
+            # came from a due-date cell) — not a candidate row
+            continue
+        window = []  # next 1-3 meaningful lines (blank/sep/due skipped)
+        for nxt in lines[i + 1:]:
+            s = nxt.strip()
+            if not s or _MD_SEP_LINE.match(nxt):
+                continue
+            nxt_cells = _md_cells(nxt)
+            if nxt_cells and all(_MD_DUE_DATE.search(c) for c in nxt_cells if c):
+                continue
+            if _MD_DUE_DATE.search(nxt) and not nxt_cells:
+                continue
+            window.append(nxt)
+            if len(window) == 3:
+                break
+        # When the label row IS a full header (Cashline shape), pick the
+        # value cell sitting under the statement-date LABEL column rather
+        # than the first full date anywhere on the row (which would grab
+        # the PAYMENT DUE DATE value, '16 May 2019').
+        for day_s, mon_s in parts:
+            if day_s is None:
+                continue  # MON YEAR segment — pairs with a day segment
+            # Same-row completion first: day from one cell, MON YEAR from
+            # the next ('| Statement Date | 13 | MAR 2022 |').
+            if mon_s is None:
+                my = next((p[1] for p in parts
+                           if p[0] is None and p[1] is not None), None)
+                if my is not None:
+                    got = _md_period(day_s, my[0], my[1],
+                                     f"{day_s} {my[0]} {my[1]}")
+                    if got:
+                        return got
+            for nxt in window:
+                row_cells = _md_cells(nxt) or []
+                candidates = []
+                if label_col is not None and label_col < len(row_cells):
+                    candidates.append(row_cells[label_col])
+                candidates.extend(row_cells)
+                for c in candidates:
+                    if _MD_DUE_DATE.search(c):
+                        continue
+                    if mon_s is None:
+                        m = _MD_MON_YEAR_CELL.match(c)
+                        if m:
+                            got = _md_period(
+                                day_s, m.group("mon"), m.group("year"),
+                                f"{day_s} {m.group('mon')} "
+                                f"{m.group('year')}")
+                            if got:
+                                return got
+                    else:
+                        m = _MD_YEAR_CELL.match(c)
+                        if m:
+                            got = _md_period(
+                                day_s, mon_s, m.group("year"),
+                                f"{day_s} {mon_s} {m.group('year')}")
+                            if got:
+                                return got
+        if not parts and label_col is None and not cells:
+            # Text-flow shape (no markdown table): 'Statement Date' as a
+            # bare prose line, the date reassembling from the next 1–3
+            # non-empty prose lines ('12 DEC 2022' split by blank lines).
+            prose = []
+            for nxt in lines[i + 1:]:
+                s = nxt.strip()
+                if not s or _MD_SEP_LINE.match(nxt) or s.startswith("|"):
+                    continue
+                if _MD_DUE_DATE.search(s):
+                    continue
+                prose.append(s)
+                if len(prose) == 3:
+                    break
+            joined = " ".join(prose)
+            m = _MD_FULL_DATE.search(joined)
+            if m:
+                got = _md_period(m.group("day"), m.group("mon"),
+                                 m.group("year"), m.group(0))
+                if got:
+                    return got
+            continue
+        if not parts and label_col is not None:
+            # label-only row (Cashline): the full date sits in the value
+            # cell directly UNDER the statement-date label column
+            for nxt in window:
+                row_cells = _md_cells(nxt)
+                if row_cells is None or label_col >= len(row_cells):
+                    continue
+                c = row_cells[label_col]
+                if _MD_DUE_DATE.search(c):
+                    continue
+                m = _MD_FULL_DATE.match(c.strip())
+                if not m:
+                    m = _MD_FULL_DATE.search(c)
+                if m:
+                    got = _md_period(m.group("day"), m.group("mon"),
+                                     m.group("year"), m.group(0).strip())
+                    if got:
+                        return got
     return None, []
 
 

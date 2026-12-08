@@ -238,3 +238,106 @@ class TestC1TagsAndEdges:
         assert r["structure"] == {"tables": 0, "transaction_tables": 0,
                                   "transaction_rows": 0}
         assert r["institution"] is None and r["period"] is None
+
+
+class TestStatementDatePeriod:
+    """`statement-date` sits between `as-at` and `range-end` in PERIOD_PATTERNS."""
+
+    def test_uob_credit_card_statement_date_in_markdown_table(self):
+        r = classify(
+            "UOB\n\nMR NG JUN SIANG\n\n## Credit Card(s) Statement\n\n"
+            "## Statement Summary\n\n"
+            "| Statement Date | 12 NOV 2021 |\n"
+            "|---|---|\n"
+            "| Total Credit Limit | SGD 5,000.00 |\n"
+        )
+        assert r["doc_class"] == "statement"
+        assert r["period"] == "2021-11"
+
+    def test_dbs_cashline_statement_printed_on(self):
+        r = classify(
+            "## Cashline\n\nStatement of Account\n\n"
+            "STATEMENT PRINTED ON 20 Mar 2020\n\n"
+            "CASHLINE ACCOUNT NO 082-489134-0\n\n"
+            "CREDIT LIMIT S$5,750.00\n"
+        )
+        assert r["doc_class"] == "statement"
+        assert r["period"] == "2020-03"
+
+    def test_as_at_wins_over_statement_date(self):
+        r = classify(
+            "DBS\n\n## Consolidated Statement\n\n"
+            "Account Summary as at 30 Oct 2026\n\n"
+            "Statement Date 12 NOV 2026\n"
+        )
+        assert r["period"] == "2026-10"
+
+    def test_range_end_still_wins_when_no_statement_date_present(self):
+        r = classify(
+            "Senoko\n\n## ELECTRICITY TAX INVOICE\n\n"
+            "Billing Period 14 Sep 2026 to 1 Oct 2026\n\n"
+            "Total Amount Due $82.02\n\nInvoice No. INV0006714982\n"
+        )
+        assert r["period"] == "2026-10"
+
+    def test_uob_markdown_split_day_then_month_year(self):
+        """36/371 corpus shape: the MARKDOWN rendering puts the day on
+        the summary row and MON YEAR on the next row — the one-line
+        pattern cannot span rows, so the markdown fallback reassembles
+        the date (PERSONAL CREDIT CARD STATEMENT_202611 et al.)."""
+        r = classify(
+            "UOB\n\nMR NG JUN SIANG\n\n## Credit Card(s) Statement\n\n"
+            "## Statement Summary\n\n"
+            "| Statement Summary                 | 12        |\n"
+            "| Statement Date Total Credit Limit | NOV 2026  |\n"
+        )
+        assert r["doc_class"] == "statement"
+        assert r["period"] == "2026-11"
+        assert "statement-date-md" in r["evidence"][-1]
+
+    def test_uob_markdown_split_day_month_then_year(self):
+        """Variant split (PERSONAL CREDIT CARD STATEMENT_202201): day MON
+        on the summary row, bare YEAR on the next row."""
+        r = classify(
+            "UOB\n\nMR NG JUN SIANG\n\n## Credit Card(s) Statement\n\n"
+            "## Statement Summary\n\n"
+            "| Statement Summary                 | 12 JAN    |\n"
+            "| Statement Date Total Credit Limit | 2022      |\n"
+        )
+        assert r["doc_class"] == "statement"
+        assert r["period"] == "2022-01"
+
+    def test_dbs_cashline_markdown_two_row_header_value(self):
+        """Cashline MARKDOWN shape: the label row and the value row are
+        adjacent lines; the printed-on date sits in the value row's cell
+        under the STATEMENT PRINTED ON label."""
+        r = classify(
+            "## Cashline\n\nStatement of Account\n\n"
+            "| CASHLINE ACCOUNT NO   | STATEMENT PRINTED ON   | "
+            "CREDIT LIMIT | AVAILABLE BALANCE |\n"
+            "| 082-489134-0          | 21 Apr 2019            | "
+            "S$5,750.00   | S$5,750.00        |\n"
+        )
+        assert r["period"] == "2019-04"
+
+    def test_as_at_wins_over_markdown_split(self):
+        """The PERIOD_PATTERNS loop still runs first: an as-at date wins
+        even when a row-split statement-date shape is present."""
+        r = classify(
+            "DBS\n\n## Consolidated Statement\n\n"
+            "Account Summary as at 30 Oct 2026\n\n"
+            "| Statement Summary                 | 12        |\n"
+            "| Statement Date Total Credit Limit | NOV 2026  |\n"
+        )
+        assert r["period"] == "2026-10"
+
+    def test_markdown_split_without_complement_stays_none(self):
+        """A label row whose partial day never finds its complement (and
+        no pattern matches) leaves the period honestly None."""
+        r = classify(
+            "UOB\n\nMR NG JUN SIANG\n\n## Credit Card(s) Statement\n\n"
+            "## Statement Summary\n\n"
+            "| Statement Summary                 | 12        |\n"
+            "| Statement Date Total Credit Limit | SGD 5,000  |\n"
+        )
+        assert r["period"] is None

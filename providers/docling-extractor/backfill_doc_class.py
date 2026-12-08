@@ -1,24 +1,30 @@
 """One-shot backfill / migration: stamp every live Artifact with the
 current doc_class rules.
 
-Stage-2 v2 (register C1, amends A2 — provisional). Two modes:
+Stage-2 v2 (register C1, amends A2 — provisional). Three modes:
 
-  default      — classify artifacts LACKING a doc_class (the
-                 classify-at-arrival path covers new ones); v2 stamp
-                 shape, no `category` key.
-  --reclassify — MIGRATION to v2: re-stamp every live artifact (v1
-                 `mixed` retirement, `category` removal, structure/
-                 institution/period tags). Existing
-                 data.classification.review verdicts are PRESERVED —
-                 content is unchanged, so a prior human review verdict
-                 stays valid; everything else in the classification
-                 block is recomputed.
-  --dry        — report only, no writes.
+  default              — classify artifacts LACKING a doc_class (the
+                         classify-at-arrival path covers new ones); v2 stamp
+                         shape, no `category` key.
+  --reclassify         — MIGRATION to v2: re-stamp every live artifact (v1
+                         `mixed` retirement, `category` removal, structure/
+                         institution/period tags). Existing
+                         data.classification.review verdicts are PRESERVED —
+                         content is unchanged, so a prior human review verdict
+                         stays valid; everything else in the classification
+                         block is recomputed.
+  --statements-refresh — refresh ONLY live Artifacts with doc_class == 'statement'
+                         in place: updates classification.{period,structure,
+                         institution,confidence,evidence,classified_at} while
+                         preserving doc_class, method, review, and all other
+                         keys. Skips unchanged period+structure (idempotent).
+  --dry                — report only, no writes.
 
 Idempotent: artifacts already carrying classification.method matching
-the current rules version are skipped in both modes — reruns are safe.
+the current rules version are skipped in default/--reclassify modes;
+--statements-refresh skips when period and structure are unchanged.
 
-    python backfill_doc_class.py [--dry] [--reclassify]
+    python backfill_doc_class.py [--dry] [--reclassify | --statements-refresh]
 """
 
 from __future__ import annotations
@@ -51,9 +57,71 @@ def _v2_stamp(verdict: dict, now: str, review: dict | None) -> dict:
     return stamp
 
 
+def _statements_refresh(rows, core, now: str, dry: bool) -> None:
+    """Refresh classification.period/structure for live `statement`
+    artifacts in place — doc_class, method, review, content, tables and
+    every other data key are left untouched."""
+    stats: dict[str, int] = {}
+    period_moves: dict[str, int] = {}
+    row_moves: dict[str, int] = {}
+    reviewed_kept = 0
+    considered = 0
+    for row in rows:
+        data = json.loads(row["data"]) if row["data"] else {}
+        if data.get("doc_class") != "statement":
+            continue
+        current = data.get("classification") or {}
+        verdict = doc_class.classify(data.get("content") or "")
+        old_period = current.get("period")
+        old_rows = (current.get("structure") or {}).get("transaction_rows")
+        if (verdict["period"] == old_period
+                and verdict["structure"] == current.get("structure")):
+            continue  # idempotent: period+structure unchanged, no churn
+        if current.get("review") is not None:
+            reviewed_kept += 1
+        current["period"] = verdict["period"]
+        current["structure"] = verdict["structure"]
+        current["institution"] = verdict["institution"]
+        current["confidence"] = verdict["confidence"]
+        current["evidence"] = verdict["evidence"]
+        current["classified_at"] = now
+        current.setdefault("method", RULES_METHOD)  # preserved if present
+        data["classification"] = current
+        considered += 1
+        stats[verdict["doc_class"]] = stats.get(verdict["doc_class"], 0) + 1
+        key = f"{old_period} -> {verdict['period']}"
+        period_moves[key] = period_moves.get(key, 0) + 1
+        new_rows = verdict["structure"]["transaction_rows"]
+        key = f"{old_rows} -> {new_rows}"
+        row_moves[key] = row_moves.get(key, 0) + 1
+        if dry:
+            continue
+        core.entity.update_data(row["uuid"], data)
+
+    mode = "DRY" if dry else "WET"
+    print(f"{mode} (statements-refresh): {considered} statement artifact(s) "
+          f"{'would be' if dry else 'were'} refreshed; "
+          f"stats: {json.dumps(stats, sort_keys=True)}")
+    print(f"review stamps preserved: {reviewed_kept}")
+    print("period transitions:")
+    for key, n in sorted(period_moves.items(), key=lambda kv: -kv[1]):
+        print(f"  {key}: {n}")
+    print("transaction_rows transitions:")
+    for key, n in sorted(row_moves.items(), key=lambda kv: -kv[1]):
+        print(f"  {key}: {n}")
+    if not dry and considered:
+        print("note: entity_fts re-indexed every updated artifact via the "
+              "AU trigger — expect a catch-up delay on the search plane.")
+
+
 def main() -> None:
     dry = "--dry" in sys.argv
     reclassify = "--reclassify" in sys.argv
+    refresh = "--statements-refresh" in sys.argv
+    if reclassify and refresh:
+        print("error: --reclassify and --statements-refresh are "
+              "mutually exclusive", file=sys.stderr)
+        sys.exit(2)
     stats: dict[str, int] = {}
     transitions: dict[str, int] = {}
     reviewed_kept = 0
@@ -66,6 +134,9 @@ def main() -> None:
             "SELECT uuid, data FROM entity WHERE type = 'Artifact' "
             "AND superseded_by IS NULL"
         ).fetchall()
+        if refresh:
+            _statements_refresh(rows, core, now, dry)
+            return
         for row in rows:
             data = json.loads(row["data"]) if row["data"] else {}
             current = data.get("classification") or {}
