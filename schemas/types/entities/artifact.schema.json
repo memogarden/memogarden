@@ -79,7 +79,7 @@
                     "row_key": {
                       "type": "string",
                       "pattern": "^[0-9a-z]{3}$",
-                      "description": "3-char base36 content hash of canonical date|desc-normalized|amount-2dp|direction|currency. Genuine duplicate rows share one row_key; hash collisions on distinct canonical strings are salt-bumped."
+                      "description": "3-char base36 content hash of canonical date|desc-normalized|amount-2dp|direction|currency. Duplicate rows within a table and hash collisions receive deterministic #1, #2, ... salts so every row has a unique address within its table."
                     },
                     "ord": {
                       "type": "integer",
