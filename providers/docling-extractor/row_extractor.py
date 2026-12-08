@@ -436,6 +436,24 @@ def _parse_amount(cell: str) -> tuple[float | None, bool, str | None, bool]:
     return val, is_cr, cur_override, False
 
 
+_FIRST_AMT_RE = re.compile(r"\d[\d,]*\.\d{2}")
+
+
+def _first_amount(cell: str) -> float | None:
+    """First monetary figure anywhere inside a (possibly fused) cell.
+
+    Scans for `\\d[\\d,]*\\.\\d{2}` and returns the FIRST match as a
+    comma-stripped float, or None when the cell holds no figure. Used as a
+    fallback when `_parse_amount` rejects a cell that docling fused from two
+    source lines (e.g. `'1,765.38 0.30 CR'` = previous balance + a lost row's
+    movement).
+    """
+    m = _FIRST_AMT_RE.search(_norm_cell(cell))
+    if m is None:
+        return None
+    return round(float(m.group(0).replace(",", "")), 2)
+
+
 def _is_banner_row(cells: list[str]) -> bool:
     non_empty = [c for c in cells if c]
     if len(non_empty) >= 2 and len(set(non_empty)) == 1:
@@ -870,8 +888,26 @@ def audit_tables(
                     date_cell = _norm_cell(rc[cols["post_date"]])
                 if "previous balance" in joined:
                     v, v_cr, _, _ = _parse_amount(rc[amt_idx])
+                    fused_fallback = False
+                    if v is None:
+                        # Docling may fuse the PREVIOUS BALANCE summary line
+                        # with a following transaction row into one grid cell
+                        # (e.g. '1,765.38 0.30 CR' = prev balance + a lost
+                        # 0.30 CR movement). The trailing CR belongs to the
+                        # lost row, so the first figure seeds the prev balance
+                        # un-negated.
+                        v = _first_amount(rc[amt_idx])
+                        if v is not None:
+                            fused_fallback = True
+                            anomalies.append({
+                                "kind": "fused_prev_balance_cell",
+                                "table_ord": idx,
+                                "raw_cells": rc,
+                            })
                     if v is not None:
-                        card_prev_bal = -v if v_cr else v
+                        card_prev_bal = (
+                            -v if (v_cr and not fused_fallback) else v
+                        )
                         card_cum_net = seg_net  # reset for new card section
                     continue
                 if "closing balance" in joined:
