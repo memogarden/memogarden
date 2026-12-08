@@ -75,6 +75,7 @@ from system.soil import Fact, generate_soil_uuid, get_soil
 from system.soil.database import create_email_item
 
 import doc_class
+import row_extractor
 
 HOME = Path.home()
 WATCH_DIR = Path(os.environ.get("DOCLING_WATCH_DIR", HOME / "Documents"))
@@ -498,6 +499,12 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
             "truncated": truncated,
         },
     }
+    if verdict["doc_class"] == "statement" and resp.get("document"):
+        artifact_data["tables"] = row_extractor.extract_tables(
+            resp["document"],
+            period=verdict.get("period"),
+            institution=verdict.get("institution"),
+        )
     with get_core() as core:
         artifact_uuid = core.entity.create(entity_type="Artifact",
                                            data=artifact_data)

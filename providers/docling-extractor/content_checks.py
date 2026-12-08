@@ -162,6 +162,220 @@ def _is_transaction_table(header: list, body: list) -> bool:
     return "withdraw" in " ".join(header).lower()
 
 
+_NON_LEDGER_HEADER_MARKERS = (
+    "interest earned",
+    "credit line",
+    "cash balance",
+    "balance (base currency)",
+    "balance (sgd equivalent)",
+    "balance (s$ equivalent)",
+    "fx, gold, silver",
+    "card name",
+    "minimum payment",
+    "amount due",
+    "amount to pay",
+    "investment limit",
+    "cash rebate",
+    "original amount",
+    "outstanding balance",
+    "type/tranche",
+)
+
+_NON_TX_AMOUNT_WORDS = (
+    "original", "payment", "total", "limit", "due", "to pay",
+)
+
+
+def _header_currency(cells: list[str]) -> str | None:
+    """Infer an ISO 4217 currency code from table header cells."""
+    for cell in cells:
+        up = cell.upper()
+        for cur in _CURRENCIES:
+            if re.search(rf"\b{cur}\b", up):
+                return cur
+        if "S$" in up or "($)" in up:
+            return "SGD"
+    return None
+
+
+def classify_ledger_table(header: list[str], body: list[list[str]]) -> dict | None:
+    """Authoritative per-table transaction-ledger classifier shared by
+    doc_class._structure and row_extractor.extract_tables.
+
+    Accepts normalized cell-text rows (works identically on markdown pipe
+    tables and DoclingDocument JSON grids). Recognizes:
+      - balance_ledger: deposit / savings / SRS / CPFIS tables with a
+        Balance column plus Withdrawal/Deposit columns or BALANCE B/F
+        (including single-side Deposits-only months and multi-row banners).
+      - card_ledger: single-amount credit card, debit card, and credit-line
+        tables with Date + Description/Activity + Amount columns.
+
+    Returns a verdict dict describing kind, consumed banner rows, effective
+    header, currency, and column indices — or None for non-ledger tables.
+    """
+    ncol = max([len(header)] + [len(r) for r in body], default=0)
+    if ncol < 3 or not body:
+        return None
+
+    candidates: list[tuple[int, list[str], list[list[str]]]] = [
+        (0, list(header), body),
+    ]
+    for offset in (1, 2):
+        if len(body) > offset:
+            candidates.append((offset, list(body[offset - 1]), body[offset:]))
+
+    for offset, cand_hdr, rem_body in candidates:
+        if not rem_body:
+            continue
+        hdr = (cand_hdr + [""] * ncol)[:ncol]
+        low = [c.lower().strip() for c in hdr]
+        joined = " ".join(low)
+        if any(marker in joined for marker in _NON_LEDGER_HEADER_MARKERS):
+            continue
+
+        # --- Path 1: balance_ledger (deposit / savings / SRS / CPFIS) ---
+        bal_idx = next(
+            (k for k in range(ncol - 1, -1, -1)
+             if "balance" in low[k] and "description" not in low[k]),
+            None,
+        )
+        has_bf = any(
+            "balance b/f" in c.lower() or "balance brought forward" in c.lower()
+            for r in rem_body for c in r
+        )
+        if bal_idx is None and offset == 0 and has_bf:
+            bf_row = next(
+                r for r in rem_body
+                if any("balance b/f" in c.lower()
+                       or "balance brought forward" in c.lower() for c in r)
+            )
+            for k in range(len(bf_row) - 1, -1, -1):
+                if isinstance(_cell_amount(bf_row[k]), float) or re.search(
+                    r"\d[\d,]*\.\d{2}", bf_row[k]
+                ):
+                    bal_idx = k
+                    break
+
+        w_idx = next((k for k, h in enumerate(low) if "withdraw" in h), None)
+        d_idx = next((k for k, h in enumerate(low) if "deposit" in h), None)
+        has_date = any("date" in h for h in low)
+
+        is_balance_ledger = (
+            bal_idx is not None
+            and (
+                w_idx is not None
+                or (d_idx is not None and has_date)
+                or (has_bf and (has_date or any("description" in h for h in low)))
+            )
+        )
+        if is_balance_ledger:
+            merged_wd = None
+            if w_idx is not None and d_idx == w_idx:
+                merged_wd = w_idx
+                w_idx = None
+                d_idx = None
+            elif w_idx is None and d_idx is None and bal_idx >= 2:
+                w_idx = bal_idx - 2
+                d_idx = bal_idx - 1
+            elif w_idx is not None and d_idx is None and bal_idx - 1 != w_idx:
+                if bal_idx - 1 >= 0:
+                    d_idx = bal_idx - 1
+
+            date_idx = next((k for k, h in enumerate(low) if "date" in h), 0)
+            desc_idx = next(
+                (k for k, h in enumerate(low) if "description" in h),
+                None,
+            )
+            if desc_idx is None:
+                desc_idx = 1 if date_idx == 0 and ncol > 2 else None
+            merged_date_desc = (
+                date_idx if desc_idx is not None and desc_idx == date_idx else None
+            )
+            cur_cells = [
+                hdr[i] for i in (bal_idx, w_idx, d_idx) if i is not None
+            ] + hdr
+            return {
+                "kind": "balance_ledger",
+                "header_rows_consumed": offset,
+                "header": hdr,
+                "ncol": ncol,
+                "currency": _header_currency(cur_cells),
+                "cols": {
+                    "date": date_idx,
+                    "desc": desc_idx,
+                    "merged_date_desc": merged_date_desc,
+                    "withdrawal": w_idx,
+                    "deposit": d_idx,
+                    "merged_wd": merged_wd,
+                    "balance": bal_idx,
+                },
+            }
+
+        # --- Path 2: card_ledger (credit card / debit card / cashline) ---
+        post_date_idx = next(
+            (k for k, h in enumerate(low) if "post date" in h), None
+        )
+        trans_date_idx = next(
+            (k for k, h in enumerate(low) if "trans date" in h), None
+        )
+        plain_date_idx = next(
+            (k for k, h in enumerate(low)
+             if "date" in h and "description" not in h
+             and k not in (post_date_idx, trans_date_idx)),
+            None,
+        )
+        date_idx = (
+            trans_date_idx if trans_date_idx is not None
+            else (plain_date_idx if plain_date_idx is not None else post_date_idx)
+        )
+        desc_indices = [
+            k for k, h in enumerate(low)
+            if ("description" in h or "transaction activity" in h or "activity" in h)
+            and k not in (post_date_idx, plain_date_idx)
+        ]
+        amt_idx = next(
+            (k for k in range(ncol - 1, -1, -1)
+             if "amount" in low[k]
+             and not any(bad in low[k] for bad in _NON_TX_AMOUNT_WORDS)),
+            None,
+        )
+        if date_idx is not None and desc_indices and amt_idx is not None:
+            orig_amt_hdr = hdr[amt_idx]
+            # Split currency-symbol column: ['DATE', 'DESC', 'AMOUNT(S$)', '']
+            # where amt_idx holds '$' and amt_idx + 1 holds the numbers.
+            if amt_idx + 1 < ncol and not hdr[amt_idx + 1].strip():
+                has_right_nums = any(
+                    len(r) > amt_idx + 1
+                    and re.search(r"\d[\d,]*\.\d{2}", r[amt_idx + 1])
+                    and r[amt_idx].strip() in ("", "$", "S$")
+                    for r in rem_body[:12]
+                )
+                if has_right_nums:
+                    amt_idx = amt_idx + 1
+            left_bound = max(
+                k for k in (date_idx, post_date_idx) if k is not None
+            )
+            desc_cols = [
+                k for k in range(left_bound + 1, amt_idx)
+                if k in desc_indices or not low[k]
+            ] or desc_indices
+            return {
+                "kind": "card_ledger",
+                "header_rows_consumed": offset,
+                "header": hdr,
+                "ncol": ncol,
+                "currency": _header_currency([orig_amt_hdr] + hdr),
+                "cols": {
+                    "date": date_idx,
+                    "post_date": post_date_idx,
+                    "desc_cols": desc_cols,
+                    "amount": amt_idx,
+                },
+            }
+
+    return None
+
+
 def _row_skip(row: list, cm: dict) -> bool:
     """Continuation/banner/Total rows don't participate in the chain."""
     joined = " ".join(c.lower() for c in row)

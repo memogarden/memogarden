@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import re
 
-from content_checks import _is_transaction_table, iter_tables
+from content_checks import classify_ledger_table, iter_tables
 
 ENUM = (
     "statement", "overview", "bill", "notice", "policy",
@@ -117,9 +117,10 @@ def _structure(content: str) -> dict:
     tx_rows = 0
     for header, body in iter_tables(content):
         n_tables += 1
-        if _is_transaction_table(header, body):
+        verdict = classify_ledger_table(header, body)
+        if verdict is not None:
             tx_tables += 1
-            tx_rows += len(body)
+            tx_rows += max(0, len(body) - verdict["header_rows_consumed"])
     return {"tables": n_tables, "transaction_tables": tx_tables,
             "transaction_rows": tx_rows}
 

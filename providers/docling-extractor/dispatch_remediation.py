@@ -468,6 +468,9 @@ def rederive_artifact(new_doc_uuid: str, att_uuid: str, old_doc_uuid: str | None
         classification = doc_class.classify(markdown)
         data["content"] = markdown
         data["content_type"] = "text/markdown"
+        # Derived-data invariant: content change without recomputed rows
+        # drops stale `tables` so the artifact surfaces loudly as unextracted.
+        data.pop("tables", None)
         data["doc_class"] = classification["doc_class"]
         data["classification"] = {
             "method": "rules-v2",
