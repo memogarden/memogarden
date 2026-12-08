@@ -58,16 +58,21 @@ CREATE INDEX IF NOT EXISTS idx_entity_hash ON entity(hash);
 CREATE INDEX IF NOT EXISTS idx_entity_previous_hash ON entity(previous_hash);
 CREATE INDEX IF NOT EXISTS idx_entity_updated ON entity(updated_at);
 
--- Integrity-carrying (not performance): one Core Transaction per Billy
--- transaction — `refs.billy` is the Billy transactions.uid a belief
+-- Integrity-carrying (not performance): one live Core Transaction per
+-- Billy transaction — `refs.billy` is the Billy transactions.uid a belief
 -- snapshot drains from, so a raced double-mint fails here with
 -- IntegrityError instead of silently duplicating the snapshot (the
--- idx_event_verdict_identity precedent). Entities without a billy ref
--- stay out of the index entirely (IS NOT NULL guard). See
+-- idx_event_verdict_identity precedent). Scoped to live Transactions
+-- (`type = 'Transaction' AND superseded_by IS NULL`) so superseded
+-- snapshots do not block replacement and non-Transaction rows
+-- short-circuit before `json_extract(data, ...)`. Entities without a
+-- billy ref stay out of the index entirely (`IS NOT NULL` guard). See
 -- docs/database-indexes.md.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_entity_refs_billy
 ON entity(json_extract(data, '$.refs.billy'))
-WHERE json_extract(data, '$.refs.billy') IS NOT NULL;
+WHERE type = 'Transaction'
+  AND superseded_by IS NULL
+  AND json_extract(data, '$.refs.billy') IS NOT NULL;
 
 -- ============================================================================
 -- USER RELATION TABLE (Engagement signals with time horizon)
