@@ -74,7 +74,7 @@ Identity follows the same content-hash convention as fragment ids:
 | `row_key` | Short base36 hash of canonical row string `date|description-normalized|amount-2dp|direction|currency` |
 | Full address | `(artifact_uuid, content_version, ^table_fp, row_key)` |
 
-- Genuinely duplicate rows (same canonical content) share one identity -- they are indistinguishable and inheritance-irrelevant.
+- Duplicate rows within the same table (same canonical content, e.g. two identical same-day transfers or fees) receive deterministic occurrence salts (`#1`, `#2`, ..., mirroring fragment collision bumping) so every row in a table has a strictly unique address for 1:1 row-centric reconciliation completeness, while remaining shift-resistant against inserting or editing unrelated rows.
 - `ord` within a table is display and audit metadata only, never identity.
 
 ### 4.3 Why position is excluded

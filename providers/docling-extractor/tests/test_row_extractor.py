@@ -307,7 +307,7 @@ class TestRowCanonicalAndKey:
         assert c1 == c2 == "2024-05-01|fairprice finest sg|12.50|debit|SGD"
         assert rx.row_canonical(None, "Fee", 1, "debit", "SGD") == "|fee|1.00|debit|SGD"
 
-    def test_genuine_duplicates_share_row_key_and_hash_collisions_salt_bump(self):
+    def test_duplicate_rows_and_hash_collisions_receive_deterministic_occurrence_salts(self):
         # Precomputed 16-bit hash collision in row_canonical space:
         # both "merchant-257" and "merchant-358" hash to "dw0".
         c1 = rx.row_canonical("2024-05-01", "merchant-257", 10.00, "debit", "SGD")
@@ -322,7 +322,8 @@ class TestRowCanonicalAndKey:
                     [["DATE", "DESCRIPTION", "AMOUNT (S$)"]],
                     [
                         ["01 May", "merchant-257", "10.00"],
-                        ["01 May", "  MERCHANT-257  ", "10.00"],  # genuine duplicate
+                        ["01 May", "  MERCHANT-257  ", "10.00"],  # 2nd identical occurrence
+                        ["01 May", "merchant-257", "10.00"],      # 3rd identical occurrence
                         ["01 May", "merchant-358", "10.00"],      # distinct canonical, colliding hash
                     ],
                 ),
@@ -331,13 +332,43 @@ class TestRowCanonicalAndKey:
         tables = rx.extract_tables(doc)
         assert len(tables) == 1
         rows = tables[0]["rows"]
-        assert len(rows) == 3
-        assert [r["ord"] for r in rows] == [0, 1, 2]
-        # Genuine duplicate shares row_key
-        assert rows[0]["row_key"] == rows[1]["row_key"] == "dw0"
+        assert len(rows) == 4
+        assert [r["ord"] for r in rows] == [0, 1, 2, 3]
+        # Every row in the table receives a strictly unique key
+        assert len({r["row_key"] for r in rows}) == len(rows)
+        # 1st, 2nd, 3rd duplicate occurrences receive deterministic #0/#1/#2 salts
+        assert rows[0]["row_key"] == rx.base36_id(c1) == "dw0"
+        assert rows[1]["row_key"] == rx.base36_id(c1, {rows[0]["row_key"]})
+        assert rows[2]["row_key"] == rx.base36_id(c1, {rows[0]["row_key"], rows[1]["row_key"]})
         # Distinct colliding canonical string is deterministically salt-bumped
-        assert rows[2]["row_key"] != rows[0]["row_key"]
-        assert rows[2]["row_key"] == rx.base36_id(c2, {"dw0"})
+        assert rows[3]["row_key"] == rx.base36_id(
+            c2, {rows[0]["row_key"], rows[1]["row_key"], rows[2]["row_key"]}
+        )
+
+        # Inserting an unrelated row earlier in the table leaves duplicate rows' keys unchanged
+        doc_shifted = _doc(
+            ["Statement Date: 31 May 2024"],
+            [
+                _table(
+                    [["DATE", "DESCRIPTION", "AMOUNT (S$)"]],
+                    [
+                        ["01 May", "unrelated coffee shop", "4.50"],
+                        ["01 May", "merchant-257", "10.00"],
+                        ["01 May", "  MERCHANT-257  ", "10.00"],
+                        ["01 May", "merchant-257", "10.00"],
+                        ["01 May", "merchant-358", "10.00"],
+                    ],
+                ),
+            ],
+        )
+        shifted_rows = rx.extract_tables(doc_shifted)[0]["rows"]
+        assert len(shifted_rows) == 5
+        assert len({r["row_key"] for r in shifted_rows}) == len(shifted_rows)
+        assert [r["row_key"] for r in shifted_rows[1:4]] == [
+            rows[0]["row_key"],
+            rows[1]["row_key"],
+            rows[2]["row_key"],
+        ]
 
 
 # ============================================================================

@@ -34,9 +34,10 @@ Design invariants:
       * `table_fp`: 3-char base36 of sha256(header-cells + col-count)[:2],
         collision-bumped within the artifact via a taken set.
       * `row_key`: 3-char base36 of sha256(date|desc-norm|amount-2dp|direction|currency)[:2].
-        Genuine duplicate rows (identical canonical content) share one
-        `row_key`; distinct canonical strings colliding in the 16-bit hash
-        space are deterministically salt-bumped (`#1`, `#2`, ...).
+        Duplicate rows within a table and hash collisions in the 16-bit hash
+        space receive deterministic occurrence salts (`#1`, `#2`, ...) against
+        the table's taken set so every row has a strictly unique `row_key`
+        within its table while remaining shift-resistant against unrelated rows.
   - FX amounts stay as-statemented (statement currency); never re-denominated.
 """
 
@@ -534,7 +535,6 @@ def extract_tables(
         cols = verdict["cols"]
 
         rows_out: list[dict[str, Any]] = []
-        canon_to_key: dict[str, str] = {}
         taken_row_keys: set[str] = set()
 
         for raw0 in data_rows:
@@ -624,12 +624,8 @@ def extract_tables(
                 balance = None
 
             canon = row_canonical(iso_date, desc, amount, direction, cur)
-            if canon in canon_to_key:
-                rkey = canon_to_key[canon]
-            else:
-                rkey = base36_id(canon, taken_row_keys)
-                canon_to_key[canon] = rkey
-                taken_row_keys.add(rkey)
+            rkey = base36_id(canon, taken_row_keys)
+            taken_row_keys.add(rkey)
 
             rows_out.append({
                 "row_key": rkey,
