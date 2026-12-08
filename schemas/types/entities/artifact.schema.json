@@ -48,6 +48,88 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "tables": {
+          "type": "array",
+          "description": "Derived structured transaction tables extracted from document JSON for statement artifacts. Co-versioned with content; absent means unextracted (loud state when content changes without recomputation). Rows are fragments, not entities.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "table_fp": {
+                "type": "string",
+                "pattern": "^[0-9a-z]{3}$",
+                "description": "3-char base36 content fingerprint of header-row cells (or first grid row when headerless) plus column count; collision-bumped within the artifact. Addressed as ^<table_fp>."
+              },
+              "ord": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Display and audit ordinal of this table within the artifact (never identity)."
+              },
+              "page": {
+                "type": ["integer", "null"],
+                "minimum": 1,
+                "description": "1-based page number from document provenance, when available."
+              },
+              "rows": {
+                "type": "array",
+                "description": "Typed transaction rows extracted from this table in display order.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "row_key": {
+                      "type": "string",
+                      "pattern": "^[0-9a-z]{3}$",
+                      "description": "3-char base36 content hash of canonical date|desc-normalized|amount-2dp|direction|currency. Genuine duplicate rows share one row_key; hash collisions on distinct canonical strings are salt-bumped."
+                    },
+                    "ord": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Display and audit ordinal within the table (never identity)."
+                    },
+                    "date": {
+                      "type": ["string", "null"],
+                      "format": "date",
+                      "description": "Transaction date normalized to ISO YYYY-MM-DD (statement period resolves year for DD Mon dates)."
+                    },
+                    "desc": {
+                      "type": "string",
+                      "description": "Whitespace-normalized transaction description as statemented."
+                    },
+                    "amount": {
+                      "type": "number",
+                      "minimum": 0,
+                      "description": "Unsigned transaction amount as statemented (positive magnitude; polarity carried in direction)."
+                    },
+                    "direction": {
+                      "type": "string",
+                      "enum": ["debit", "credit"],
+                      "description": "Cashflow polarity: debit (withdrawal, card charge, fee) or credit (deposit, interest, refund, card repayment)."
+                    },
+                    "balance": {
+                      "type": ["number", "null"],
+                      "description": "Running balance after this row when the table carries a balance column; null on single-amount card/credit-line ledgers."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$",
+                      "description": "ISO 4217 currency code as statemented (FX amounts stay as-statemented)."
+                    },
+                    "raw_cells": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Verbatim normalized cell strings from the source table row for auditability."
+                    }
+                  },
+                  "required": ["row_key", "ord", "date", "desc", "amount", "direction", "currency", "raw_cells"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["table_fp", "ord", "page", "rows"],
+            "additionalProperties": false
+          }
         }
       },
       "required": ["label", "content", "content_type"]
