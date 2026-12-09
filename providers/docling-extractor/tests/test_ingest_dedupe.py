@@ -357,7 +357,8 @@ def test_make_artifact_sha_guard_skips_without_touching_worker(h):
     status, detail = ing.make_artifact(store_path, fact_uuid, sha,
                                        "rel", "probe.pdf", h.triage_uuid())
     assert status == ing.DUP
-    assert "already covers" in detail
+    # the fact's own chain (live) is the most specific guard
+    assert "already minted" in detail
     assert h.conversions == 1  # the worker was never touched
 
 
@@ -401,8 +402,11 @@ def test_cross_provider_file_in_triage_is_reused_not_duplicated(h):
 
 
 def test_cross_scope_file_does_not_block_triage_ingest(h):
-    """memogarden#23: identical bytes in a different scope remain a separate
-    File fact and Artifact chain in Triage."""
+    """memogarden#23 (File-fact layer, untouched by the 2026-12-10 ruling):
+    identical bytes whose only prior presence is a File fact in another
+    scope still mint a separate File fact + chain in Triage. (Artifact-level
+    dedupe would block only on a LIVE same-sha Artifact — none exists here;
+    and File facts deliberately stay within-scope, never globally deduped.)"""
     body = b"%PDF-1.4 separate scope copy"
     sha = hashlib.sha256(body).hexdigest()
     other_fact = ing.create_email_item(

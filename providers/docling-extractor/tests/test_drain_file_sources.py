@@ -407,8 +407,13 @@ def test_probe_pdfinfo_distinguishes_password_vs_owner_encrypted(tmp_path, monke
     assert ing._probe_pdfinfo(p) == (4, None)
 
 
-def test_empty_scopes_dedupe_does_not_collapse_to_triage(h, monkeypatch):
-    # Case 1: Existing Public (scopes=[]) Artifact covers a Public File with same sha
+def test_global_sha_dedupe_ignores_scope_partition(h, monkeypatch):
+    """Operator ruling 2026-12-10: artifact dedupe is GLOBAL, never
+    scope-partitioned — a live same-sha Artifact covers the File no matter
+    which scope either side carries (Triage, Public/[], or labeled). The
+    ``[]``-is-a-real-decision semantics live on in scope INHERITANCE at
+    mint time (test_scope_inheritance), not in dedupe."""
+    # Case 1: Public (scopes=[]) Artifact covers a Public File with same sha
     body_pub = b"%PDF-1.4 railway 2025 public receipt"
     sha_pub = hashlib.sha256(body_pub).hexdigest()
     h.core.entity.create("Artifact", {
@@ -421,7 +426,8 @@ def test_empty_scopes_dedupe_does_not_collapse_to_triage(h, monkeypatch):
         source="gmail_api", scopes=[],
     )
 
-    # Case 2: Existing Triage Artifact does NOT swallow a Public (scopes=[]) File with same sha
+    # Case 2 (the ruling's exact shape): a Triage-scoped Artifact DOES cover
+    # a Public (scopes=[]) File with the same sha — cross-scope is still a dup
     body_diff = b"%PDF-1.4 same pdf in public vs triage"
     sha_diff = hashlib.sha256(body_diff).hexdigest()
     h.core.entity.create("Artifact", {
@@ -436,5 +442,5 @@ def test_empty_scopes_dedupe_does_not_collapse_to_triage(h, monkeypatch):
 
     monkeypatch.setenv("DOCLING_DRAIN_SOURCES", "gmail_api")
     pending = ing.missing_candidates(extra_sources=("gmail_api",))
-    assert [p["filename"] for p in pending] == ["doc-public.pdf"]
+    assert pending == []  # both covered — no parallel chains across scopes
 
