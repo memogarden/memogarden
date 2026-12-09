@@ -318,6 +318,32 @@ def _effective_scope_set(raw_scopes, triage_set: frozenset[str]) -> frozenset[st
     return triage_set
 
 
+def mint_unlock_request_guarded(file_uuid: str, triage, filename: str) -> None:
+    """unlock.request.v1 seam: a freshly quarantined password_protected
+    PDF mints its agent request Message (unlock_messages). Best-effort by
+    contract — ANY failure logs a WARN and never fails the tick; the
+    backfill tool (--mint-requests) re-derives anything missed from the
+    failed.json ledger."""
+    if not file_uuid:
+        log("WARN: unlock request skipped — quarantined file has no File fact")
+        return
+    try:
+        import unlock_messages as um  # lazy: ing never imports um at import time
+        with get_soil() as soil:
+            row = um.source_file_row(soil, file_uuid)
+            if row is None:
+                log(f"WARN: unlock request skipped — File fact {file_uuid[:13]}… not found")
+                return
+            req_uuid, created = um.mint_unlock_request(soil, row, triage)
+            # commit NOW: an uncommitted write would hold the WAL writer
+            # lock across the rest of the tick (dispatch_remediation rule)
+            soil._get_connection().commit()
+            verb = "UNLOCK-REQUEST" if created else "UNLOCK-REQUEST-EXISTS"
+            log(f"{verb} {filename} -> {um.uid_prefixed(req_uuid)[:19]}…")
+    except Exception as e:  # noqa: BLE001 — one bad mint must not fail the tick
+        log(f"WARN: unlock request mint failed for {filename}: {type(e).__name__}: {e}")
+
+
 def fact_exists_for_sha(
     soil, sha: str, scopes: list[str] | None = None
 ) -> str | None:
@@ -1061,6 +1087,8 @@ def main(argv: list[str] | None = None) -> int:
                     filename=src.name, file_uuid=fact_uuid or "",
                     source="documents_watch",
                 )
+                if perm_err == "password_protected":
+                    mint_unlock_request_guarded(fact_uuid or "", triage, src.name)
                 quarantined += 1
                 log(f"ARTIFACT-SKIP({perm_err}) {rel} ({sha[:12]}…) — quarantined")
                 continue
@@ -1124,6 +1152,8 @@ def main(argv: list[str] | None = None) -> int:
                     filename=f["filename"], file_uuid=f["uuid"],
                     source=src_tag, account=f.get("account"),
                 )
+                if perm_err == "password_protected":
+                    mint_unlock_request_guarded(f["uuid"], triage, f["filename"])
                 quarantined += 1
                 log(f"ARTIFACT-SKIP({perm_err}:{src_tag}) {f['filename']} ({f['sha'][:12]}…)")
                 continue
