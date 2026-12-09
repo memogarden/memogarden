@@ -290,9 +290,11 @@ accepted as Bearer tokens — Bearer is JWT-only).
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/api/v1/providers` | GET | List registered providers |
-| `/api/v1/providers` | POST | Register a provider (`{name, module, class, interval, config, ...}`) |
-| `/api/v1/providers/{name}` | GET | Provider manifest + last run status/detail |
-| `/api/v1/providers/{name}/run` | POST | Trigger runs (async 202; account-backed providers run every active account) |
+| `/api/v1/providers` | POST | Register a provider (`{name, module, class, interval, config, ...}`; `{name, transport: "push", ...}` for remote nodes — see Push providers below) |
+| `/api/v1/providers/{name}` | GET | Provider manifest + last run status/detail (includes `transport`) |
+| `/api/v1/providers/{name}/push` | POST | Push ingest events to a push provider (synchronous; final run state) |
+| `/api/v1/providers/{name}/files` | POST | Upload file bytes to a push provider → File fact in the shared AttachmentStore |
+| `/api/v1/providers/{name}/run` | POST | Trigger runs (async 202; account-backed providers run every active account; 400 for push providers) |
 | `/api/v1/providers/{name}/run` | DELETE | Cancel a running run |
 | `/api/v1/providers/run` | POST | Run all due work — providers plus due accounts (heartbeat endpoint) |
 | `/api/v1/providers/{name}/scope-policy` | PUT | Set the provider's scope policy (`{rules, default}`, RFC-011 §4.8; JWT-only) |
@@ -377,6 +379,72 @@ parsed as JSON when possible). `--file` takes a JSON object with the same
 fields and cannot be combined with field flags. Exit codes: 0 success,
 1 error, 2 usage error.
 
+### Push providers (remote provider nodes — `provider_push` / `artifact_write`)
+
+A provider whose code does not live on the server registers with
+`transport: "push"` (no `module`/`class` — the code lives on the remote
+node; MG Android and Terrarium Android are the first). Push providers
+ingest over HTTP, never run server-side (the heartbeat and the run
+endpoints skip/refuse them), and flow pushed items through the exact same
+runtime pipeline as in-process providers: SG-7 scope-policy labeling
+(fail-closed triage default), File sha256 within-scope dedupe
+(memogarden#23), `provider_runs` bookkeeping with `triggered_by='external-app'`
+and the authenticating key's name (`triggered_by_key` — attribution travels
+with the label).
+
+```bash
+# Register (JWT — registering providers is a trust act):
+curl -X POST http://localhost:8600/api/v1/providers \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"name": "mg-android", "transport": "push",
+       "description": "phone provider node"}'
+
+# Optional entity lanes are DECLARED at registration (facts need none):
+#   "capabilities": ["upsert_entities", "retire_entities"]
+```
+
+**Push events** — `POST /api/v1/providers/<name>/push` (any authenticated
+principal, or a restricted key with the `provider_push` capability):
+
+```json
+{
+  "account_id": "",
+  "events": [
+    {"type": "Message", "data": {"text": "..."}, "metadata": {"lane": "bank"},
+     "canonical_at": "2026-12-10T09:00:00Z"},
+    {"op": "upsert_entity", "type": "App", "key": {"package": "com.x"},
+     "data": {"package": "com.x", "label": "X"}}
+  ]
+}
+```
+
+Synchronous — the response is the FINAL run state:
+`{"name", "run_id", "status": "success", "detail": {facts_inserted,
+facts_deduped, entities_*, relations_created, events_deduped}, "facts":
+[{"uuid", "deduped"}]}`. Semantics:
+
+- Fact events take the provider-yield shape (`{type, data[, metadata,
+  realized_at, canonical_at]}`); `metadata.scopes` set by the client wins
+  over the policy (SG-7), and `metadata.parent_uuid` inherits the parent's
+  current scopes plus gains a `contained_by` relation (resolved after the
+  batch, so children may precede parents within one push).
+- Delivery is **at-least-once**: facts commit individually; redelivery
+  dedupes on File sha256 and on `Event` facts carrying a stable
+  `data.event_uuid` (`events_deduped`).
+- Batches are capped at 500 events; malformed events are rejected
+  (400) BEFORE the run is claimed — zero writes.
+
+**Upload files** — `POST /api/v1/providers/<name>/files?filename=...`
+(any authenticated principal, or a restricted key with `artifact_write`).
+Body = raw bytes; the endpoint stores them in the shared content-addressed
+AttachmentStore and lands a File fact (same shape every attachment lane
+produces), ready for downstream postprocessing (docling → Document +
+Artifact). Query params: `filename` (required), `mime_type`,
+`parent_uuid` (scope inheritance + containment), `account_id`. Response:
+`{"file_uuid", "sha256", "size", "deduped", "run_id", "detail"}`. Cap:
+`max_upload_bytes` (`[api]` TOML setting, default 25 MiB; 413 over) under a
+global `max_content_length` (default 32 MiB) that guards every route.
+
 ## Provider Runs (RFC-015 §3.2)
 
 Run history is readable — the verification side of delegated triggers:
@@ -386,7 +454,8 @@ Run history is readable — the verification side of delegated triggers:
 curl -H "X-API-Key: $KEY" \
   "http://localhost:8600/api/v1/providers/gmail/runs?status=failed&limit=20"
 # → {"runs": [{"id", "provider_name", "account_id", "status", "started_at",
-#              "finished_at", "triggered_by", "detail"}], "count": n}
+#              "finished_at", "triggered_by", "triggered_by_key",
+#              "external_app_id", "detail"}], "count": n}
 
 # Single run by id (same principal class: any authenticated principal)
 curl -H "X-API-Key: $KEY" http://localhost:8600/api/v1/runs/<run_id>
@@ -489,15 +558,23 @@ their canonical identity via `GET /auth/me` with their key. See
 **Restricted key classes (capabilities):** keys minted with a non-empty
 `capabilities` list are *restricted* — the middleware allows them only on
 endpoints covered by those capabilities and returns `403 capability_denied`
-for everything else. Known capability: `provider_run` (may request provider
-runs — `POST /api/v1/providers/run`, `POST /api/v1/providers/<name>/run`,
-`POST /api/v1/providers/<name>/accounts/<id>/run` — but cannot read or write
-facts, entities, keys, or provider config). Keys minted without capabilities
+for everything else. Known capabilities:
+`provider_run` (may request provider runs — `POST /api/v1/providers/run`,
+`POST /api/v1/providers/<name>/run`,
+`POST /api/v1/providers/<name>/accounts/<id>/run`);
+`provider_push` (may push ingest events to push providers —
+`POST /api/v1/providers/<name>/push`);
+`artifact_write` (may upload file bytes to push providers —
+`POST /api/v1/providers/<name>/files`).
+Each covers only its endpoints; none can read or write facts, entities,
+keys, or provider config. Keys minted without capabilities
 are unrestricted (legacy behavior). Capability sets are set at creation or
 via `PATCH /api-keys/<id> {"capabilities": [...]}` (JWT only, audited as
 `set_capabilities` Action facts). Use case: infrastructure daemons that
 should trigger work but hold no read/write authority (e.g. the browser
-sessions daemon's post-close drain trigger — RFC-013 ingestion register E3).
+sessions daemon's post-close drain trigger — RFC-013 ingestion register E3),
+and remote provider nodes whose ingest lane is scoped to exactly its two
+write verbs.
 
 **Create API key:**
 ```bash
