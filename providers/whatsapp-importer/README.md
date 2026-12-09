@@ -30,6 +30,49 @@ the gmail-importer rule: advance only on clean runs). Every tick is
 opportunistic: phone offline → skip; QR screen → skip + login flow
 (RFC-016 §6); session gone → flag.
 
+## Drain selection (per-chat watermarks, ruling 2026-12-09)
+
+Default policy: **open and drain the first `--max-chats` chats in list
+order that have undrained messages** — never drained, or a new message
+since the last drain. Each discovery pass also captures every row's
+latest-message preview (the chat-list text provably carries it); the
+preview's whitespace-normalized hash is the watermark. Chats whose
+preview is unchanged since their last drain are skipped entirely —
+no click — and a fully-quiet tick stages discovery only.
+
+- Watermark file: `~/.local/share/memogarden/whatsapp-staging/watermarks.v1.json`
+  (`{chat: {preview_hash, drained_at}}`). **Importer-written only**,
+  advanced at the staging ack (a drain counts only once its facts
+  committed); the scraper just reads it. A chat whose scrape failed
+  this tick (pane never switched, header miss — `scan_chat` returns
+  `ok=False`) stays a candidate for the next tick.
+- Bootstrap accepts a one-time re-drain of the already-drained chats
+  (no watermarks seeded; heuristic-key dedup absorbs it — wasted clicks
+  only). At ~50 opens/tick over ~395 chats the first full pass takes
+  ~8–10 clean ticks.
+- Missing/empty preview with no watermark → candidate (conservative);
+  drained-while-empty stays stable (`hash("")` matches itself). A stale
+  pane can momentarily yield an old preview — worst case one harmless
+  re-drain; dedup absorbs it. Someone typing flips the preview — one
+  re-drain per typing episode.
+- `--positional-slice` reverts to the legacy policy (first N names in
+  list order regardless of drain state; no preview capture, no drain
+  records — mirroring the triage model's `--rho 1.0` revert).
+- `--chat NAME` stays a manual bypass: it never reads or advances
+  watermarks (a force-drain stays forced on the next tick too).
+- The last staging file acks on the NEXT sync (ack-on-advance), so the
+  freshest bundle's watermarks lag one drain behind — worst case a
+  harmless re-drain, never a lost drain.
+- Renamed chats get a fresh (empty) watermark → re-drained once under
+  the new name; the old name's watermark lingers inert (no GC on
+  purpose — single-writer beats pruning; entries are ~60 bytes).
+
+The session itself is provider-owned: the tick keeps its manifest
+labelled ("WhatsApp ingestion provider (RFC-016) — login lives here;
+provider-only, never cull or grab") and warns if `keep` is lost —
+the WhatsApp login lives in that profile and it holds 1 of 4
+linked-device slots (operator request 2026-12-09).
+
 ## Runtime surface (live-verified 2026-12-01)
 
 | Verb/path | Role |
@@ -50,7 +93,10 @@ opportunistic: phone offline → skip; QR screen → skip + login flow
   cutoff, and phone-side content will NOT be imported. For hourly ingest
   the click is usually unnecessary — quiet chats need no click; the
   current scraper does not click it. The ingest set is bounded by these
-  source cutoffs, accepted.
+  source cutoffs, accepted. **Interplay with watermarks (12-10)**: a
+  watermark records what the rehydration window served — first-opening a
+  never-drained deep chat yields only that window; deeper history stays
+  out of reach by design.
 - **chat_jid = display name**; the real JID needs row-level attrs.
 - **native_id = null**; content-keyed dedup `(chat, sender, ts, prefix)`
   + `content_hash`. The schema carries `native_id` for the v2 swap

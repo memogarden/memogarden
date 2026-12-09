@@ -180,6 +180,41 @@ not a failure).
 - Staging write is atomic (tmp + rename); importer drains, then acks by
   removing.
 
+### 7.5 Drain selection — per-chat watermarks (amendment 2026-12-09, ruling)
+
+The original §7.4 selection was positional (first N discovered names in
+list order). Three weeks of live ticks exposed the coverage ceiling:
+discovery collects all ~395 chats, but the slice always took the same
+recency-ordered top-50 — only 55 chats ever had a message drained, and
+quiet chats (e.g. Valerie Chua) never cracked the top-50, so their pane
+history never rendered and was never captured. Superseded by:
+
+- **Policy**: each tick, open and drain the first `--max-chats` chats in
+  list order that are **undrained** (never opened) or whose
+  latest-message **preview changed** since the last drain. Chats with
+  no updates since their last drain are skipped entirely; a fully-quiet
+  tick stages discovery only (zero clicks).
+- **Signal**: whitespace-normalized hash of the chat-list row's preview
+  text, captured per viewport from the `content` text via the existing
+  chat-list grammar (timestamp labels deliberately excluded — WhatsApp's
+  relative forms drift without a new message). preview-hash over ts-parse
+  (no date-format drift); edit/reaction preview flips cause harmless
+  re-drains (dedup absorbs).
+- **State**: `watermarks.v1.json` in the staging dir —
+  `{chat: {preview_hash, drained_at}}`. **Importer-written only**,
+  advanced at the staging ack (single writer; ack-on-advance semantics —
+  a drain counts only once its facts committed; a scrape that failed
+  this tick stays a candidate). The scraper reads it for selection and
+  never writes it.
+- **Bootstrap**: no watermark seeding — the ~55 already-drained chats
+  re-drain once (dedup absorbs; wasted clicks only). Full pass over
+  ~395 chats ≈ 8–10 clean ticks at 50/tick.
+- **Reverts**: `--positional-slice` restores the legacy §7.4 slice
+  exactly (no preview capture, no drain records); `--chat` stays a
+  manual bypass that never reads or advances watermarks.
+- **Failure semantics unchanged** (§8): QR/offline/DOM-unknown remain
+  skip-and-flag with everything untouched; watermark writes are atomic.
+
 ## 8. Failure taxonomy — skip-and-flag
 
 | Condition | Detection | Action |
