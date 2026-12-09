@@ -238,6 +238,18 @@ These are related to MemoGarden but not part of the core system.
 
 **Note:** content stays read-only (editing requires the Project Studio `commit_artifact` fragment protocol); scope edits stay in the console (cascade semantics). Details in `memogarden-artilab/HANDOVER.md` and `~/sysinfo/incidents/2026-11-28-artilab-deploy.md`.
 
+### `memogarden-missy/`
+
+**Purpose:** missy — chat-log viewer PWA: the canonical read-only link target for `ConversationLog` entities and `Message` facts (a PDF viewer for chat records; NOT a chat app — composing rides the native WhatsApp/Telegram clients)
+
+**Status:** Deployed on `127.0.0.1:7431` (2026-12-09, v1; `missy.service`, dumb-pipe proxy → 127.0.0.1:8600; public URL slice gated on operator lookover). Repo [github.com/memogarden/memogarden-missy](https://github.com/memogarden/memogarden-missy)
+**Contains:**
+- `packages/server/` - `missy serve` (node:http): static host + transparent reverse proxy (`/api/*`, `/mg`, `/auth/*` → 127.0.0.1:8600) — zero credentials; the operator JWT lives in the browser (artilab pattern)
+- `packages/web/` - PWA UI (Vite + React 19 + TanStack Query 5, console-style login, sw.js v3 family): `/` log list · `/log/<uuid>` thread · `/message/<uuid>` deep-link resolve+anchor · lexical body search
+- `scripts/` - systemd unit mirror + installer + icon generator + E2E scratch harness (`e2e-offline.mjs`, fake upstream)
+
+**Note:** read-only by ruling (2026-12-09) — origin-tracing (message → provider run → source) is a later feature; the Details hideaway already surfaces the trace-back raw material (content hashes, capture times, kinds).
+
 ### `memogarden-artifact-handler/`
 
 **Purpose:** artifact handler (Project Studio §15) — the span chunking worker: markdown in → fragment spans out over a local unix socket. Content-agnostic; NO Core access or credentials (chunking never runs in the main service — operator ruling §15).
