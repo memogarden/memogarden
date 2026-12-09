@@ -14,6 +14,24 @@ minted. make_artifact re-checks the sha guard so every path (fresh,
 heal, idle-large) is covered, and the uuid guards match both prefix
 forms (the two-path reality).
 
+ARTIFACT-level dedupe is GLOBAL (operator ruling 2026-12-10, proven bug
+artifact 27442695): a live Artifact with the same source.sha256 is a
+duplicate NO MATTER which scope it lives in — dedupe is not
+scope-partitioned (the pre-12-10 within-scope semantics let a
+Triage-scoped re-ingest mint a parallel chain over a Finances-scoped
+original). Skip ONLY on a live match: a superseded-only predecessor
+means the chain was deliberately retired, and a FRESH ingestion of the
+file is honest new state. But the HEAL lane (Phase 2/3, recovery for
+facts whose artifact never landed) must never re-mint a fact that
+already minted ONCE — a retired chain on a live fact is a deliberate
+decision, not an outage (the 27442695 bug was exactly the heal
+re-minting over the retired f2ebd18e). File FACTS are deliberately NOT
+globally deduped: provenance facts may legitimately repeat across
+ingestion paths and scopes (issue #23's within-scope reuse in
+provider_runtime is the File-fact layer and stays untouched) — do not
+"fix" that here. Skips surface as `artifacts_deduped` in the run
+summary.
+
 Two-phase scheduler (operator directive 2026-11-26: large documents are
 deferred so they cannot clog the pipeline, and ingested during idle
 periods; new documents always go first):
@@ -298,26 +316,6 @@ def uid_prefixed(uuid: str) -> str:
 from utils.scope import normalized_scope_set as _normalized_scope_set
 
 
-def _effective_scope_set(raw_scopes, triage_set: frozenset[str]) -> frozenset[str]:
-    """Mirror ``file_scopes_or_triage`` as a frozenset for sha256 dedupe: an
-    explicit ``[]`` (Public / unclassified decision) stays ``frozenset()`` and
-    must not collapse back into ``triage_set``; only an absent/null ``scopes``
-    key falls back to Triage."""
-    if raw_scopes is None:
-        return triage_set
-    if isinstance(raw_scopes, str):
-        try:
-            parsed = json.loads(raw_scopes)
-        except ValueError:
-            return triage_set
-        if isinstance(parsed, list):
-            return _normalized_scope_set(parsed)
-        return triage_set
-    if isinstance(raw_scopes, list):
-        return _normalized_scope_set(raw_scopes)
-    return triage_set
-
-
 def mint_unlock_request_guarded(file_uuid: str, triage, filename: str) -> None:
     """unlock.request.v1 seam: a freshly quarantined password_protected
     PDF mints its agent request Message (unlock_messages). Best-effort by
@@ -350,7 +348,12 @@ def fact_exists_for_sha(
     """The LIVE File fact for a content sha256 across all providers, scoped to
     `scopes` when given (memogarden#23 within-scope / Triage dedupe + issue #21
     guard audit: never hand back a superseded fact). Superseded facts are
-    history: see file_fact_history_exists."""
+    history: see file_fact_history_exists.
+
+    NOTE (operator ruling 2026-12-10): File-fact reuse stays WITHIN-SCOPE by
+    design — only Artifact-level dedupe is global. Provenance facts may
+    legitimately repeat across ingestion paths and scopes; do not widen this
+    into a global File-fact dedupe."""
     rows = soil._get_connection().execute(
         """SELECT uuid, json_extract(metadata, '$.scopes') AS scopes
            FROM item
@@ -389,28 +392,23 @@ def file_fact_history_exists(
     return any(_normalized_scope_set(r["scopes"]) == target for r in rows)
 
 
-def live_chain_for_sha(
-    core, sha: str, scopes: list[str] | None = None
-) -> str | None:
-    """THE content dedupe guard (issue #21 + memogarden#23): a live Artifact
-    whose source PDF sha256 == sha (within `scopes` when given). Stops
-    parallel-chain minting within the same scope while allowing separate
-    scopes to hold their own Artifact chains."""
-    rows = core._get_conn().execute(
-        """SELECT uuid, json_extract(data, '$.scopes') AS scopes
-           FROM entity
+def live_chain_for_sha(core, sha: str) -> str | None:
+    """THE artifact-level content dedupe guard (issue #21; made GLOBAL by
+    the operator ruling 2026-12-10 — dedupe is not scope-partitioned): the
+    earliest live Artifact whose source PDF sha256 == sha, across ALL
+    scopes. Only a LIVE (superseded_by IS NULL) artifact is a dup; a
+    superseded-only predecessor is a deliberate retirement and a fresh
+    ingestion of the bytes is honest new state. One json_extract scan over
+    type='Artifact' (~2.3k rows) per candidate mint — no index needed at
+    this scale."""
+    row = core._get_conn().execute(
+        """SELECT uuid FROM entity
            WHERE type = 'Artifact' AND superseded_by IS NULL
              AND json_extract(data, '$.source.sha256') = ?
-           ORDER BY created_at""",
+           ORDER BY created_at LIMIT 1""",
         (sha,),
-    ).fetchall()
-    if scopes is None:
-        return rows[0]["uuid"] if rows else None
-    target = _normalized_scope_set(scopes)
-    for row in rows:
-        if _normalized_scope_set(row["scopes"]) == target:
-            return row["uuid"]
-    return None
+    ).fetchone()
+    return row["uuid"] if row else None
 
 
 def worker_convert(pdf_path: Path, timeout_s: int) -> dict:
@@ -592,19 +590,39 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
     Returns (OK | FAILED | PERMANENT | DEFERRED | DUP, detail). DEFERRED = the
     document is over the page cap and this call is not an idle-phase
     slot — it does not touch the worker, so it can never clog the
-    pipeline. DUP = a live chain already covers this sha256 (issue #21
-    ingest-time content dedupe): skipped without touching the worker,
-    the mint being the bug this guard exists to stop. PERMANENT = the worker
-    cleanly rejected the PDF content (corrupt/unsupported/encrypted) so
-    callers should quarantine the sha rather than retry every tick.
+    pipeline. DUP = the idempotency guards fired and nothing was minted
+    (nor the worker touched), two cases:
+      - the fact already minted an artifact ONCE, live or superseded —
+        a retired chain is a deliberate decision, not an outage; the
+        heal re-minting over one is the 2026-12-09 duplicate bug
+        (artifact 27442695 minted over the retired f2ebd18e). This is
+        also why a reused fact (fresh file matching a live Triage fact
+        whose chain was retired) never mints a second chain;
+      - a LIVE Artifact with the same source.sha256 exists in ANY scope
+        (operator ruling 2026-12-10 — artifact dedupe is global, never
+        scope-partitioned; skip only on a live match).
+    PERMANENT = the worker cleanly rejected the PDF content
+    (corrupt/unsupported/encrypted) so callers should quarantine the sha
+    rather than retry every tick.
     """
-    with get_soil() as soil:
-        inherit_scopes = file_scopes_or_triage(soil, fact_uuid, triage)
     with get_core() as core:
-        covering = live_chain_for_sha(core, sha, scopes=inherit_scopes)
+        minted = core._get_conn().execute(
+            """SELECT uuid FROM entity
+               WHERE type = 'Artifact'
+                 AND json_extract(data, '$.source.file_uuid') IN (?, ?)
+               LIMIT 1""",
+            (uid_plain(fact_uuid), uid_prefixed(fact_uuid)),
+        ).fetchone()
+        if minted is not None:
+            return DUP, (f"fact {uid_prefixed(fact_uuid)[:19]}… already minted "
+                         f"artifact {minted['uuid'][:13]}… (retired chains are "
+                         "deliberate — not re-minting)")
+        covering = live_chain_for_sha(core, sha)
     if covering:
         return DUP, (f"live chain {covering[:13]}… already covers sha "
                      f"{sha[:12]}… — skipped")
+    with get_soil() as soil:
+        inherit_scopes = file_scopes_or_triage(soil, fact_uuid, triage)
     if pages is _UNSET:
         pages = page_count(store_path)
     if pages is not None and pages > MAX_PAGES and not large:
@@ -684,9 +702,10 @@ def ingest_new_file(src: Path, triage: str) -> tuple[str, str | None, str, Path]
     convert if small (via make_artifact from the caller).
 
     The gate (issue #21, keyed on content sha256):
-      - a live chain covers the sha → DUP; the file still leaves the
-        watch dir (a DUP left in place refires every minute) but nothing
-        is minted — never a parallel chain;
+      - a LIVE chain covers the sha — in ANY scope (operator ruling
+        2026-12-10: artifact dedupe is global) → DUP; the file still
+        leaves the watch dir (a DUP left in place refires every minute)
+        but nothing is minted — never a parallel chain;
       - only superseded facts exist for the sha → DUP too (CSS20:
         history is not a mint queue);
       - a live fact without a chain → reuse it (that is the heal);
@@ -714,7 +733,7 @@ def ingest_new_file(src: Path, triage: str) -> tuple[str, str | None, str, Path]
             "not re-ingesting (CSS20)")
         return DUP, None, sha, rel
     with get_core() as core:
-        covering = live_chain_for_sha(core, sha, scopes=target_scopes)
+        covering = live_chain_for_sha(core, sha)
     if covering:
         mirror_move(src, rel)
         log(f"DUP {rel} — live chain {covering[:13]}… covers sha "
@@ -898,55 +917,60 @@ def missing_candidates(
                  AND b._type = 'File'"""
         ).fetchall()
     with get_core() as core:
-        triage = triage_scope_uuid(core)
         # Two-path normalization (issue #21 guard audit): compare PLAIN
         # forms on both sides — a plain-form pointer in stored data would
         # silently miss a prefixed fact uuid and re-list the fact as
-        # missing (re-minting via the heal). Also check covered sha256s
-        # within the same effective scope set (memogarden#23) so
-        # cross-source duplicates don't refire while separate scopes can
-        # each hold their own Artifact chain.
+        # missing (re-minting via the heal). Artifact coverage is checked
+        # GLOBALLY (operator ruling 2026-12-10 — dedupe is not
+        # scope-partitioned), not per effective scope set.
         art_rows = core._get_conn().execute(
             """SELECT json_extract(data, '$.source.file_uuid') AS uuid,
                       json_extract(data, '$.source.sha256') AS sha,
-                      json_extract(data, '$.scopes') AS scopes
+                      (superseded_by IS NULL) AS live
                FROM entity
-               WHERE type = 'Artifact' AND superseded_by IS NULL"""
+               WHERE type = 'Artifact'"""
         ).fetchall()
-        have_uuids = {uid_plain(r["uuid"]) for r in art_rows if r["uuid"]}
-        # Propagate coverage forward along File supersede chains (CSS20):
-        # if a predecessor File fact already has a live Artifact, its
-        # amended successor with the SAME content sha256 is covered even if
-        # its scopes changed.
+        # LIVE chains seed the CSS20 forward-propagation: a predecessor
+        # File fact's live Artifact covers its amended successor with the
+        # SAME content sha256 even if scopes changed.
+        live_uuids = {
+            uid_plain(r["uuid"]) for r in art_rows if r["uuid"] and r["live"]
+        }
         forward: dict[str, list[str]] = {}
         for edge in supersede_edges:
             if edge["prev_sha"] and edge["prev_sha"] == edge["next_sha"]:
                 forward.setdefault(uid_plain(edge["prev_uuid"]), []).append(
                     uid_plain(edge["next_uuid"])
                 )
-        frontier = list(have_uuids)
+        frontier = list(live_uuids)
         while frontier:
             cur = frontier.pop()
             for nxt in forward.get(cur, ()):
-                if nxt not in have_uuids:
-                    have_uuids.add(nxt)
+                if nxt not in live_uuids:
+                    live_uuids.add(nxt)
                     frontier.append(nxt)
-        have_shas = {
-            (r["sha"], _normalized_scope_set(r["scopes"]))
-            for r in art_rows
-            if r["sha"]
+        # A fact that already minted an artifact ONCE is never a heal
+        # candidate, even when that artifact was later superseded: the
+        # heal exists for facts whose artifact never landed (crash/
+        # outage recovery), and a retired chain is a deliberate decision
+        # — re-minting over one is the 2026-12-09 duplicate bug
+        # (artifact 27442695 re-minted over the retired f2ebd18e).
+        minted_uuids = live_uuids | {
+            uid_plain(r["uuid"]) for r in art_rows if r["uuid"]
         }
-    triage_set = frozenset({triage}) if triage else frozenset()
+        # LIVE same-sha coverage, any scope: skip before the worker.
+        # Superseded-only sha history does NOT block here — a fact that
+        # never minted and has no live same-sha chain stays a genuine
+        # heal case (make_artifact re-checks both guards).
+        have_shas = {r["sha"] for r in art_rows if r["live"] and r["sha"]}
     pending: list[dict] = []
-    seen_shas: set[tuple[str, frozenset[str]]] = set()
+    seen_shas: set[str] = set()
     for row in facts:
-        if uid_plain(row["uuid"]) in have_uuids:
+        if uid_plain(row["uuid"]) in minted_uuids:
             continue
         if failed_shas and row["sha"] in failed_shas:
             continue
-        effective_scopes = _effective_scope_set(row["scopes"], triage_set)
-        sha_key = (row["sha"], effective_scopes)
-        if sha_key in have_shas or sha_key in seen_shas:
+        if row["sha"] in have_shas or row["sha"] in seen_shas:
             continue
         store_path = STORE_ROOT / row["content_path"]
         if not store_path.exists():
@@ -956,7 +980,7 @@ def missing_candidates(
         if size == 0 or size > MAX_SINGLE_FILE_BYTES:
             log(f"HEAL-SKIP {row['filename']} — invalid size ({size} B)")
             continue
-        seen_shas.add(sha_key)
+        seen_shas.add(row["sha"])
         f = dict(row)  # sqlite3.Row is immutable — copy before annotating
         f["store_path"] = store_path
         pending.append(f)
@@ -1059,6 +1083,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     processed = healed = dups = skipped = failed = deferred = quarantined = 0
+    # artifacts_deduped: artifact-mint guards fired (make_artifact DUP) —
+    # a live same-sha chain (any scope) or a fact that already minted once.
+    # `dups` above counts the earlier file-level gate (watch arrivals
+    # skipped by ingest_new_file before any fact/artifact work).
+    artifacts_deduped = 0
 
     # Phase 1 — fresh files: new documents ALWAYS go first
     candidates = pending_new_pdfs()
@@ -1103,6 +1132,9 @@ def main(argv: list[str] | None = None) -> int:
             if ok == OK:
                 processed += 1
                 log(f"ARTIFACT {rel} -> {detail}")
+            elif ok == DUP:
+                artifacts_deduped += 1
+                log(f"ARTIFACT-DEDUPED {rel} — {detail}")
             elif ok == PERMANENT:
                 record_failed_sha(
                     failed_map, sha=sha, reason="convert_failed", detail=detail,
@@ -1171,8 +1203,8 @@ def main(argv: list[str] | None = None) -> int:
                 healed += 1
                 log(f"ARTIFACT({src_tag}) {f['filename']} -> {detail}")
             elif ok == DUP:
-                dups += 1
-                log(f"ARTIFACT({src_tag}-dup) {f['filename']} — {detail}")
+                artifacts_deduped += 1
+                log(f"ARTIFACT({src_tag}-deduped) {f['filename']} — {detail}")
             elif ok == DEFERRED:
                 large_missing.append(f)
                 deferred += 1
@@ -1212,8 +1244,8 @@ def main(argv: list[str] | None = None) -> int:
                 processed += 1
                 log(f"ARTIFACT(large:{src_tag}) {f['filename']} -> {detail}")
             elif ok == DUP:
-                dups += 1
-                log(f"ARTIFACT(large-dup) {f['filename']} — {detail}")
+                artifacts_deduped += 1
+                log(f"ARTIFACT(large-deduped) {f['filename']} — {detail}")
             elif ok == PERMANENT:
                 record_failed_sha(
                     failed_map, sha=f["sha"], reason="convert_failed", detail=detail,
@@ -1281,8 +1313,8 @@ def main(argv: list[str] | None = None) -> int:
                 log(f"DOC-MINT-ERROR {f['filename']}: {type(e).__name__}: {e}")
 
     log(f"done: {processed} artifacts ({healed} healed), {dups} dups, "
-        f"{skipped} skipped, {deferred} deferred, {quarantined} quarantined, "
-        f"{failed} failed")
+        f"{artifacts_deduped} artifacts_deduped, {skipped} skipped, "
+        f"{deferred} deferred, {quarantined} quarantined, {failed} failed")
     return 0 if failed == 0 else 1
 
 
