@@ -1,0 +1,682 @@
+[
+ {
+  "old": "u6c:x3x",
+  "new": "u6c:rl4",
+  "date": "2022-11-13 -> 2023-11-13",
+  "desc": "DBS VPP VISA DIRECT Ref No. : 741624",
+  "amount": 2000.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "u6c:406",
+  "new": "u6c:8i0",
+  "date": "2022-11-15 -> 2023-11-15",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 5.54,
+  "meaning_kept": true
+ },
+ {
+  "old": "u6c:d2q",
+  "new": "u6c:q00",
+  "date": "2022-12-01 -> 2023-12-01",
+  "desc": "PAYMT THRU E-BANK/HOMEB/CYBERB (EP23",
+  "amount": 2000.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "u6c:vuj",
+  "new": "u6c:adq",
+  "date": "2022-11-11 -> 2023-11-11",
+  "desc": "MOTHERS WORK PTE LTD Singapore Ref N",
+  "amount": 10.9,
+  "meaning_kept": true
+ },
+ {
+  "old": "u6c:ypx",
+  "new": "u6c:dzd",
+  "date": "2022-11-11 -> 2023-11-11",
+  "desc": "YA KUN-KOVAN HEARTLAND M.Singapore R",
+  "amount": 11.6,
+  "meaning_kept": true
+ },
+ {
+  "old": "u6c:cvo",
+  "new": "u6c:wxp",
+  "date": "2022-11-11 -> 2023-11-11",
+  "desc": "Grab* A-5LHNHRXGWIC3 Singapore Ref N",
+  "amount": 43.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "u6c:bqd",
+  "new": "u6c:357",
+  "date": "2022-11-11 -> 2023-11-11",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 88.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "u6c:eb5",
+  "new": "u6c:clg",
+  "date": "2022-11-11 -> 2023-11-11",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 77.62,
+  "meaning_kept": true
+ },
+ {
+  "old": "u6c:l6x",
+  "new": "u6c:7zl",
+  "date": "2022-11-11 -> 2023-11-11",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 96.6,
+  "meaning_kept": true
+ },
+ {
+  "old": "u6c:cgz",
+  "new": "u6c:azm",
+  "date": "2022-11-11 -> 2023-11-11",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 16.56,
+  "meaning_kept": true
+ },
+ {
+  "old": "u6c:yg7",
+  "new": "u6c:b1m",
+  "date": "2022-11-11 -> 2023-11-11",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 14.65,
+  "meaning_kept": true
+ },
+ {
+  "old": "u6c:5ce",
+  "new": "u6c:0vf",
+  "date": "2022-11-12 -> 2023-11-12",
+  "desc": "LAZADA SINGAPORE SINGAPORE",
+  "amount": 15.5,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:hx3",
+  "new": "lgs:0di",
+  "date": "2022-11-12 -> 2023-11-12",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 5.35,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:7uz",
+  "new": "lgs:leh",
+  "date": "2022-11-12 -> 2023-11-12",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 97.36,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:4uo",
+  "new": "lgs:0m8",
+  "date": "2022-11-13 -> 2023-11-13",
+  "desc": "NTUC FP-HOUGANG A SINGAPORE Ref No. ",
+  "amount": 3.41,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:dhn",
+  "new": "lgs:g02",
+  "date": "2022-11-14 -> 2023-11-14",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 81.24,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:q6a",
+  "new": "lgs:6yx",
+  "date": "2022-11-14 -> 2023-11-14",
+  "desc": "SENOKO ENERGY SUPPLY P SINGAPORE Ref",
+  "amount": 67.87,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:6ko",
+  "new": "lgs:ujr",
+  "date": "2022-11-16 -> 2023-11-16",
+  "desc": "SHOPEE SINGAPORE MP SINGAPORE Ref No",
+  "amount": 21.55,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:5sw",
+  "new": "lgs:9pq",
+  "date": "2022-11-17 -> 2023-11-17",
+  "desc": "SPC-YIO CHU KANG SINGAPORE Ref No. :",
+  "amount": 48.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:2ln",
+  "new": "lgs:cvt",
+  "date": "2022-11-17 -> 2023-11-17",
+  "desc": "SINGHEALTH Singapore Ref No. : 74556",
+  "amount": 132.8,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:h8o",
+  "new": "lgs:dzh",
+  "date": "2022-11-18 -> 2023-11-18",
+  "desc": "CS FRESH GREATWORLDCITY SINGAPORE Re",
+  "amount": 37.28,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:c7d",
+  "new": "lgs:2da",
+  "date": "2022-11-18 -> 2023-11-18",
+  "desc": "SCOOP WHOLEFOODS-GWC SINGAPORE Ref N",
+  "amount": 0.44,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:1qz",
+  "new": "lgs:cfk",
+  "date": "2022-11-18 -> 2023-11-18",
+  "desc": "PS.CafeatGreatWorqlub Singapore Ref ",
+  "amount": 65.34,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:gqm",
+  "new": "lgs:eji",
+  "date": "2022-11-18 -> 2023-11-18",
+  "desc": "HELPLING* SG-3800589 SINGAPORE Ref N",
+  "amount": 112.5,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:4h2",
+  "new": "lgs:0o5",
+  "date": "2022-11-18 -> 2023-11-18",
+  "desc": "M1LTD RECURRING SINGAPORE Ref No. : ",
+  "amount": 75.42,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:qur",
+  "new": "lgs:mab",
+  "date": "2022-11-18 -> 2023-11-18",
+  "desc": "Grab* A-5MEHMIEGWIMQ Singapore Ref N",
+  "amount": 48.68,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:pse",
+  "new": "lgs:55o",
+  "date": "2022-11-18 -> 2023-11-18",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 47.56,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:d2g",
+  "new": "lgs:k7a",
+  "date": "2022-11-18 -> 2023-11-18",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 13.8,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:42o",
+  "new": "lgs:b86",
+  "date": "2022-11-19 -> 2023-11-19",
+  "desc": "YA KUN-KOVAN HEARTLAND M.Singapore R",
+  "amount": 14.2,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:dzb",
+  "new": "lgs:3q1",
+  "date": "2022-11-20 -> 2023-11-20",
+  "desc": "COLD STORAGE HOUGANG SINGAPORE Ref N",
+  "amount": 8.2,
+  "meaning_kept": true
+ },
+ {
+  "old": "lgs:lzp",
+  "new": "lgs:dow",
+  "date": "2022-11-21 -> 2023-11-21",
+  "desc": "VRH SINGAPORE Ref No. : 745089833250",
+  "amount": 14.1,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:yny",
+  "new": "p3i:lo1",
+  "date": "2022-11-22 -> 2023-11-22",
+  "desc": "SP Digital PL-Utilitie SINGAPORE Ref",
+  "amount": 29.41,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:0gf",
+  "new": "p3i:hgi",
+  "date": "2022-11-22 -> 2023-11-22",
+  "desc": "GET*88 Pocha SINGAPORE Ref No. : 745",
+  "amount": 9.9,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:p6e",
+  "new": "p3i:map",
+  "date": "2022-11-23 -> 2023-11-23",
+  "desc": "SO GOOD - CHAR CHAN TING SINGAPORE R",
+  "amount": 8.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:4yu",
+  "new": "p3i:397",
+  "date": "2022-11-23 -> 2023-11-23",
+  "desc": "VRH SINGAPORE Ref No. : 745089833270",
+  "amount": 359.1,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:74r",
+  "new": "p3i:mt1",
+  "date": "2022-11-24 -> 2023-11-24",
+  "desc": "GET*88 Pocha SINGAPORE Ref No. : 745",
+  "amount": 79.4,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:d9k",
+  "new": "p3i:brw",
+  "date": "2022-11-24 -> 2023-11-24",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 27.55,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:z86",
+  "new": "p3i:jf6",
+  "date": "2022-11-25 -> 2023-11-25",
+  "desc": "PS.CafeatRafflesCqlub Singapore Ref ",
+  "amount": 68.9,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:3ib",
+  "new": "p3i:0sc",
+  "date": "2022-11-25 -> 2023-11-25",
+  "desc": "THE COFFEE ACADEMICS - RCSINGAPORE R",
+  "amount": 17.5,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:c7z",
+  "new": "p3i:le8",
+  "date": "2022-11-26 -> 2023-11-26",
+  "desc": "SPC-CHANGI SINGAPORE Ref No. : 74541",
+  "amount": 48.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:tvz",
+  "new": "p3i:hzp",
+  "date": "2022-11-26 -> 2023-11-26",
+  "desc": "Qoo10 SINGAPORE Ref No. : 7454183333",
+  "amount": 23.79,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:l7d",
+  "new": "p3i:z77",
+  "date": "2022-11-26 -> 2023-11-26",
+  "desc": "GET*88 Pocha SINGAPORE Ref No. : 745",
+  "amount": 9.9,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:ncn",
+  "new": "p3i:m6y",
+  "date": "2022-11-26 -> 2023-11-26",
+  "desc": "YA KUN-KOVAN HEARTLAND M.Singapore R",
+  "amount": 11.6,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:6l0",
+  "new": "p3i:70u",
+  "date": "2022-11-27 -> 2023-11-27",
+  "desc": "HELPLING* SG-5346546 SINGAPORE Ref N",
+  "amount": 77.5,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:22e",
+  "new": "p3i:6uj",
+  "date": "2022-11-27 -> 2023-11-27",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 52.07,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:9aw",
+  "new": "p3i:8nb",
+  "date": "2022-11-28 -> 2023-11-28",
+  "desc": "GET*88 Pocha SINGAPORE Ref No. : 745",
+  "amount": 9.9,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:5um",
+  "new": "p3i:l9i",
+  "date": "2022-11-28 -> 2023-11-28",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 7.48,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:179",
+  "new": "p3i:d98",
+  "date": "2022-11-29 -> 2023-11-29",
+  "desc": "NAN YANG DAO_HEARTLAND MASingapore R",
+  "amount": 15.66,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:up0",
+  "new": "p3i:qx8",
+  "date": "2022-11-29 -> 2023-11-29",
+  "desc": "Grab* A-5NSP86QWWHOL Singapore Ref N",
+  "amount": 44.65,
+  "meaning_kept": true
+ },
+ {
+  "old": "p3i:nk1",
+  "new": "p3i:6vm",
+  "date": "2022-11-30 -> 2023-11-30",
+  "desc": "SINGTEL SINGAPORE Ref No. : 74541833",
+  "amount": 0.98,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:mqa",
+  "new": "30b:6da",
+  "date": "2022-11-30 -> 2023-11-30",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 24.94,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:rgg",
+  "new": "30b:36i",
+  "date": "2022-12-01 -> 2023-12-01",
+  "desc": "PAYPAL * MEMBERSHIP 35314369001 Ref ",
+  "amount": 3.03,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:lwe",
+  "new": "30b:792",
+  "date": "2022-12-01 -> 2023-12-01",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 9.5,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:fb2",
+  "new": "30b:08i",
+  "date": "2022-12-01 -> 2023-12-01",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 14.26,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:4tv",
+  "new": "30b:9ns",
+  "date": "2022-12-02 -> 2023-12-02",
+  "desc": "ANIMAL INFIRMARY PTE. LTDSINGAPORE 3",
+  "amount": 130.6,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:ro7",
+  "new": "30b:c9b",
+  "date": "2022-12-02 -> 2023-12-02",
+  "desc": "HELPLING* SG-3800590 SINGAPORE Ref N",
+  "amount": 112.5,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:i58",
+  "new": "30b:je0",
+  "date": "2022-12-02 -> 2023-12-02",
+  "desc": "STARHUB PREPAID SINGAPORE Ref No. : ",
+  "amount": 15.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:a2p",
+  "new": "30b:79z",
+  "date": "2022-12-02 -> 2023-12-02",
+  "desc": "STARHUB PREPAID SINGAPORE Ref No. : ",
+  "amount": 10.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:f1e",
+  "new": "30b:9xy",
+  "date": "2022-12-02 -> 2023-12-02",
+  "desc": "BREAD & HEARTH Singapore Ref No. : 7",
+  "amount": 14.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:r5k",
+  "new": "30b:pfv",
+  "date": "2022-12-02 -> 2023-12-02",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 138.76,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:olv",
+  "new": "30b:0zf",
+  "date": "2022-12-02 -> 2023-12-02",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 17.75,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:e2s",
+  "new": "30b:g0m",
+  "date": "2022-12-03 -> 2023-12-03",
+  "desc": "COLD STORAGE HOUGANG SINGAPORE Ref N",
+  "amount": 54.98,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:dzv",
+  "new": "30b:2e2",
+  "date": "2022-12-03 -> 2023-12-03",
+  "desc": "SPC-YIO CHU KANG SINGAPORE Ref No. :",
+  "amount": 48.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:mpb",
+  "new": "30b:hcp",
+  "date": "2022-12-03 -> 2023-12-03",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 44.67,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:4o0",
+  "new": "30b:w35",
+  "date": "2022-12-03 -> 2023-12-03",
+  "desc": "YA KUN-KOVAN HEARTLAND M.Singapore R",
+  "amount": 11.6,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:ju3",
+  "new": "30b:0j0",
+  "date": "2022-12-04 -> 2023-12-04",
+  "desc": "PRIME SUPERMARKET Singapore Ref No. ",
+  "amount": 1.8,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:ol4",
+  "new": "30b:8ht",
+  "date": "2022-12-05 -> 2023-12-05",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 14.55,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:ein",
+  "new": "30b:7dt",
+  "date": "2022-12-05 -> 2023-12-05",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 18.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "30b:82b",
+  "new": "30b:kij",
+  "date": "2022-12-06 -> 2023-12-06",
+  "desc": "RAFFLES CITY CAFE MEAL SINGAPORE Ref",
+  "amount": 39.6,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:lp4",
+  "new": "fnj:754",
+  "date": "2022-12-06 -> 2023-12-06",
+  "desc": "PAYPAL *FLARE AUDIO 01903761000 Ref ",
+  "amount": 52.52,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:ggi",
+  "new": "fnj:o89",
+  "date": "2022-12-07 -> 2023-12-07",
+  "desc": "SO GOOD - CHAR CHAN TING SINGAPORE R",
+  "amount": 18.9,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:49g",
+  "new": "fnj:bdd",
+  "date": "2022-12-07 -> 2023-12-07",
+  "desc": "SO GOOD BAKERY - MIDVIEW SINGAPORE R",
+  "amount": 10.4,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:l2t",
+  "new": "fnj:bb2",
+  "date": "2022-12-07 -> 2023-12-07",
+  "desc": "ZERO1 PTE LTD SINGAPORE Ref No. : 74",
+  "amount": 10.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:cxn",
+  "new": "fnj:ri2",
+  "date": "2022-12-07 -> 2023-12-07",
+  "desc": "PRIME SUPERMARKET Singapore Ref No. ",
+  "amount": 7.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:d1f",
+  "new": "fnj:hjb",
+  "date": "2022-12-07 -> 2023-12-07",
+  "desc": "VICOM-SIN MING Singapore Ref No. : 7",
+  "amount": 75.6,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:2ij",
+  "new": "fnj:nv0",
+  "date": "2022-12-07 -> 2023-12-07",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 53.4,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:gfw",
+  "new": "fnj:3es",
+  "date": "2022-12-07 -> 2023-12-07",
+  "desc": "HONOLULU CAF SINGAPORE Ref No. : 745",
+  "amount": 23.97,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:yk6",
+  "new": "fnj:8ih",
+  "date": "2022-12-07 -> 2023-12-07",
+  "desc": "FAIRPRICE FINEST - CENTRESINGAPORE R",
+  "amount": 14.47,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:lwt",
+  "new": "fnj:9ts",
+  "date": "2022-12-08 -> 2023-12-08",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 19.16,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:0xu",
+  "new": "fnj:5ne",
+  "date": "2022-12-08 -> 2023-12-08",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 11.54,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:uzw",
+  "new": "fnj:6j4",
+  "date": "2022-12-08 -> 2023-12-08",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 3.43,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:zlc",
+  "new": "fnj:3on",
+  "date": "2022-12-09 -> 2023-12-09",
+  "desc": "PRIVE BOTANIC GARDENS SINGAPORE Ref ",
+  "amount": 58.32,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:adz",
+  "new": "fnj:lr1",
+  "date": "2022-12-11 -> 2023-12-11",
+  "desc": "YA KUN-KOVAN HEARTLAND M.Singapore R",
+  "amount": 13.0,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:5td",
+  "new": "fnj:9p8",
+  "date": "2022-12-11 -> 2023-12-11",
+  "desc": "LAZADA SINGAPORE SINGAPORE Ref No. :",
+  "amount": 8.24,
+  "meaning_kept": true
+ },
+ {
+  "old": "fnj:hq8",
+  "new": "fnj:ku1",
+  "date": "2022-12-12 -> 2023-12-12",
+  "desc": "COLD STORAGE HOUGANG SINGAPORE Ref N",
+  "amount": 11.55,
+  "meaning_kept": true
+ }
+]
