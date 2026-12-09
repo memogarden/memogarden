@@ -658,3 +658,73 @@ def test_scan_chat_header_match_survives_fe0f_delta(monkeypatch):
     assert len(msgs) == 1
     assert msgs[0].body == "NTU Physics 19 Aug lunch"
     assert msgs[0].chat_jid == "2626\u203c\ufe0f"  # identity keeps the original
+
+
+def test_scan_chat_accepts_already_open_unchanged_pane(monkeypatch):
+    """Live 2026-12-10: the chat open from the previous tick's session
+    produces NO text change after its row is clicked — the change-gated
+    wait timed out on a perfectly-good pane. Accept a settled pane that
+    names the chat even without a change."""
+
+    class StaticAgent:
+        def click(self, session, tab, target, real_click=False):
+            return None
+
+        def content(self, session, tab):
+            return {"text": "All\nUnread\n"          # nav chips
+                            "Some Other Chat\n16:47\npreview\n"
+                            "Static Chat\n"           # pane header
+                            "11:33\nNTU Physics 19 Aug lunch\n"}
+
+    monkeypatch.setattr("whatsapp_importer.scan.time.sleep", lambda s: None)
+    scan_chat = scan_mod.scan_chat
+    agent = StaticAgent()
+    monkeypatch.setattr(scan_chat, "last_pane",
+                        "previous pane text", raising=False)
+    msgs, ok = scan_chat(agent, "whatsapp", 1, "Static Chat")
+    assert ok is True
+    assert len(msgs) == 1
+    assert msgs[0].body == "NTU Physics 19 Aug lunch"
+
+
+def test_scan_chat_fuzzy_header_for_emoji_image_names(monkeypatch):
+    """Live 2026-12-10: '2626‼️' renders the emoji as an IMAGE — the pane
+    header text is just '2626' and the full name NEVER appears. The
+    character-skeleton fallback must slice at the header."""
+
+    class EmojiImageAgent:
+        def click(self, session, tab, target, real_click=False):
+            return None
+
+        def content(self, session, tab):
+            # BOTH list row and header render the emoji as an image —
+            # only the skeleton '2626' appears anywhere in the text
+            return {"text": "All\nUnread\n"
+                            "2626\n16:47\nlist preview row\n"
+                            "2626\n"                      # header, emoji image
+                            "11:33\nNTU Physics 19 Aug lunch\n"}
+
+    monkeypatch.setattr("whatsapp_importer.scan.time.sleep", lambda s: None)
+    scan_chat = scan_mod.scan_chat
+    msgs, ok = scan_chat(EmojiImageAgent(), "whatsapp", 1, "2626\u203c\ufe0f")
+    assert ok is True
+    assert len(msgs) == 1
+    assert msgs[0].body == "NTU Physics 19 Aug lunch"
+    assert msgs[0].chat_jid == "2626\u203c\ufe0f"
+
+
+def test_scan_chat_never_fuzzy_matches_short_names(monkeypatch):
+    """The skeleton fallback needs ≥4 characters — short/placeholder
+    names must hard-fail rather than fuzzily match junk."""
+
+    class NoNameAgent:
+        def click(self, session, tab, target, real_click=False):
+            return None
+
+        def content(self, session, tab):
+            return {"text": "All\nUnread\nBob\n21:14\nhi\n"}
+
+    monkeypatch.setattr("whatsapp_importer.scan.time.sleep", lambda s: None)
+    scan_chat = scan_mod.scan_chat
+    msgs, ok = scan_chat(NoNameAgent(), "whatsapp", 1, "Zoe")
+    assert ok is False and msgs == []
