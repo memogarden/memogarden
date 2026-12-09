@@ -1,6 +1,6 @@
 -- MemoGarden Core Database Schema
--- Schema Version: 20261208
--- Description: Base Core tables + change feed (system#12 search-sync slice) + artifact spans (Project Studio §15; span_set keyed per position — same fragment may occur repeatedly) + transaction refs.billy external-ref identity (partial unique)
+-- Schema Version: 20261210
+-- Description: Base Core tables + change feed (system#12 search-sync slice) + artifact spans (Project Studio §15; span_set keyed per position — same fragment may occur repeatedly) + transaction refs.billy external-ref identity (partial unique) + provider transport (push providers: remote nodes ingest over HTTP, no server-side class)
 --
 -- DESIGN:
 -- - entity: Global registry with JSON data field
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS _schema_metadata (
 );
 
 INSERT OR IGNORE INTO _schema_metadata VALUES
-    ('version', '20261208', datetime('now')),
+    ('version', '20261210', datetime('now')),
     ('base_schema', 'memogarden-core-base', datetime('now')),
     ('description', 'Core base tables only; type schemas in JSON', datetime('now')),
     ('epoch_date', '2020-01-01', datetime('now'));
@@ -268,8 +268,12 @@ CREATE INDEX IF NOT EXISTS idx_api_keys_active ON api_keys(revoked_at) WHERE rev
 -- JSON holds references only, never secrets.
 CREATE TABLE IF NOT EXISTS providers (
     name TEXT PRIMARY KEY,                    -- slug ^[a-z][a-z0-9_-]{0,63}$
-    module TEXT NOT NULL,                     -- importable Python module
-    class TEXT NOT NULL,                      -- Provider Protocol class
+    module TEXT NOT NULL,                     -- importable Python module ('' for push providers)
+    class TEXT NOT NULL,                      -- Provider Protocol class ('' for push providers)
+    transport TEXT NOT NULL DEFAULT 'local',  -- 'local' = in-server module (RFC-004);
+                                              -- 'push' = remote provider node that
+                                              -- ingests over HTTP (events/files),
+                                              -- never runs server-side sync
     interval INTEGER NOT NULL DEFAULT 3600 CHECK (interval >= 60),
     enabled INTEGER NOT NULL DEFAULT 1,
     description TEXT,
