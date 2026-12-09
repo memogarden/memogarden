@@ -1,0 +1,133 @@
+# MemoGarden relations registry
+
+The canonical registry of relation kinds: one row per kind, five properties
+each (rulings 2026-12-08, transaction reconciliation spec §8). Kinds are
+**conventions, not constraints** — neither relation table carries CHECK
+constraints on `kind`, and no kinds table exists. Enforcement (CHECK
+constraints, a kinds table) is deferred until a second consumer needs it —
+naming conventions now, schema when necessary.
+
+Two caveats to read the properties with:
+
+- The six live kinds (`supersedes`, `result_of`, `contained_by`,
+  `replies_to`, `triggers`, `explicit_link`) **predate this registry**; their
+  property assignments here are retro-recorded descriptions of existing
+  behavior, not designs that shaped the behavior. `reconciled_by` is the
+  first kind designed against the registry.
+- `stmt_row` is the **first endpoint type that is neither item nor entity**
+  (row 7 below) — until it, every relation endpoint referenced a prefixed
+  soil `item.uuid` or core `entity.uuid` (see schemas/README.md). Endpoint
+  types are an open vocabulary, extended by registry ruling.
+
+## Storage split
+
+- **Core `user_relation`** holds exactly one kind: `explicit_link`. It is the
+  engagement-signal table (time horizons, RFC-002 decay), currently dormant.
+- **Soil `system_relation`** holds every other kind. Immutable structural
+  facts, idempotent on `UNIQUE(kind, source, target)`.
+
+## Registry
+
+Reading is `source <kind> target`. Family is active (source acts on target)
+vs passive-by (source is positioned by target — provenance). Transitivity is
+whether kind-level algebra claims A→B→C ⇒ A→C (`strict`), explicitly denies
+it (`none`), or leaves the join to a documented resolver
+(`resolver-joinable`). Inheritance is whether the source inherits
+classification decisions through the edge.
+
+| # | Kind | Reading | Family | Transitivity | Inheritance | Endpoint types |
+|---|------|---------|--------|--------------|-------------|----------------|
+| 1 | `supersedes` | new version supersedes old | active | strict | inert | item → item |
+| 2 | `result_of` | result is result of action | active | none | inert | item → item |
+| 3 | `contained_by` | item is contained by container | passive-by | none | inherits | item → item |
+| 4 | `replies_to` | message replies to message | active | none | inert | item → item |
+| 5 | `triggers` | source triggers artifact | active | none | inert | entity → item |
+| 6 | `explicit_link` | source links to target | active | none | inert | entity/entity → entity/entity |
+| 7 | `reconciled_by` | transaction reconciled by statement row | passive-by | none (resolver-joinable) | inherits | entity → stmt_row |
+
+## Kind notes
+
+### `supersedes`
+
+Soil amend version chains — every amend writes the new version with a
+`supersedes` edge back to the version it replaces (73k+ rows, the densest
+kind). Strict: the chain is a total order per fact, and A→B→C names exactly
+that order — readers resolve to the live head rather than expanding
+transitive closure (the superseded-400 retry contract, system#14, walks the
+chain hop by hop). Inert: an old version never inherits the new version's
+classification; the live head is the only classified fact.
+
+### `result_of`
+
+ActionResult → Action audit edges (provider-run bookkeeping). A result is
+provenance-of-execution, not derivation — the provenance tree builder uses
+`result_of` for run bookkeeping (see the reconciliation spec §3). Inert.
+
+### `contained_by`
+
+Attachments → emails, chat scoping, any "this lives inside that" placement.
+Inheritance: derived knowledge inherits its container's classification
+transitively (RFC-017 §4.4) — a fragment inside a contained_by message is
+scoped by the message's scopes, never independently. Transitivity stays
+`none`: the inheritance is resolver behavior (walk the containment chain),
+not claimed edge algebra.
+
+### `replies_to`
+
+Email/message threading. Inert: a reply's classification is its own;
+threading shapes reading order, not scoping.
+
+### `triggers`
+
+Remediation requests and trigger artifacts: an entity or event caused a
+trigger artifact to exist (e.g. a Message triggering a remediation request —
+see `message.schema.json`'s `remediationRequestProfile`). Note the endpoint
+asymmetry: entity → item, the first kind whose source is an entity. Inert.
+
+### `explicit_link`
+
+The only kind in core `user_relation` — the RFC-002 engagement machinery
+(time horizons, decay) lives there, currently dormant. Endpoint-flexible by
+design: either side may be an entity or an item (the table's `source_type` /
+`target_type` accept `item | entity`). Everything else in this registry
+lives in soil `system_relation`.
+
+### `reconciled_by`
+
+Transaction ↔ statement-row reconciliation (transaction reconciliation spec
+§5, rulings 2026-12-08). Joins the passive-by provenance family alongside
+`contained_by`: reconciliation is provenance/evidence, not derivation.
+
+- **Endpoints** — `source` = core Transaction entity uuid (`source_type` =
+  `entity`); `target` = the content-addressed row ref
+  `stmt_row:<artifact_uuid>#^<table_fp>:<row_key>` with `target_type` =
+  `stmt_row` — the registry's first non-item/non-entity endpoint type
+  (statement rows are fragments embedded in artifact data, never minted
+  entities). Stored in soil `system_relation`; idempotent on
+  `UNIQUE(kind, source, target)`.
+- **Transitivity: none (resolver-joinable).** `tx → row ref → artifact →
+  tree decision` is one documented resolver join; transitivity is resolver
+  behavior, not claimed relation algebra.
+- **Inheritance: inherits.** Unanimous origins → the transaction inherits
+  the origins' standing decision silently; conflicting origins → inheritance
+  is blocked (the tx keeps its pre-link public/unscoped default) and the
+  conflict surfaces once for operator designation; a pin outranks everything
+  (RFC-017 §4.4). A tx's edges form a star with exactly one designated
+  inheritance origin.
+- **Row-centric completeness** (ruling 6): every statement row must be
+  linked or explained; a statement artifact is reconciled when every row is.
+  Unreconciled transactions surface nowhere — cash transactions
+  legitimately have no row.
+- **The relation row stays dumb.** Creation-time audit context (content
+  version at reconciliation, tx entity version, match method, confidence,
+  actor) lives in the attributed RFC-010 Action that created the link. No
+  version stamps on the relation itself — content addressing gives finer
+  survival than version pinning (a link survives any artifact edit that
+  leaves the row untouched; only a change to that row dangles it, loudly).
+
+## Registry maintenance
+
+Adding a kind: add the registry row, a kind-notes section, and (when the
+design predates the kind) a pointer to the ruling that defines it. Changing
+a property of a retro-recorded kind is a documentation fix; changing a
+property of a designed kind needs the kind's own ruling amended first.
