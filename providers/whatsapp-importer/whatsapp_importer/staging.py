@@ -17,11 +17,21 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .parse import CHAT_FILTERS, ChatEntry
+
 STAGING_SCHEMA = "whatsapp.stage.v1"
+
+# Per-chat drain watermarks (undrained-first-50 selection policy, operator
+# ruling 2026-12-09). SINGLE-WRITER: only the importer advances this file
+# (on staging ack — a drain counts only once its facts committed); the
+# scraper reads it for selection and never writes it, so no two-writer
+# clobber window exists.
+WATERMARKS_FILENAME = "watermarks.v1.json"
 
 
 @dataclass
@@ -103,9 +113,15 @@ def write_staging(
     messages: list[StagingMessage],
     scanned_at: str,
     chats: list[dict] | None = None,
+    drains: list[dict] | None = None,
 ) -> Path:
     """Atomic staging write (tmp + rename) — the importer drains + acks by
-    removing the file (RFC-016 §7.4)."""
+    removing the file (RFC-016 §7.4).
+
+    ``drains`` carries per-chat scrape results for the watermark policy
+    (``{"chat_jid", "preview_hash", "ok", "messages"}``); the importer
+    advances watermarks from it at ack time. ``None`` = no watermark
+    coupling (``--chat`` bypass and ``--positional-slice`` legacy ticks)."""
     dir_path.mkdir(parents=True, exist_ok=True)
     payload: dict = {
         "schema": STAGING_SCHEMA,
@@ -114,6 +130,8 @@ def write_staging(
     }
     if chats is not None:
         payload["chats"] = list(chats)
+    if drains is not None:
+        payload["drains"] = list(drains)
     fd, tmp = tempfile.mkstemp(dir=str(dir_path), prefix="scan-", suffix=".json")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -129,18 +147,110 @@ def write_staging(
         raise
 
 
-def load_staging_bundle(path: Path) -> tuple[list[StagingMessage], list[dict]]:
-    """Load both staged messages and optional discovered chats from a
-    ``whatsapp.stage.v1`` file."""
+def load_staging_bundle(path: Path) -> tuple[list[StagingMessage], list[dict], list[dict]]:
+    """Load staged messages, discovered chats, and drain records from a
+    ``whatsapp.stage.v1`` file (chats/drains default to ``[]`` on legacy
+    bundles)."""
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     if payload.get("schema") != STAGING_SCHEMA:
         raise ValueError(f"unexpected staging schema: {payload.get('schema')!r}")
     messages = [StagingMessage.from_dict(d) for d in payload.get("messages", [])]
     raw_chats = payload.get("chats") or []
     chats = [c for c in raw_chats if isinstance(c, dict)]
-    return messages, chats
+    raw_drains = payload.get("drains") or []
+    drains = [d for d in raw_drains if isinstance(d, dict)]
+    return messages, chats, drains
 
 
 def load_staging(path: Path) -> list[StagingMessage]:
-    messages, _ = load_staging_bundle(path)
+    messages, _, _ = load_staging_bundle(path)
     return messages
+
+
+# ------------------------------------------------------------------ watermarks
+
+
+def watermark_path(dir_path: Path) -> Path:
+    return Path(dir_path) / WATERMARKS_FILENAME
+
+
+def load_watermarks(dir_path: Path) -> dict:
+    """{chat_name: {preview_hash, drained_at}}; missing/corrupt file = {}."""
+    try:
+        payload = json.loads(watermark_path(dir_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def preview_hash(preview: str | None) -> str:
+    """SHA-256 of the whitespace-normalized chat-list preview text — the
+    drain watermark. Timestamp labels deliberately NOT hashed: WhatsApp
+    renders ``12:31`` / ``YESTERDAY`` / weekday / ``07/11/2026`` and only
+    the date-relative forms drift (a label flip means no new message)."""
+    normalized = re.sub(r"\s+", " ", (preview or "")).strip()
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def advance_watermarks(dir_path: Path, drains: list[dict], acked_at: str) -> int:
+    """Merge ``ok=True`` drains into the watermark file (atomic tmp+rename).
+
+    Importer-side only (single-writer, see WATERMARKS_FILENAME). Called at
+    the staging ack point — a drain advances its chat's watermark only
+    after that bundle's facts committed, so a failed drain (db-lock,
+    crash) leaves the chat a candidate and the next tick retries it.
+    Returns the number of watermarks advanced."""
+    marks = load_watermarks(dir_path)
+    advanced = 0
+    for d in drains or []:
+        if not isinstance(d, dict) or not d.get("ok"):
+            continue  # scrape failed this tick → retried next tick
+        chat = (d.get("chat_jid") or "").strip()
+        if not chat or chat in CHAT_FILTERS:
+            continue
+        marks[chat] = {
+            "preview_hash": d.get("preview_hash") or "",
+            "drained_at": acked_at,
+        }
+        advanced += 1
+    if not advanced:
+        return 0
+    target = watermark_path(dir_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(target.parent), prefix="watermarks-", suffix=".json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(marks, fh, ensure_ascii=False, indent=1, sort_keys=True)
+        os.rename(tmp, target)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    return advanced
+
+
+def select_drain_targets(
+    entries: list[ChatEntry], watermarks: dict, limit: int | None = None
+) -> list[ChatEntry]:
+    """The undrained-first-50 policy (operator ruling 2026-12-09): the
+    first ``limit`` entries IN DISCOVERY (list) ORDER that are candidates —
+    never drained, or whose observed preview hash differs from the stored
+    watermark.
+
+    Missing/empty observed preview with no watermark → candidate (the
+    bootstrap pass must reach quiet chats whose previews never rendered);
+    with a watermark present, ``hash("")`` vs stored decides — an
+    empty-preview chat is re-drained once, then stable. A changed preview
+    (new message, edit, reaction) re-marks the chat; edit/reaction
+    preview flips that dedup absorbs are harmless re-drains."""
+    targets: list[ChatEntry] = []
+    for e in entries:
+        stored = watermarks.get(e.name)
+        if stored is not None and stored.get("preview_hash") == preview_hash(e.preview):
+            continue
+        targets.append(e)
+        if limit is not None and len(targets) >= limit:
+            break
+    return targets

@@ -29,8 +29,20 @@ from pathlib import Path
 
 from memogarden_sessions.bridge_agent import BridgeAgent, BridgeError
 
-from .parse import CHAT_FILTERS, CHAT_NAME_CLASS_SIG, chat_rows_from_snapshot
-from .staging import StagingMessage, write_staging
+from .parse import (
+    CHAT_FILTERS,
+    CHAT_NAME_CLASS_SIG,
+    ChatEntry,
+    chat_rows_from_snapshot,
+    parse_chat_list,
+)
+from .staging import (
+    StagingMessage,
+    load_watermarks,
+    preview_hash,
+    select_drain_targets,
+    write_staging,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -206,8 +218,13 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
               row_ref: str | None = None, download_attachments: bool = False,
               dl_max: int = 5, dl_pace: float = 1.5,
               dl_selector: str | None = None,
-              dl_real: bool = False) -> list[StagingMessage]:
+              dl_real: bool = False) -> tuple[list[StagingMessage], bool]:
     """Click a chat row, settle, parse its message pane into staging rows.
+
+    Returns ``(messages, ok)``: ``ok=False`` marks a scrape failure
+    (placeholder name refusal, pane never switched, header never named
+    the clicked chat) so the watermark policy retries the chat next tick
+    instead of advancing past it.
 
     Clicking: the a11y-snapshot ROW ref when resolvable (live finding
     2026-12-01: clicking the name SPAN does not switch chats — the row
@@ -222,7 +239,7 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     # manifest — never attribute to it.
     if chat_name in CHAT_FILTERS:
         logger.warning("refusing to scan placeholder chat name %r", chat_name)
-        return []
+        return [], False
     # real_click=False (default): synthetic clicks are pure JS — zero
     # compositor involvement, zero popups, but WhatsApp rows don't
     # activate (sessions#28) → only the already-open chat scrapes per
@@ -248,7 +265,7 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
             if chat_name in candidate:
                 break
     if text is None:
-        return []  # pane never switched — row wasn't a chat (or click raced)
+        return [], False  # pane never switched — row wasn't a chat (or click raced)
     scan_chat.last_pane = text
     # Slice to the message pane: the content verb returns BOTH panes, and
     # the chat list's preview rows parse as messages (live finding: every
@@ -268,7 +285,7 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
         logger.warning(
             "pane never showed %r after switch — skipping chat this tick "
             "(mid-switch or loading header)", chat_name)
-        return []
+        return [], False
     text = text[header_idx:]
     rows = parse_message_pane(text)
     out: list[StagingMessage] = []
@@ -309,7 +326,7 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
         except (BridgeError, TimeoutError) as e:
             logger.warning("attachment download pass failed for %s: %s",
                            chat_name, e)
-    return out
+    return out, True
 
 
 scan_chat.real_clicks = False  # --real-clicks flips this in scan()
@@ -351,6 +368,38 @@ def park(session: str) -> None:
     )
 
 
+SESSION_LABEL = ("WhatsApp ingestion provider (RFC-016) — login lives here; "
+                 "provider-only, never cull or grab")
+
+
+def _ensure_session_label(session: str) -> None:
+    """Ownership marking (operator request 2026-12-09): the provider's
+    session must be visibly provider-owned in ``terrarium list``/Session
+    Manager and must stay ``keep`` (the WhatsApp login lives in this
+    profile; it occupies 1 of 4 linked-device slots — culling would drop
+    the device and grabbing it races the hourly tick). Best-effort:
+    refuses while open (the shell owns the manifest), never raises."""
+    manifest = SESSIONS_ROOT / session / "session.json"
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if data.get("keep") is not True:
+        logger.warning(
+            "session '%s' has keep=%r — the WhatsApp login must live in a "
+            "--keep session (RFC-016 §6); it must never be culled",
+            session, data.get("keep"))
+    if data.get("label") == SESSION_LABEL:
+        return
+    try:
+        subprocess.run(
+            ["terrarium", "label", session, SESSION_LABEL],
+            check=False, capture_output=True, timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:
+        logger.warning("session label ensure failed: %s", e)
+
+
 def wait_for_state(agent: BridgeAgent, session: str, tab: int, timeout: float = 90.0) -> str:
     """Poll until the DOM classifies (page load after unpark); 'unknown' on timeout.
 
@@ -384,8 +433,15 @@ def wait_for_state(agent: BridgeAgent, session: str, tab: int, timeout: float = 
 
 
 def _wait_for_tab(agent: BridgeAgent, session: str, timeout: float = 20.0) -> int:
-    """Find the WhatsApp tab after unpark (tab ids renumber across opens)."""
+    """Find the WhatsApp tab after unpark (tab ids renumber across opens).
+
+    Self-heal (2026-12-10 incident): a daemon restart left the saved tab
+    set pointing at an unrelated page — no WhatsApp tab ever appeared and
+    every tick skip-and-flagged for hours. When a rehydrated session has
+    tabs but none is WhatsApp, re-point the first tab at web.whatsapp.com
+    once and keep waiting (mirrors wait_for_state's navigate-kick)."""
     deadline = time.time() + timeout
+    healed = False
     while time.time() < deadline:
         try:
             tabs = agent.tabs(session)
@@ -394,7 +450,12 @@ def _wait_for_tab(agent: BridgeAgent, session: str, timeout: float = 20.0) -> in
             )
             if tab is not None:
                 return tab
-        except BridgeError:
+            if not healed and tabs.get("tabs"):
+                logger.info("no WhatsApp tab in rehydrated session — navigating one")
+                agent.navigate(session, tabs["tabs"][0]["id"],
+                               "https://web.whatsapp.com/")
+                healed = True
+        except (BridgeError, OSError):
             pass  # shell.sock not accepting yet
         time.sleep(1)
     raise ScanError("no WhatsApp tab appeared after unpark")
@@ -433,7 +494,8 @@ def discover_chats(agent: BridgeAgent, session: str, tab: int) -> list[str]:
 
 def discover_all_chats(agent: BridgeAgent, session: str, tab: int, *,
                        step_ratio: float = 0.75, max_steps: int = 200,
-                       pause: float = 0.25) -> list[str]:
+                       pause: float = 0.25,
+                       with_previews: bool = False) -> "list[ChatEntry] | list[str]":
     """Scroll the virtualized `#pane-side` chat list top→bottom to collect all
     chat names in order.
 
@@ -442,29 +504,45 @@ def discover_all_chats(agent: BridgeAgent, session: str, tab: int, *,
     steps ``scrollTop`` down and merges ``discover_chats()`` at each viewport.
     Gracefully falls back to a single ``discover_chats()`` pass when the shell
     lacks the ``scroll`` verb (<0.1.0-25).
+
+    ``with_previews`` (drain-watermark policy) additionally captures each
+    row's latest-message preview at every viewport, via the ``content``
+    text + ``parse_chat_list`` — the list previews provably render there
+    (12-01 finding: they leaked into pane parses). First-seen preview per
+    chat wins; the open-chat pane's text parsed after the list can only
+    add never-consulted junk keys (real list rows precede it in the text).
+    Returns ``list[ChatEntry]`` when ``with_previews`` else ``list[str]``
+    (legacy positional mode: zero extra verb calls). A failed capture
+    degrades to empty previews — conservative candidates, never a crash.
     """
     scroll_fn = getattr(agent, "scroll", None)
     if scroll_fn is None:
-        return discover_chats(agent, session, tab)
+        return _discover_previews(agent, session, tab) if with_previews \
+            else discover_chats(agent, session, tab)
     try:
         res = scroll_fn(session, tab, "#pane-side", top=0)
     except BridgeError as e:
         logger.warning("scroll verb unavailable (%s); falling back to viewport discovery", e)
-        return discover_chats(agent, session, tab)
+        return _discover_previews(agent, session, tab) if with_previews \
+            else discover_chats(agent, session, tab)
     if not isinstance(res, dict) or not res.get("ok", True):
-        return discover_chats(agent, session, tab)
+        return _discover_previews(agent, session, tab) if with_previews \
+            else discover_chats(agent, session, tab)
 
     if pause > 0:
         time.sleep(pause)
 
     ordered: list[str] = []
     seen: set[str] = set()
+    previews: dict[str, str] = {}
 
     def _collect() -> None:
         for name in discover_chats(agent, session, tab):
             if name not in seen:
                 seen.add(name)
                 ordered.append(name)
+        if with_previews:
+            _capture_previews(agent, session, tab, previews)
 
     _collect()
 
@@ -502,7 +580,37 @@ def discover_all_chats(agent: BridgeAgent, session: str, tab: int, *,
             scroll_fn(session, tab, "#pane-side", top=0)
         except BridgeError:
             pass
+    if with_previews:
+        return [ChatEntry(name=n, preview=previews.get(n, "")) for n in ordered]
     return ordered
+
+
+def _capture_previews(agent: BridgeAgent, session: str, tab: int,
+                      previews: dict[str, str]) -> None:
+    """Merge the current viewport's chat-list previews into ``previews``
+    (first-seen wins — real list rows precede the open-chat pane in the
+    content text). Missing/empty previews are simply absent from the map:
+    selection treats them as conservative candidates. BridgeError-swallowing:
+    enrichment degradation must never fail a tick."""
+    try:
+        raw = agent.content(session, tab)
+    except BridgeError as e:
+        logger.warning("preview capture failed (degrading to empty): %s", e)
+        return
+    text = raw.get("text", "") if isinstance(raw, dict) else str(raw)
+    for e in parse_chat_list(text):
+        p = (e.preview or "").strip()
+        if p and e.name not in CHAT_FILTERS and e.name not in previews:
+            previews[e.name] = p
+
+
+def _discover_previews(agent: BridgeAgent, session: str, tab: int) -> list[ChatEntry]:
+    """No-scroll fallback for ``with_previews``: one viewport's names +
+    previews (the shell predates the scroll verb)."""
+    names = discover_chats(agent, session, tab)
+    previews: dict[str, str] = {}
+    _capture_previews(agent, session, tab, previews)
+    return [ChatEntry(name=n, preview=previews.get(n, "")) for n in names]
 
 
 def _row_refs(agent: BridgeAgent, session: str, tab: int) -> dict[str, str]:
@@ -523,8 +631,23 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
          real_clicks: bool = False, download_attachments: bool = False,
          dl_max: int = 5, dl_pace: float = 1.5,
          dl_selector: str | None = None, chat: str | None = None,
-         discover_chats_only: bool = False) -> Path:
+         discover_chats_only: bool = False,
+         positional_slice: bool = False) -> Path:
     """One tick (RFC-016 §7): unpark → verify → scrape → staging → park.
+
+    Chat selection (operator ruling 2026-12-09, default): per-chat drain
+    watermarks — open and drain the first ``max_chats`` chats in list
+    order that are UNDRAINED (no watermark) or whose latest-message
+    preview changed since the last drain. Chats with no updates since
+    their last drain are never clicked; a fully-quiet tick stages
+    discovery only. Watermarks advance importer-side at staging ack —
+    never here (a drain counts only once its facts committed).
+
+    ``--positional-slice`` reverts to the legacy policy (first
+    ``max_chats`` names in list order regardless of drain state; no
+    preview enrichment, no drain records). ``--chat`` bypasses selection
+    entirely and never touches watermarks (manual force-drain stays
+    manual).
 
     Parks ONLY when we opened the session — an operator-held open session
     is used as found and left open.
@@ -542,16 +665,21 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
             raise ScanError("DOM never classified after unpark — flag for triage")
 
         if chat:
-            chats = [chat]
+            names: list[str] = [chat]
+            entries: list[ChatEntry] | None = None
             staged_chats: list[dict] | None = None
+            drains: list[dict] | None = None
         else:
-            chats = discover_all_chats(agent, session, tab)
-            if not chats:
+            entries = discover_all_chats(
+                agent, session, tab, with_previews=not positional_slice)
+            if not entries:
                 raise ScanError("no chat names discovered — DOM changed? flag for triage")
+            names = [e.name for e in entries] if not positional_slice else list(entries)
             staged_chats = [
                 {"chat_jid": n, "chat_name": n, "chat_type": "direct"}
-                for n in chats
+                for n in names
             ]
+            drains = None if positional_slice else []
 
         messages: list[StagingMessage] = []
         scanned_at = dt.datetime.now(dt.UTC).isoformat()
@@ -559,16 +687,35 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
             refs = _row_refs(agent, session, tab)
             scan_chat.real_clicks = real_clicks
             scan_chat.last_pane = None  # per-tick pane dedup
-            target_chats = [chat] if chat else chats[:max_chats]
-            for name in target_chats:
-                messages.extend(scan_chat(agent, session, tab, name, refs.get(name),
-                              download_attachments=download_attachments,
-                              dl_max=dl_max, dl_pace=dl_pace,
-                              dl_selector=dl_selector, dl_real=real_clicks))
-        return write_staging(staging_dir, messages, scanned_at, chats=staged_chats)
+            if chat:
+                target: list = [chat]
+            elif positional_slice:
+                target = names[:max_chats]
+            else:
+                target = select_drain_targets(
+                    entries, load_watermarks(staging_dir), limit=max_chats)
+            for item in target:
+                name = item if isinstance(item, str) else item.name
+                msgs, ok = scan_chat(agent, session, tab, name, refs.get(name),
+                                     download_attachments=download_attachments,
+                                     dl_max=dl_max, dl_pace=dl_pace,
+                                     dl_selector=dl_selector, dl_real=real_clicks)
+                messages.extend(msgs)
+                if drains is not None and not isinstance(item, str):
+                    drains.append({
+                        "chat_jid": name,
+                        # hash of the preview observed at SELECTION time —
+                        # the state the drain decision was made on
+                        "preview_hash": preview_hash(item.preview),
+                        "ok": ok,
+                        "messages": len(msgs),
+                    })
+        return write_staging(staging_dir, messages, scanned_at,
+                             chats=staged_chats, drains=drains)
     finally:
         if we_opened:
             park(session)
+            _ensure_session_label(session)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -584,6 +731,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--discover-chats-only", action="store_true",
                     help="scroll the chat list to stage all chats without "
                          "scraping message panes (fast, zero-popup)")
+    ap.add_argument("--positional-slice", action="store_true",
+                    help="legacy revert: scrape the first --max-chats chat "
+                         "names in list order regardless of drain state "
+                         "(default: per-chat drain watermarks, "
+                         "undrained-first-50 — RFC-016 §7 amendment "
+                         "2026-12-09)")
     ap.add_argument("--real-clicks", action="store_true",
                     help="trusted pointer dispatch for multi-chat scraping — "
                          "WARNING: the window maps on screen per click "
@@ -605,18 +758,21 @@ def main(argv: list[str] | None = None) -> int:
                     download_attachments=args.download_attachments,
                     dl_max=args.dl_max, dl_pace=args.dl_pace,
                     dl_selector=args.dl_selector, chat=args.chat,
-                    discover_chats_only=args.discover_chats_only)
+                    discover_chats_only=args.discover_chats_only,
+                    positional_slice=args.positional_slice)
     except ScanError as e:
         print(f"skip-and-flag: {e}", file=sys.stderr)
         return 1
-    except (TimeoutError, BridgeError) as e:
+    except (TimeoutError, BridgeError, OSError) as e:
         # A transient bridge timeout (socket recv past the 10s per-verb
         # budget — seen once live 2026-12-04 during a rehydrate under
         # concurrent load) must behave like every other skip-and-flag:
         # exit 1 (SuccessExitStatus on the timer unit), cursor untouched,
         # session parked by scan()'s finally. Without this the traceback
         # crashes out non-1 and systemd marks the unit failed until the
-        # next tick.
+        # next tick. OSError covers the bridge socket vanishing under the
+        # process (2026-12-09 daemon restart: 4 ticks of FileNotFoundError
+        # tracebacks before this catch existed).
         print(f"skip-and-flag: transient bridge error: {e}", file=sys.stderr)
         return 1
     print(json.dumps({"ok": True, "staging": str(path)}))

@@ -37,7 +37,7 @@ from system.soil.relation import SystemRelation
 from utils.scope import resolve_scope_ref
 
 from .parse import CHAT_FILTERS
-from .staging import heuristic_key, load_staging_bundle
+from .staging import advance_watermarks, heuristic_key, load_staging_bundle
 
 logger = logging.getLogger(__name__)
 
@@ -213,17 +213,32 @@ class WhatsappImporter:
     # ------------------------------------------------------------------ dedup
 
     def _existing_index(self, soil) -> dict:
-        """{heuristic_key tuple: (uuid, content_hash)} over drained WhatsApp
-        Message facts. list-all at v1 volume; see module docstring for the
-        projected-scan upgrade trigger."""
+        """{heuristic_key tuple: (uuid, content_hash, realized_at)} over LIVE
+        drained WhatsApp Message facts, newest per key.
+
+        list_items orders ``realized_at DESC`` and RETURNS SUPERSEDED
+        facts — an unguarded last-wins build let a stale twin (older or
+        already-superseded) overwrite the live hash for a shared key, and
+        every later drain took the supersede path again, re-inserting the
+        same message forever (live 2026-12-10: 60 excess live duplicates).
+        Skip superseded; keep the max realized_at per key (order-proof).
+        list-all at v1 volume; see module docstring for the projected-scan
+        upgrade trigger."""
         index: dict = {}
         for fact in soil.list_items("Message", limit=10000):
+            if getattr(fact, "superseded_by", None):
+                continue
             meta = getattr(fact, "metadata", None) or {}
             if not isinstance(meta, dict) or meta.get("source") != "whatsapp":
                 continue
             key = tuple(meta.get("heuristic_key") or [])
-            if key:
-                index[key] = (getattr(fact, "uuid", None), meta.get("content_hash"))
+            if not key:
+                continue
+            realized = getattr(fact, "realized_at", "") or ""
+            prev = index.get(key)
+            if prev is None or realized >= prev[2]:
+                index[key] = (getattr(fact, "uuid", None),
+                              meta.get("content_hash"), realized)
         return index
 
     # ------------------------------------------------------------------ sync
@@ -232,26 +247,43 @@ class WhatsappImporter:
         """Yield upserts + Message facts for every staged message. `since`
         is ignored: staging-file presence + the dedup index are the cursor.
         Staged files are acked (removed) on generator re-entry after commit
-        (sessions-importer pattern — a commit failure leaves the file)."""
+        (sessions-importer pattern — a commit failure leaves the file);
+        the ack point also advances the per-chat drain watermarks from the
+        bundle's ``drains`` records (ok=True only — a scrape that failed
+        this tick stays a candidate for the next tick)."""
         soil = self._soil_factory()
         self._scope_cache = {}
         self._chat_scope_cache = {}
         chats: dict[str, dict] = {}
         new_chats: set[str] = set()  # chats that contributed ≥1 new fact
         pending: Path | None = None
+        pending_drains: list[dict] = []
 
         with soil:
             existing = self._existing_index(soil)
             for path in sorted(self.staging_dir.glob("scan-*.json")):
                 if pending is not None:
                     pending.unlink(missing_ok=True)  # ack: previous file committed
+                    if pending_drains:
+                        try:
+                            advanced = advance_watermarks(
+                                self.staging_dir, pending_drains, _now_iso())
+                            if advanced:
+                                logger.info("advanced %d drain watermark(s)", advanced)
+                        except OSError as e:
+                            # non-fatal: those chats re-drain next tick
+                            # (dedup absorbs it) and the watermark file
+                            # advances at the following ack
+                            logger.warning("watermark advance failed: %s", e)
                     pending = None
+                    pending_drains = []
                 try:
-                    messages, staged_chats = load_staging_bundle(path)
+                    messages, staged_chats, drains = load_staging_bundle(path)
                 except (ValueError, OSError) as e:
                     logger.warning("skipping unreadable staging file %s: %s", path, e)
                     continue
                 pending = path
+                pending_drains = drains
                 file_ts = path.stem.replace("scan-", "", 1)
                 for c in staged_chats:
                     cid = (c.get("chat_jid") or c.get("chat_name") or "").strip()

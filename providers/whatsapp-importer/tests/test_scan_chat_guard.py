@@ -56,8 +56,9 @@ PANE_TEXT = (
 class TestScanChatAttributionGuard:
     def test_placeholder_name_refused_without_click(self):
         agent = FakeAgent([])
-        out = scan_chat(agent, "whatsapp", 1, "Loading…")
+        out, ok = scan_chat(agent, "whatsapp", 1, "Loading…")
         assert out == []
+        assert ok is False  # scrape failed → watermark must NOT advance
         assert agent.clicks == 0  # refused before any interaction
 
     def test_header_missing_skips_parse(self):
@@ -67,14 +68,16 @@ class TestScanChatAttributionGuard:
         agent = FakeAgent([
             "All\nUnread\nSome Other Chat\n16:47\n+65 8902 3698\n",
         ])
-        out = scan_chat(agent, "whatsapp", 1, "2626 official CT chat")
+        out, ok = scan_chat(agent, "whatsapp", 1, "2626 official CT chat")
         assert out == []
+        assert ok is False  # retried next tick, watermark untouched
         assert agent.clicks == 1
         assert scan_chat.last_pane is not None  # recorded for pane dedup
 
     def test_header_present_parses_sliced_pane(self):
         agent = FakeAgent([PANE_TEXT])
-        out = scan_chat(agent, "whatsapp", 1, "2626 official CT chat")
+        out, ok = scan_chat(agent, "whatsapp", 1, "2626 official CT chat")
+        assert ok is True
         assert len(out) == 1
         assert out[0].chat_jid == "2626 official CT chat"
         assert out[0].body == "NTU Physics 19 Aug lunch"
@@ -89,6 +92,7 @@ class TestScanChatAttributionGuard:
             "Some Other Chat\n16:47\npreview\n"
             "2626 official CT chat\n11:33\nNTU Physics 19 Aug lunch\n",  # poll 3: header!
         ])
-        out = scan_chat(agent, "whatsapp", 1, "2626 official CT chat")
+        out, ok = scan_chat(agent, "whatsapp", 1, "2626 official CT chat")
+        assert ok is True
         assert len(out) == 1
         assert out[0].body == "NTU Physics 19 Aug lunch"

@@ -82,19 +82,21 @@ def test_staging_bundle_roundtrip_and_compat(tmp_path):
         {"chat_jid": "Bob", "chat_name": "Bob", "chat_type": "direct"},
     ]
     p = write_staging(tmp_path, [m], "2026-12-02T10:00:00+00:00", chats=chats)
-    msgs, loaded_chats = load_staging_bundle(p)
+    msgs, loaded_chats, drains = load_staging_bundle(p)
     assert len(msgs) == 1
     assert loaded_chats == chats
+    assert drains == []  # no drain records in a plain bundle
     # Backward compatibility: load_staging returns messages list
     assert len(load_staging(p)) == 1
 
-    # Older staging file without "chats" key loads cleanly with empty chats
+    # Older staging file without "chats"/"drains" keys loads cleanly
     p_old = write_staging(tmp_path, [m], "2026-12-02T09:00:00+00:00")
     raw = json.loads(p_old.read_text(encoding="utf-8"))
     assert "chats" not in raw
-    msgs2, chats2 = load_staging_bundle(p_old)
+    msgs2, chats2, drains2 = load_staging_bundle(p_old)
     assert len(msgs2) == 1
     assert chats2 == []
+    assert drains2 == []
 
 
 def test_discover_chats_skips_chat_filters():
@@ -230,11 +232,12 @@ def test_scan_discover_chats_only_skips_message_scraping(tmp_path, monkeypatch):
     monkeypatch.setattr(
         scan_mod,
         "scan_chat",
-        lambda *a, **kw: (called.__setitem__("scan_chat", called["scan_chat"] + 1) or []),
+        lambda *a, **kw: (called.__setitem__("scan_chat", called["scan_chat"] + 1)
+                          or ([], True)),
     )
 
     out_path = scan("whatsapp", tmp_path, discover_chats_only=True)
-    msgs, staged_chats = load_staging_bundle(out_path)
+    msgs, staged_chats, _drains = load_staging_bundle(out_path)
     assert msgs == []
     assert staged_chats == [
         {"chat_jid": "Chat A", "chat_name": "Chat A", "chat_type": "direct"},
