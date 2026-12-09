@@ -1,6 +1,6 @@
 # MemoGarden API Documentation
 
-**Last Updated:** 2026-11-06
+**Last Updated:** 2026-12-09
 **Version:** 0.1.0
 
 Complete reference for MemoGarden APIs - Semantic API, REST API, and Authentication.
@@ -10,12 +10,16 @@ Complete reference for MemoGarden APIs - Semantic API, REST API, and Authenticat
 ## Table of Contents
 
 1. [API Overview](#api-overview)
-2. [Authentication](#authentication)
-3. [Scopes & Grants (RFC-011)](#scopes--grants-rfc-011)
-4. [Semantic API (`/mg`)](#semantic-api)
-5. [REST API (`/api/v1/`)](#rest-api)
-6. [Error Handling](#error-handling)
-7. [Common Data Types](#common-data-types)
+2. [Providers API (`/api/v1/providers`)](#providers-api-apiv1providers--ingestion-registry)
+3. [Provider Runs (RFC-015 §3.2)](#provider-runs-rfc-015-32)
+4. [Authentication](#authentication)
+5. [Scopes & Grants (RFC-011)](#scopes--grants-rfc-011)
+6. [Semantic API (`/mg`)](#semantic-api-mg)
+7. [REST API](#rest-api)
+8. [Error Handling](#error-handling)
+9. [Common Data Types](#common-data-types)
+10. [System Endpoints](#system-endpoints)
+11. [See Also](#see-also)
 
 ---
 
@@ -50,9 +54,6 @@ curl -H "Authorization: Bearer $JWT" \
   "http://localhost:8600/api/v1/events/pending-review?window_days=30"
 # → {"events": [...], "count", "total_unmarked", "window_days"}
 ```
-
-`/api/v1/triage` accepts `scope=` (uuid, builtin alias, or label) and
-`account=` (RFC-012 attribution stamp).
 
 `/api/v1/triage` accepts `scope=` (uuid, builtin alias, or label) and
 `account=` (RFC-012 attribution stamp).
@@ -267,109 +268,15 @@ artifact re-derives and its staleness surface clears when the source
 pointer moves to the live Document.
 
 
-### Change Password (RFC-015 §3.1)
-
-```bash
-curl -X POST http://localhost:8600/auth/change-password \
-  -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
-  -d '{"current_password": "...", "new_password": "..."}'
-```
-
-JWT-only; the current password must be presented; the registration
-policy applies (min 8 chars, letter + digit). Writes an identity Action
-fact (RFC-010 INV-2).
-
-### Operator CLI (RFC-015 §5)
-
-The `memogarden` CLI carries the operator role via a JWT session —
-`memogarden login` stores a 0600 session file at
-`~/.config/memogarden/operator-session.json` (custody-follows-issuance);
-`MEMOGARDEN_JWT` overrides it. Governed verbs fail fast without a
-session.
-
-Auth resolution for the `/mg` data verbs (Tier 3 and the relation /
-statement verbs): an explicitly passed `--api-key` forces the API-key
-transport immediately, an explicitly passed `--jwt` forces the JWT
-transport (`--api-key` wins if both are passed); flag-less calls fall
-back to `MEMOGARDEN_JWT` → the login session file → `MEMOGARDEN_API_KEY`
-(env var does not outrank the session). On a shared box this matters:
-an agent process inherits the operator's session file, so agent-
-attributed CLI work must pass `--api-key` explicitly. Tier-2 provider
-verbs are key-first (`--api-key`/env beats the session).
-
-Verb-first grammar, per tier:
-
-```bash
-# Tier 0 — session (bare verbs)
-memogarden login [--username u]     # prompts for password
-memogarden whoami                   # either credential
-memogarden change-password          # prompts; --current/--new for scripts
-memogarden logout
-
-# Tier 1 — identity & authority (JWT-gated)
-memogarden register agent --label readly
-memogarden list agents
-memogarden register key --label zcode --agent readly   # raw key shown once
-memogarden edit key --id <uuid> --bind readly | --unbind
-memogarden remove key --id <uuid>
-memogarden register scope --name Finances [--description d] [--visibility private|public]
-memogarden list scopes                                     # includes visibility
-memogarden edit scope --name Finances --visibility public  # flip; warns on bulk effect (console parity)
-memogarden remove scope --name Finances
-memogarden register grant --agent <uuid> --scope triage --scope Finances [--expires ISO]
-memogarden list grants --agent <uuid>
-memogarden remove grant --id <grant_id>
-
-# Tier 2 — provider operations (API-key OK)
-memogarden list providers
-memogarden show provider --name gmail
-memogarden run provider --name gmail
-memogarden run providers            # run all due (heartbeat parity)
-memogarden list runs --provider gmail [--account A] [--status failed]
-memogarden show run <run_id>
-memogarden edit account --provider gmail --label nyjc \
-    --status disabled --interval 3540 --config batch_limit=2500
-
-# Tier 3 — review & audit flows (JWT or agent key)
-memogarden enter Finances           # grant-gated (SG-4); leave Finances
-memogarden list triage [--scope S] [--account A]
-memogarden relabel fact --id soil_... --add Finances --remove triage
-memogarden list actions [--actor core_...] [--actor-type agent] [--op amend]
-memogarden query --type Action --filter actor=core_... --limit 50
-memogarden track core_...
-```
-
-Scope references resolve labels, builtin aliases (`triage`, `personal`),
-and uuids client-side via the scopes overview. `relabel` is client-side
-sugar over `/mg amend` — D2's per-label grant gate applies unchanged.
+> Change Password and Operator CLI were deduplicated (docs#27) — both now live under
+> [Authentication](#authentication).
 
 ---
 
-## Semantic API (`/mg`) - Primary Interface
+> The Semantic API overview that stood here was merged into [Semantic API (`/mg`)](#semantic-api-mg);
+> the REST API overview moved to [REST API](#rest-api). (docs#27 dedupe)
 
-The **Semantic API** is a unified message-passing interface following RFC-005 v7. All operations use a single `/mg` endpoint with operation-based dispatch.
-
-**Benefits:**
-- Single endpoint for all operations
-- Consistent request/response envelope
-- Operation-based validation via Pydantic schemas
-- Designed for AI agents and advanced integrations
-
-**Use for:** AI agents, complex workflows, dynamic operations
-
-### REST API (`/api/v1/`) - Traditional CRUD
-
-The **REST API** provides predictable, resource-based endpoints for fixed-schema entities.
-
-**Benefits:**
-- Traditional RESTful patterns
-- Predictable URL structure
-- Standard HTTP methods (GET, POST, PUT, DELETE)
-- Easy integration with REST clients
-
-**Use for:** Web apps, mobile apps, simple integrations
-
-### Providers API (`/api/v1/providers`) — Ingestion Registry
+## Providers API (`/api/v1/providers`) — Ingestion Registry
 
 Registered providers are executed in-process by the server when due
 (heartbeat via the hourly `memogarden-ingest.timer`). Authentication for
@@ -466,7 +373,7 @@ parsed as JSON when possible). `--file` takes a JSON object with the same
 fields and cannot be combined with field flags. Exit codes: 0 success,
 1 error, 2 usage error.
 
-### Provider Runs (RFC-015 §3.2)
+## Provider Runs (RFC-015 §3.2)
 
 Run history is readable — the verification side of delegated triggers:
 
@@ -673,6 +580,82 @@ curl -X POST http://localhost:8080/mg -H "X-API-Key: mg_sk_agent_..." \
        "filters": {"actor_type": "api_key"}, "count": 50}'
 ```
 
+### Change Password (RFC-015 §3.1)
+
+```bash
+curl -X POST http://localhost:8600/auth/change-password \
+  -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
+  -d '{"current_password": "...", "new_password": "..."}'
+```
+
+JWT-only; the current password must be presented; the registration
+policy applies (min 8 chars, letter + digit). Writes an identity Action
+fact (RFC-010 INV-2).
+
+### Operator CLI (RFC-015 §5)
+
+The `memogarden` CLI carries the operator role via a JWT session —
+`memogarden login` stores a 0600 session file at
+`~/.config/memogarden/operator-session.json` (custody-follows-issuance);
+`MEMOGARDEN_JWT` overrides it. Governed verbs fail fast without a
+session.
+
+Auth resolution for the `/mg` data verbs (Tier 3 and the relation /
+statement verbs): an explicitly passed `--api-key` forces the API-key
+transport immediately, an explicitly passed `--jwt` forces the JWT
+transport (`--api-key` wins if both are passed); flag-less calls fall
+back to `MEMOGARDEN_JWT` → the login session file → `MEMOGARDEN_API_KEY`
+(env var does not outrank the session). On a shared box this matters:
+an agent process inherits the operator's session file, so agent-
+attributed CLI work must pass `--api-key` explicitly. Tier-2 provider
+verbs are key-first (`--api-key`/env beats the session).
+
+Verb-first grammar, per tier:
+
+```bash
+# Tier 0 — session (bare verbs)
+memogarden login [--username u]     # prompts for password
+memogarden whoami                   # either credential
+memogarden change-password          # prompts; --current/--new for scripts
+memogarden logout
+
+# Tier 1 — identity & authority (JWT-gated)
+memogarden register agent --label readly
+memogarden list agents
+memogarden register key --label zcode --agent readly   # raw key shown once
+memogarden edit key --id <uuid> --bind readly | --unbind
+memogarden remove key --id <uuid>
+memogarden register scope --name Finances [--description d] [--visibility private|public]
+memogarden list scopes                                     # includes visibility
+memogarden edit scope --name Finances --visibility public  # flip; warns on bulk effect (console parity)
+memogarden remove scope --name Finances
+memogarden register grant --agent <uuid> --scope triage --scope Finances [--expires ISO]
+memogarden list grants --agent <uuid>
+memogarden remove grant --id <grant_id>
+
+# Tier 2 — provider operations (API-key OK)
+memogarden list providers
+memogarden show provider --name gmail
+memogarden run provider --name gmail
+memogarden run providers            # run all due (heartbeat parity)
+memogarden list runs --provider gmail [--account A] [--status failed]
+memogarden show run <run_id>
+memogarden edit account --provider gmail --label nyjc \
+    --status disabled --interval 3540 --config batch_limit=2500
+
+# Tier 3 — review & audit flows (JWT or agent key)
+memogarden enter Finances           # grant-gated (SG-4); leave Finances
+memogarden list triage [--scope S] [--account A]
+memogarden relabel fact --id soil_... --add Finances --remove triage
+memogarden list actions [--actor core_...] [--actor-type agent] [--op amend]
+memogarden query --type Action --filter actor=core_... --limit 50
+memogarden track core_...
+```
+
+Scope references resolve labels, builtin aliases (`triage`, `personal`),
+and uuids client-side via the scopes overview. `relabel` is client-side
+sugar over `/mg amend` — D2's per-label grant gate applies unchanged.
+
 ---
 
 ## Scopes & Grants (RFC-011)
@@ -781,183 +764,23 @@ policy (`unscoped | triage | rules`).
 
 ---
 
-## Operator Console Reads (RFC-015 §3.3)
-
-JWT-only operator conveniences backing the Operator Console
-(`/console/*` pages — Triage, Scopes & grants, Keys & agents, Providers,
-Occurrences, Audit, Settings; no dashboard by operator decision).
-Since the 2026-11-19 consolidation the console is the single web GUI:
-Keys & agents does full mint/bind/revoke in-console and the standalone
-login/api-keys/agents/settings pages are retired (their URLs redirect
-into the console):
-
-```bash
-# Triage queue: facts + entities labeled into a scope (default: builtin triage)
-curl -H "Authorization: Bearer $JWT" \
-  "http://localhost:8600/api/v1/triage?limit=200&account=UOB"
-# → {"scope", "facts": [...], "entities": [...], "total_facts", "total_entities"}
-
-# Authority overview: scopes + item counts, grants per key, provider policies
-curl -H "Authorization: Bearer $JWT" http://localhost:8600/api/v1/scopes/overview
-# → {"enforcement", "scopes": [{uuid, label, fact_count, entity_counts}],
-#     "grants": [{key_id, key_label, agent_label, grants: [...]}],
-#     "provider_policies": {name: policy}}
-
-# Occurrence review queue: past-end events, occurred_at null, no fact yet
-curl -H "Authorization: Bearer $JWT" \
-  "http://localhost:8600/api/v1/events/pending-review?window_days=30"
-# → {"events": [...], "count", "total_unmarked", "window_days"}
-```
-
-`/api/v1/triage` accepts `scope=` (uuid, builtin alias, or label) and
-`account=` (RFC-012 attribution stamp).
-
-`/api/v1/triage` accepts `scope=` (uuid, builtin alias, or label) and
-`account=` (RFC-012 attribution stamp).
-
-### Decision-model recommendations + item URLs (2026-11-22)
-
-The triage queue attaches a per-fact `rec` object
-(`{pred, confidence, runner, gate, soft?, nn_dist?}`) from the operator-owned
-sidecar `~/.local/share/memogarden/triage-model/recommendations.json`
-(path override: `MEMOGARDEN_TRIAGE_RECS`; mtime-cached; absence of an
-entry = escalate = no badge). `gate` is the binary classification:
-`pass` (confident unclassified) or `escalate`; scope routing on
-escalated items is a suggestion only. Response also carries
-`decision_model` metadata and `sort` (the ordering actually applied).
-The console renders badges + one-tap apply; `✨` marks AI recommendations.
-
-`GET /api/v1/triage?sort=explore` orders facts farthest-first by
-`nn_dist` (cosine distance to the nearest operator-decided anchor,
-written by recommend.py on every entry) so each decision populates the
-least-covered region of the item space; rows without the signal (new
-mail, no sidecar) sort last, ties keep canonical-time order. Falls
-back to `recent` (canonical-time DESC, the default) when the sidecar
-predates the signal — check the response `sort` field to know which
-applied. Console toggle persists the preference (default `explore`).
-
-```bash
-# Agreement eval: operator amend decisions vs stored recommendations
-# (first n=100 non-escalated; soft leans and cleared handling per spec)
-curl -H "Authorization: Bearer $JWT" "http://localhost:8600/api/v1/triage/eval?n=100"
-# → {"model", "generated_at", "target", "n", "correct", "agreement", "decisions": [...]}
-
-# Triage queue, exploration order (default recent)
-curl -H "Authorization: Bearer $JWT" \
-  "http://localhost:8600/api/v1/triage?limit=200&sort=explore"
-
-# Single-fact inspector (unique item URL /item/<uuid> — console shell):
-# any historical uuid resolves forward through supersedes; files
-# (contained family, collapsed to live versions) and parents/references
-# (contained_by + replies_to, kind-tagged) included. Facts only.
-curl -H "Authorization: Bearer $JWT" "http://localhost:8600/api/v1/items/soil_…"
-# → {"item": {uuid, type, canonical_at, data, metadata}, "chain": [...],
-#     "files": [...], "parents": [{uuid, kind, type, title, scopes}]}
-
-# Item browse/search: scope/type filters; recent browse without q. A
-# query runs hybrid — lexical (FTS5 BM25) fused with ✨ semantic (the
-# model layer's embed daemon, memogarden-search) — when both planes
-# answer; with only one plane up it runs that plane alone (semantic-only
-# included); with neither it falls back to narrow keyword LIKE (CJK and
-# substrings the tokenizer can't see). Every mode pages with limit/offset;
-# a semantic-shaped page walks a candidate list capped at 50 per plane, so
-# those modes end there. Daemon hits are re-checked against live rows for
-# scope AND type before they are returned (api#91). mode names the plane
-# that ran, with "+rerank" appended when the rerank ran on that page;
-# index_lag rides along whenever a semantic plane shaped the page.
-curl -H "Authorization: Bearer $JWT" \
-  "http://localhost:8600/api/v1/items/search?q=lazada%20invoice&scope=Household&type=Email&limit=50"
-# → {"mode": "hybrid|semantic|lexical|keyword_fallback|recent"
-#     [+ "+rerank"], "results":
-#     [{uuid, type, title, canonical_at, scopes, score?}],
-#     "offset", "limit", "next_offset", "has_more", "index_lag"?}
-```
-
-Console pages: `/console/items` (browse/search) and `/item/<uuid>`
-(item inspector; `/console/item?uuid=` redirects). Scope changes from
-the inspector cascade to undecided family members (triage/never-labeled
-children); decided children and parents are never rewritten.
-
-
-### Change Password (RFC-015 §3.1)
-
-```bash
-curl -X POST http://localhost:8600/auth/change-password \
-  -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
-  -d '{"current_password": "...", "new_password": "..."}'
-```
-
-JWT-only; the current password must be presented; the registration
-policy applies (min 8 chars, letter + digit). Writes an identity Action
-fact (RFC-010 INV-2).
-
-### Operator CLI (RFC-015 §5)
-
-The `memogarden` CLI carries the operator role via a JWT session —
-`memogarden login` stores a 0600 session file at
-`~/.config/memogarden/operator-session.json` (custody-follows-issuance);
-`MEMOGARDEN_JWT` overrides it. Governed verbs fail fast without a
-session.
-
-Auth resolution for the `/mg` data verbs (Tier 3 and the relation /
-statement verbs): an explicitly passed `--api-key` forces the API-key
-transport immediately, an explicitly passed `--jwt` forces the JWT
-transport (`--api-key` wins if both are passed); flag-less calls fall
-back to `MEMOGARDEN_JWT` → the login session file → `MEMOGARDEN_API_KEY`
-(env var does not outrank the session). On a shared box this matters:
-an agent process inherits the operator's session file, so agent-
-attributed CLI work must pass `--api-key` explicitly. Tier-2 provider
-verbs are key-first (`--api-key`/env beats the session).
-
-Verb-first grammar, per tier:
-
-```bash
-# Tier 0 — session (bare verbs)
-memogarden login [--username u]     # prompts for password
-memogarden whoami                   # either credential
-memogarden change-password          # prompts; --current/--new for scripts
-memogarden logout
-
-# Tier 1 — identity & authority (JWT-gated)
-memogarden register agent --label readly
-memogarden list agents
-memogarden register key --label zcode --agent readly   # raw key shown once
-memogarden edit key --id <uuid> --bind readly | --unbind
-memogarden remove key --id <uuid>
-memogarden register scope --name Finances [--description d] [--visibility private|public]
-memogarden list scopes                                     # includes visibility
-memogarden edit scope --name Finances --visibility public  # flip; warns on bulk effect (console parity)
-memogarden remove scope --name Finances
-memogarden register grant --agent <uuid> --scope triage --scope Finances [--expires ISO]
-memogarden list grants --agent <uuid>
-memogarden remove grant --id <grant_id>
-
-# Tier 2 — provider operations (API-key OK)
-memogarden list providers
-memogarden show provider --name gmail
-memogarden run provider --name gmail
-memogarden run providers            # run all due (heartbeat parity)
-memogarden list runs --provider gmail [--account A] [--status failed]
-memogarden show run <run_id>
-memogarden edit account --provider gmail --label nyjc \
-    --status disabled --interval 3540 --config batch_limit=2500
-
-# Tier 3 — review & audit flows (JWT or agent key)
-memogarden enter Finances           # grant-gated (SG-4); leave Finances
-memogarden list triage [--scope S] [--account A]
-memogarden relabel fact --id soil_... --add Finances --remove triage
-memogarden list actions [--actor core_...] [--actor-type agent] [--op amend]
-memogarden query --type Action --filter actor=core_... --limit 50
-memogarden track core_...
-```
-
-Scope references resolve labels, builtin aliases (`triage`, `personal`),
-and uuids client-side via the scopes overview. `relabel` is client-side
-sugar over `/mg amend` — D2's per-label grant gate applies unchanged.
+> The Operator Console Reads section that stood here was deduplicated (docs#27): the read
+> surface lives once under [Operator Console Reads (RFC-015 §3.3)](#operator-console-reads-rfc-015-33)
+> in the API Overview, and Change Password / Operator CLI moved to [Authentication](#authentication).
 
 ---
 
-## Semantic API
+## Semantic API (`/mg`)
+
+The **Semantic API** is a unified message-passing interface following RFC-005 v7. All operations use a single `/mg` endpoint with operation-based dispatch.
+
+**Benefits:**
+- Single endpoint for all operations
+- Consistent request/response envelope
+- Operation-based validation via Pydantic schemas
+- Designed for AI agents and advanced integrations
+
+**Use for:** AI agents, complex workflows, dynamic operations
 
 ### Endpoint
 
@@ -1401,6 +1224,16 @@ curl -X POST http://localhost:8080/mg \
 ---
 
 ## REST API
+
+The **REST API** provides predictable, resource-based endpoints for fixed-schema entities.
+
+**Benefits:**
+- Traditional RESTful patterns
+- Predictable URL structure
+- Standard HTTP methods (GET, POST, PUT, DELETE)
+- Easy integration with REST clients
+
+**Use for:** Web apps, mobile apps, simple integrations
 
 ### Endpoint Structure
 
