@@ -341,3 +341,222 @@ class TestStatementDatePeriod:
             "| Statement Date Total Credit Limit | SGD 5,000  |\n"
         )
         assert r["period"] is None
+
+
+class TestPayslip:
+    """`payslip` class (operator ruling 2026-12-09): pay documents for a
+    person were mis-stamping `statement` and polluting the reconciliation
+    corpus. Markers calibrated on the live corpus (2075 artifacts, 0
+    false positives); the ladder runs payslip FIRST — a payslip's money
+    tables read like bank ledgers, so it must beat the statement branch.
+    Filenames are never consulted (A2) — every positive below is won on
+    content alone."""
+
+    def test_manulife_income_statement_shape_is_payslip_high(self):
+        """The live Manulife adviser corpus shape ('Nov Payslip.PDF' et
+        al.): an INCOME/COMMISSION STATEMENT for a person with deduction
+        blocks — no 'payslip'/'net pay' wording anywhere in the content,
+        so the income-statement + deduction evidence pair carries it."""
+        r = classify(
+            "Page 1 of 30/11/2020\n\n## Private &amp; Confidential\n\n"
+            "NG REN JIE RANDY\n\n"
+            "Manulife Financial Advisers Pte. Ltd. Reg No. 201435515N\n\n"
+            "## INCOME STATEMENT\n\nNOVEMBER 2020\n\n"
+            "## FP COMMISSION STATEMENT\n\n"
+            "| COMMISSION SUMMARY | FY | RY | Total | BSC Recovery |\n"
+            "| First Year Commission (A) | 0.00 | 0.00 | 0.00 | 0.00 |\n"
+            "| TOTAL PAYABLE | 0.00 | 0.00 | 0.00 |\n\n"
+            "## STATEMENT OF DEDUCTION / MISCELLANEOUS DEDUCTION\n"
+            "NOVEMBER 2020\n"
+            "| DATE | DESCRIPTION | AMOUNT DEDUCTED |\n"
+            "| 30/11/2020 | MISC DEDUCTION (NO GST) | $511.06 |\n\n"
+            "| NET INCOME (USD) | $0.00 | $0.00 |\n"
+            "| TOTAL NET INCOME (GIRO/DEFICIT) | -$879.51 |\n"
+        )
+        assert r["doc_class"] == "payslip"
+        assert r["confidence"] == "high"  # >=3 evidence pairs
+        assert r["institution"] is None   # no forced employer extraction
+
+    def test_digital_payslip_net_pay_basic_salary_is_payslip_high(self):
+        """The 'Payslip Nov 2022.pdf' corpus shape (was `unknown`): a
+        pay slip naming the pay money — title + net pay + basic salary."""
+        r = classify(
+            "ABC PTE LTD\n\nEmployee: NG JUN SIANG\n\n"
+            "## Payslip\n\nPay Period: Nov 2022\n\n"
+            "| Earnings | Amount |\n"
+            "| Basic Salary | 4,500.00 |\n"
+            "| Allowance | 200.00 |\n\n"
+            "| Employee CPF | 900.00 |\n"
+            "| Employer CPF | 990.00 |\n\n"
+            "Net Pay: 3,600.00\n"
+        )
+        assert r["doc_class"] == "payslip"
+        assert r["confidence"] == "high"
+        assert r["period"] == "2022-11"   # labeled pay-period pattern
+
+    def test_cpf_employee_employer_pair_is_payslip(self):
+        """CPF contribution lines (the pair with employee/employer —
+        bare 'CPF' is bank CPFIS vocabulary and never flips)."""
+        r = classify(
+            "SME CORP PAYROLL\n\nWage month Dec 2022\n\n"
+            "| Description | Amount |\n"
+            "| Employee CPF | 600.00 |\n"
+            "| CPF Employer share | 780.00 |\n"
+        )
+        assert r["doc_class"] == "payslip"
+
+    def test_take_home_gross_pay_pair_is_payslip(self):
+        r = classify(
+            "PAYSLIP\n\nGross Pay: 5,000.00\n\n"
+            "Total Deductions: 800.00\n\nTake-Home Pay: 4,200.00\n"
+        )
+        assert r["doc_class"] == "payslip"
+        assert r["confidence"] == "high"
+
+    def test_weak_pair_only_is_payslip_medium(self):
+        """Two weak markers (no strong pay vocabulary) still win the
+        species — the evidence pair is the class — but stay medium."""
+        r = classify(
+            "Income Statement for the month\n\n"
+            "Net Income after deductions: 3,200.00\n"
+        )
+        assert r["doc_class"] == "payslip"
+        assert r["confidence"] == "medium"
+
+    def test_single_weak_marker_never_flips(self):
+        """One weak marker ('pay period') with a ledger — the guard is
+        >=2: a bank statement that merely says 'pay period' stays
+        statement exactly as before."""
+        r = classify(
+            "UOB\n\nMR NG JUN SIANG\n\n## Credit Card(s) Statement\n\n"
+            "| Post Date | Trans Date | Description of Transaction "
+            "| Transaction Amount SGD |\n"
+            "| 15 OCT | 15 OCT | PREVIOUS BALANCE | 1,635.06 |\n\n"
+            "pay period 12 NOV 2021\n"
+        )
+        assert r["doc_class"] == "statement"
+
+    def test_payslip_period_pattern_lowest_priority(self):
+        """'pay period' is the LAST period pattern: a doc carrying both
+        an as-at date and a pay-period line keeps the as-at month."""
+        r = classify(
+            "## Payslip\n\nAccount summary as at 30 Nov 2026\n\n"
+            "Pay Period: Dec 2026\n\nNet Pay: 1,000.00\n\nGross Pay: 2,000.00\n"
+        )
+        assert r["doc_class"] == "payslip"
+        assert r["period"] == "2026-11"
+
+    def test_payslip_beats_statement_markers_and_ledgers(self):
+        """Precedence pin: payslip evidence + statement-family markers +
+        a card-ledger-shaped earnings table in one document — payslip
+        wins (the whole reason for the class: payslips show periodic
+        money tables that read like bank ledgers)."""
+        r = classify(
+            "ABC PTE LTD\n\n## Payslip\n\n"
+            "Transaction Details for pay period Nov 2022\n\n"
+            "| Date | Description | Amount |\n"
+            "|---|---|---|\n"
+            "| 05 Nov | Basic Salary | 4,500.00 |\n"
+            "| 05 Nov | Employee CPF | -900.00 |\n\n"
+            "Net Pay: 3,600.00\n"
+        )
+        assert r["doc_class"] == "payslip"
+        assert r["confidence"] == "high"
+        assert r["structure"]["transaction_tables"] >= 1  # composition preserved
+
+
+class TestPayslipNonRegression:
+    """Statements/bills/other classes WITHOUT payslip markers classify
+    EXACTLY as before — including docs that merely mention CPF, salary,
+    or employer in benign contexts (the live-corpus proof, pinned as
+    fixtures)."""
+
+    def test_dbs_consolidated_statement_with_srs_cpfis_stays_statement(self):
+        r = classify(_dbls_statement_head("30 Nov 2026"))
+        assert r["doc_class"] == "statement"
+        assert r["confidence"] == "high"
+        assert r["period"] == "2026-11"
+
+    def test_uob_card_statement_stays_statement(self):
+        r = classify(
+            "UOB\n\nMR NG JUN SIANG\n\n## Credit Card(s) Statement\n\n"
+            "| Summary Card Name | Card Number | Total Amount | Minimum Payment |\n"
+            "| UOB ONE CARD | 4265-8840-3569-5724 | Due SGD 779.60 | Due SGD 50.00 |\n\n"
+            "## UOB ONE CARD\n"
+            "| Post Date | Trans Date | Description of Transaction "
+            "| Transaction Amount SGD |\n"
+            "| 15 OCT | 15 OCT | PREVIOUS BALANCE | 1,635.06 |\n"
+        )
+        assert r["doc_class"] == "statement"
+        assert r["confidence"] == "high"
+
+    def test_uob_cashline_stays_statement(self):
+        r = classify(
+            "## Cashline\n\nStatement of Account\n\n"
+            "CASHLINE ACCOUNT NO 082-489134-0\n\n"
+            "CREDIT LIMIT S$5,750.00\n\nAVAILABLE BALANCE S$5,750.00\n\n"
+            "Total Outstanding Balance S$10.00\n"
+        )
+        assert r["doc_class"] == "statement"
+        assert r["confidence"] == "medium"
+
+    def test_cpf_yearly_statement_stays_statement(self):
+        """The CPF Yearly Statement of Account: 'your employer' and 'CPF
+        contributions' in prose — but no employee/employer CPF LINE pair,
+        so no payslip marker fires (verified against the live doc)."""
+        r = classify(
+            "## NG JUN SIANG\n\n(CPF Account Number: S8521097A)\n\n"
+            "## Yearly Statement of Account for 2025\n\n"
+            "## 1. Account balances\n\n"
+            "You have $558,350.55 in your CPF accounts as at 31 Dec 2025.\n\n"
+            "You, your employer, and the Government helped to build your "
+            "CPF savings by contributing $57,166.41 in 2025.\n\n"
+            "| CPF contributions by you in 2025 | $20,395.00 |\n"
+        )
+        assert r["doc_class"] == "statement"
+        assert r["period"] == "2025-12"
+
+    def test_loan_form_with_salary_and_commission_words_stays_statement(self):
+        """Bare 'salary'/'commission'/'employer' words (loan application
+        fields, insurance disclosures) are not payslip markers."""
+        r = classify(
+            "Maybank\n\nRenovation Loan Application Form\n\n"
+            "Applicant: LIM HWEE CHIN\n\nEmployer: ABC Corp\n\n"
+            "Monthly Salary: 3,000.00  Commission: 500.00\n\n"
+            "CPF contribution history attached\n\n"
+            "| Description of Transaction | Amount |\n"
+            "| 05 Nov | LOAN DISBURSEMENT | 20,000.00 |\n"
+        )
+        assert r["doc_class"] == "statement"
+
+    def test_senoko_bill_stays_bill(self):
+        r = classify(
+            "Senoko\n\n## ELECTRICITY TAX INVOICE\n\n"
+            "MR NG JUN SIANG 37 PUNGGOL FIELD SINGAPORE\n\n"
+            "## BILL OCTOBER 2026\n\nTOTAL DUE (SGD) $82.02\n\n"
+            "Invoice No. INV0006714982\n\nBilling Period 14 Sep 2026 to 1 Oct 2026\n"
+            "| SUMMARY OF CHARGES | Amount (SGD) |\n"
+        )
+        assert r["doc_class"] == "bill"
+        assert r["confidence"] == "high"
+        assert r["period"] == "2026-10"
+
+    def test_medical_official_bill_stays_statement(self):
+        """The TMC hospital bill shape ('20210210120435.pdf' et al.):
+        pay/receipt vocabulary, no payslip pair — unchanged."""
+        r = classify(
+            "## TMC Women's Specialist Holdings Sdn Bhd\n\n"
+            "## OFFICIAL RECEIPT (ORIGINAL)\n\n"
+            "Payor Name: LIM HWEE CHIN\n\nAmount (RM): RM974.30\n\n"
+            "Payment For: Medication\n\n"
+            "## OFFICIAL BILL (ORIGINAL)\n\n"
+            "| Date of Service | Code | Description | QTY | Amount |\n"
+            "|---|---|---|---|---|\n"
+            "| 17/03/2023 | XXX087 | HOSPITAL FEE | 1 | 3,000.00 |\n"
+        )
+        assert r["doc_class"] == "statement"
+
+    def test_no_text_scan_stays_unknown(self):
+        r = classify("FRONT\n\n<!-- image -->")
+        assert r["doc_class"] == "unknown"
+        assert r["confidence"] == "low"

@@ -1,7 +1,7 @@
 """One-shot backfill / migration: stamp every live Artifact with the
 current doc_class rules.
 
-Stage-2 v2 (register C1, amends A2 — provisional). Three modes:
+Stage-2 v2 (register C1, amends A2 — provisional). Four modes:
 
   default              — classify artifacts LACKING a doc_class (the
                          classify-at-arrival path covers new ones); v2 stamp
@@ -18,13 +18,24 @@ Stage-2 v2 (register C1, amends A2 — provisional). Three modes:
                          institution,confidence,evidence,classified_at} while
                          preserving doc_class, method, review, and all other
                          keys. Skips unchanged period+structure (idempotent).
+  --payslips           — targeted re-class of mis-classed payslips: live
+                         Artifacts stamped doc_class == 'statement' whose
+                         CURRENT rules verdict is 'payslip' are flipped
+                         statement -> payslip in place. True statements are
+                         never touched (their verdict is statement); tables[],
+                         scopes, source, content, review and every other data
+                         key are preserved; the classification block is
+                         recomputed from the new verdict. Idempotent: flipped
+                         docs leave the candidate set (doc_class != statement).
   --dry                — report only, no writes.
 
 Idempotent: artifacts already carrying classification.method matching
 the current rules version are skipped in default/--reclassify modes;
---statements-refresh skips when period and structure are unchanged.
+--statements-refresh skips when period and structure are unchanged;
+--payslips re-flips nothing once doc_class has moved off statement.
 
-    python backfill_doc_class.py [--dry] [--reclassify | --statements-refresh]
+    python backfill_doc_class.py [--dry]
+        [--reclassify | --statements-refresh | --payslips]
 """
 
 from __future__ import annotations
@@ -114,13 +125,63 @@ def _statements_refresh(rows, core, now: str, dry: bool) -> None:
               "AU trigger — expect a catch-up delay on the search plane.")
 
 
+def _payslips_reclass(rows, core, now: str, dry: bool) -> None:
+    """Flip mis-classed payslips out of the statement corpus: candidates
+    are live Artifacts stamped doc_class == 'statement' whose CURRENT
+    rules verdict is 'payslip' (doc_class wins over the stale stamp —
+    the stamp was made by the same content rules before payslip existed).
+
+    Only the flip moves data: doc_class + the classification block
+    (recomputed from the new verdict, review verdict preserved);
+    tables[], scopes, source, content and every other key stay as-is.
+    A true statement classifies statement again and is counted `kept`,
+    never written. Idempotent: a flipped doc's doc_class is 'payslip',
+    so it is not a candidate on the next run."""
+    flipped = 0
+    kept = 0
+    reviewed_kept = 0
+    for row in rows:
+        data = json.loads(row["data"]) if row["data"] else {}
+        if data.get("doc_class") != "statement":
+            continue
+        current = data.get("classification") or {}
+        verdict = doc_class.classify(data.get("content") or "")
+        if verdict["doc_class"] != "payslip":
+            kept += 1
+            continue
+        review = current.get("review")
+        if review is not None:
+            reviewed_kept += 1
+        data["doc_class"] = "payslip"
+        data["classification"] = _v2_stamp(verdict, now, review)
+        flipped += 1
+        print(f"  {row['uuid'][:8]}  {data.get('label', '?')}  "
+              f"statement -> payslip ({verdict['confidence']})")
+        if dry:
+            continue
+        core.entity.update_data(row["uuid"], data)
+
+    mode = "DRY" if dry else "WET"
+    print(f"{mode} (payslips): {flipped} statement->payslip flip(s) "
+          f"{'would be' if dry else 'were'} applied; "
+          f"{kept} statement(s) kept as statement")
+    print(f"review stamps preserved: {reviewed_kept}")
+    if not dry and flipped:
+        print("note: entity_fts re-indexed every updated artifact via the "
+              "AU trigger — expect a catch-up delay on the search plane.")
+
+
 def main() -> None:
     dry = "--dry" in sys.argv
     reclassify = "--reclassify" in sys.argv
     refresh = "--statements-refresh" in sys.argv
-    if reclassify and refresh:
-        print("error: --reclassify and --statements-refresh are "
-              "mutually exclusive", file=sys.stderr)
+    payslips = "--payslips" in sys.argv
+    modes = [m for m, on in (
+        ("--reclassify", reclassify), ("--statements-refresh", refresh),
+        ("--payslips", payslips)) if on]
+    if len(modes) > 1:
+        print("error: --reclassify, --statements-refresh and --payslips "
+              "are mutually exclusive", file=sys.stderr)
         sys.exit(2)
     stats: dict[str, int] = {}
     transitions: dict[str, int] = {}
@@ -136,6 +197,9 @@ def main() -> None:
         ).fetchall()
         if refresh:
             _statements_refresh(rows, core, now, dry)
+            return
+        if payslips:
+            _payslips_reclass(rows, core, now, dry)
             return
         for row in rows:
             data = json.loads(row["data"]) if row["data"] else {}

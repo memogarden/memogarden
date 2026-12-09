@@ -8,6 +8,11 @@ carries composition (structure), institution, and period as item metadata.
 
 Species decision ladder (evidence-carrying throughout — "today's sorting
 = tomorrow's audit trail"):
+  payslip   — payslip markers ≥2 (pay document for a person: net/gross
+              pay, salary items, CPF contribution lines, or an employer
+              income/commission statement with a deduction block). Runs
+              FIRST: a payslip's periodic money tables look like bank
+              ledgers, so payslip wins over statement when both match.
   bill      — bill markers ≥2, no transaction ledgers
   policy    — policy markers ≥1, no ledgers, no statement markers
   notice    — notice markers ≥2, nothing else present
@@ -31,7 +36,7 @@ import re
 from content_checks import classify_ledger_table, iter_tables
 
 ENUM = (
-    "statement", "overview", "bill", "notice", "policy",
+    "payslip", "statement", "overview", "bill", "notice", "policy",
     "document", "unknown",
 )
 
@@ -40,6 +45,25 @@ ENUM = (
 # `statement` regardless of this month's composition); the overview
 # markers shrink to point-in-time account state.
 RULES = (
+    # Pay documents. Two positive shapes calibrated on the live corpus
+    # (2026-12-09, 2075 artifacts, 0 false positives — see ladder guard
+    # ≥2): (a) employer pay slips — net/gross/take-home pay, salary
+    # items, CPF contribution lines (the pair with employee/employer is
+    # required: bare "CPF" is bank-statement CPFIS and the CPF yearly
+    # statement's vocabulary); (b) adviser INCOME/COMMISSION STATEMENT
+    # + deduction blocks (the Manulife payslip shape: commission pay
+    # with clawback/misc deductions, currently mis-stamped statement).
+    # Weak singles ("pay period", "net income") never flip alone — the
+    # bank/insurance corpus carries each in benign contexts.
+    ("payslip", (
+        "payslip", "pay slip", "salary slip",
+        "net pay", "gross pay", "take-home pay", "take home pay",
+        "basic salary", "basic pay",
+        "employee cpf", "employer cpf", "cpf employee", "cpf employer",
+        "income statement", "commission statement",
+        "statement of deduction", "miscellaneous deduction",
+        "net income", "pay period",
+    )),
     ("bill", (
         "tax invoice", "total amount payable", "total amount due",
         "payment due", "invoice no", "billing period",
@@ -64,6 +88,16 @@ RULES = (
     )),
     ("document", ("foreword", "tables of contents", "table of contents")),
 )
+
+# Payslip evidence that names pay money or the pay-slip document itself.
+# ≥1 strong marker lifts confidence to high even at the 2-marker guard
+# (a weak-weak pair like "net income"+"pay period" stays medium).
+_PAYSLIP_STRONG = frozenset((
+    "payslip", "pay slip", "salary slip",
+    "net pay", "gross pay", "take-home pay", "take home pay",
+    "basic salary", "basic pay",
+    "employee cpf", "employer cpf", "cpf employee", "cpf employer",
+))
 
 # Content-only issuer identification (D10's classification triad, now
 # built). Word-boundary regexes (case-insensitive — classify() sees the
@@ -106,6 +140,13 @@ PERIOD_PATTERNS = (
     ("range-end", re.compile(
         r"\d{1,2}\s+(?:" + _MONTH_RE + r")\.?\s+\d{4}\s*(?:to|-|–|—)\s*"
         r"(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE
+        + r")\.?\s+(?P<year>\d{4})", re.I)),
+    # "Pay Period: Nov 2022" / "pay month DECEMBER 2021" (labeled pay
+    # periods) — LAST so every statement/bill pattern keeps winning;
+    # unlabeled month stamps ("INCOME STATEMENT NOVEMBER 2020") are not
+    # clean enough and stay None (honest fallback).
+    ("pay-period", re.compile(
+        r"pay\s+(?:period|month)\b[^0-9\n]{0,20}(?P<mon>" + _MONTH_RE
         + r")\.?\s+(?P<year>\d{4})", re.I)),
 )
 
@@ -425,6 +466,13 @@ def classify(content: str) -> dict:
     # --- species ladder (see module docstring) ---
     tx = structure["transaction_tables"]
 
+    if scores.get("payslip", 0) >= 2:
+        # FIRST: a payslip's earnings/deductions tables read like bank
+        # ledgers (card_ledger shape), so payslip outranks the statement
+        # branch unconditionally when its evidence pair is present.
+        strong = [m for m in evidence["payslip"] if m in _PAYSLIP_STRONG]
+        conf = ("high" if (scores["payslip"] >= 3 or strong) else "medium")
+        return result("payslip", conf, [ev_line("payslip")])
     if (scores.get("bill", 0) >= 2 and tx == 0
             and "statement" not in scores):
         # A credit-facility statement (Cashline) carries payment-due
