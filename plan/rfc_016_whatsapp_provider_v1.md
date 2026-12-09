@@ -194,6 +194,14 @@ history never rendered and was never captured. Superseded by:
   latest-message **preview changed** since the last drain. Chats with
   no updates since their last drain are skipped entirely; a fully-quiet
   tick stages discovery only (zero clicks).
+- **Row mounting (amendment 2026-12-10, live probe)**: the virtualized
+  list keeps only rows near the scroll position in the DOM — after the
+  discovery reset, clicks on deeper chats report `ok: False` (no
+  element) and the pane never switches. This no-op, not just the
+  positional slice, was the historical 55/395 ceiling. The drain path
+  walks the list forward per target (monotonic; ~one list pass per
+  tick) until the row span is mounted, then clicks; unmountable rows
+  fast-fail the chat (retry next tick).
 - **Signal**: whitespace-normalized hash of the chat-list row's preview
   text, captured per viewport from the `content` text via the existing
   chat-list grammar (timestamp labels deliberately excluded — WhatsApp's

@@ -235,7 +235,11 @@ def test_existing_index_superseded_hash_no_longer_poisons():
 class PolicyBridge:
     """FakeBridge for scan()-level policy tests: a 1-viewport list whose
     content text carries name/ts/preview rows (the proven chat-list
-    grammar), plus a restored open-chat pane after the list."""
+    grammar), plus a restored open-chat pane after the list.
+
+    query() models the virtualized list: a title-specific selector
+    (row-presence probe) matches only for known names; the generic
+    discovery selector returns the whole roster."""
 
     LIST_TEXT = (
         "Unread\n"
@@ -248,10 +252,13 @@ class PolicyBridge:
         "Type a message\n"
     )
 
-    def __init__(self):
+    def __init__(self, names=("Chat A", "Chat B", "Chat C")):
+        self.names = tuple(names)
         self.clicks = 0
+        self.click_results = []  # None (default ok) or explicit payloads
         self.content_calls = 0
         self.navigations = []
+        self.scroll_tops = []
 
     def tabs(self, session):
         return {"tabs": [{"id": 1, "url": "https://web.whatsapp.com/"}]}
@@ -261,18 +268,30 @@ class PolicyBridge:
         return {"text": self.LIST_TEXT}
 
     def scroll(self, session, tab, selector=None, *, top=None, by=None):
-        return {"ok": True, "scrollTop": 0, "scrollHeight": 400,
+        top_now = top if top is not None else (self.scroll_tops[-1] + (by or 0)
+                                               if self.scroll_tops else (by or 0))
+        self.scroll_tops.append(top_now)
+        return {"ok": True, "scrollTop": top_now, "scrollHeight": 400,
                 "clientHeight": 600}
 
     def query(self, session, tab, selector, limit=100, attrs=None):
+        if 'title="' in (selector or ""):
+            # row-presence probe: exact name inside the selector
+            name = selector.split('title="', 1)[1].split('"', 1)[0]
+            if name in self.names:
+                return {"matches": [{"attrs": {"title": name}}]}
+            return {"matches": []}
         return {"matches": [{"attrs": {"title": n, "class": "xnpuxes"}}
-                            for n in ("Chat A", "Chat B", "Chat C")]}
+                            for n in self.names]}
 
     def snapshot(self, session, tab):
         return {"entries": []}
 
     def click(self, session, tab, target, real_click=False):
         self.clicks += 1
+        if self.click_results:
+            return self.click_results.pop(0)
+        return None
 
     def navigate(self, session, tab, url):
         self.navigations.append(url)
@@ -403,3 +422,134 @@ def test_wait_for_tab_self_heals_wrong_saved_tab(monkeypatch):
     tab = scan_mod._wait_for_tab(b, "whatsapp", timeout=10)
     assert tab == 7
     assert b.navigations == [(7, "https://web.whatsapp.com/")]
+
+
+# ------------------------------------------------- row mounting (12-10)
+
+
+class VirtualizedBridge:
+    """Scrollable list where only rows near the scroll position are
+    mounted (probe 2026-12-10). row_height px per chat."""
+
+    def __init__(self, names, row_height=72, client_h=600, scroll_h=4000):
+        self.names = list(names)
+        self.row_height = row_height
+        self.client_h = client_h
+        self.scroll_h = scroll_h
+        self.scroll_top = 0
+        self.scroll_calls = 0
+
+    def scroll(self, session, tab, selector=None, *, top=None, by=None):
+        self.scroll_calls += 1
+        if top is not None:
+            self.scroll_top = float(top)
+        elif by is not None:
+            self.scroll_top = min(self.scroll_top + float(by),
+                                  max(0.0, self.scroll_h - self.client_h))
+        return {"ok": True, "scrollTop": self.scroll_top,
+                "scrollHeight": self.scroll_h, "clientHeight": self.client_h}
+
+    def query(self, session, tab, selector, limit=100, attrs=None):
+        if 'title="' in (selector or ""):
+            name = selector.split('title="', 1)[1].split('"', 1)[0]
+            if name not in self.names:
+                return {"matches": []}
+            top_of_row = self.names.index(name) * self.row_height
+            if top_of_row >= self.scroll_top and \
+                    top_of_row < self.scroll_top + self.client_h:
+                return {"matches": [{"attrs": {"title": name}}]}
+            return {"matches": []}
+        # generic discovery selector: WhatsApp renders the roster spans
+        return {"matches": [{"attrs": {"title": n, "class": "xnpuxes"}}
+                            for n in self.names]}
+
+
+def test_scroll_to_chat_walks_until_mounted(monkeypatch):
+    b = VirtualizedBridge([f"Chat {i}" for i in range(20)])
+    monkeypatch.setattr(scan_mod.time, "sleep", lambda s: None)
+    # 'Chat 10' sits at row 10 (720px) — one 450px step brings it into
+    # the mounted window [450, 1050)
+    assert scan_mod.scroll_to_chat(b, "whatsapp", 1, "Chat 10") is True
+    assert b.scroll_calls >= 1 and b.scroll_top >= 450
+
+
+def test_scroll_to_chat_bottom_stall_returns_false(monkeypatch):
+    b = VirtualizedBridge([f"Chat {i}" for i in range(5)], scroll_h=2000)
+    monkeypatch.setattr(scan_mod.time, "sleep", lambda s: None)
+    # only 5 chats exist; 'Chat 15' never mounts → walk bottoms out
+    assert scan_mod.scroll_to_chat(b, "whatsapp", 1, "Chat 15") is False
+
+
+def test_scan_chat_click_noop_fast_fails(monkeypatch):
+    """click {ok: False} (row not mounted) must NOT burn the 6s pane
+    budget — the pane can never switch without a landed click."""
+
+    class NoopAgent:
+        def __init__(self):
+            self.content_reads = 0
+
+        def click(self, session, tab, target, real_click=False):
+            return {"ok": False, "error": "no element matches selector x"}
+
+        def content(self, session, tab):
+            self.content_reads += 1
+            return {"text": "whatever"}
+
+    monkeypatch.setattr("whatsapp_importer.scan.time.sleep", lambda s: None)
+    scan_chat = scan_mod.scan_chat
+    a = NoopAgent()
+    msgs, ok = scan_chat(a, "whatsapp", 1, "Deep Chat")
+    assert msgs == [] and ok is False
+    assert a.content_reads == 0  # fast-failed before any pane polling
+
+
+def test_scan_chat_click_bridge_error_isolated(monkeypatch):
+    from memogarden_sessions.bridge_agent import BridgeError
+
+    class ErrAgent:
+        def click(self, session, tab, target, real_click=False):
+            raise BridgeError("socket gone")
+
+    scan_chat = scan_mod.scan_chat
+    msgs, ok = scan_chat(ErrAgent(), "whatsapp", 1, "Some Chat")
+    assert msgs == [] and ok is False  # isolated, not tick-fatal
+
+
+def test_scan_walk_failure_records_ok_false(tmp_path, monkeypatch):
+    """A candidate whose row never mounts → drains entry ok=False, no
+    scan_chat call, tick still succeeds with a bundle."""
+    b = PolicyBridge()
+    b.names = ("Chat A", "Chat B", "Chat C")
+    # make every presence probe miss → scroll_to_chat false for all
+    orig_query = b.query
+
+    def dead_query(session, tab, selector, limit=100, attrs=None):
+        if 'title="' in (selector or ""):
+            return {"matches": []}
+        return orig_query(session, tab, selector, limit=limit, attrs=attrs)
+
+    b.query = dead_query
+    b.scroll_tops = [0, 0, 0]  # scroll stalls at bottom (scroll_h=400)
+    monkeypatch.setattr(scan_mod, "BridgeAgent", lambda: b)
+    monkeypatch.setattr(scan_mod, "ensure_open", lambda session: False)
+    monkeypatch.setattr(scan_mod.time, "sleep", lambda s: None)
+    called = []
+    monkeypatch.setattr(scan_mod, "scan_chat",
+                        lambda *a, **kw: called.append(a[3]) or ([], True))
+    out = scan_mod.scan("whatsapp", tmp_path, max_chats=2)
+    assert called == []                      # never clicked
+    _, _, drains = load_staging_bundle(out)
+    assert len(drains) == 2 and all(d["ok"] is False for d in drains)
+
+
+def test_scan_walk_scrolls_before_click(tmp_path, monkeypatch):
+    b = PolicyBridge()
+    monkeypatch.setattr(scan_mod, "BridgeAgent", lambda: b)
+    monkeypatch.setattr(scan_mod, "ensure_open", lambda session: False)
+    monkeypatch.setattr(scan_mod.time, "sleep", lambda s: None)
+    scanned = []
+    monkeypatch.setattr(scan_mod, "scan_chat",
+                        lambda *a, **kw: scanned.append(a[3]) or ([_msg()], True))
+    scan_mod.scan("whatsapp", tmp_path, max_chats=2)
+    assert scanned == ["Chat A", "Chat B"]  # walked targets were clicked
+    assert b.scroll_tops[-1] == 0  # reset to top after the tick
