@@ -40,6 +40,17 @@ preview's whitespace-normalized hash is the watermark. Chats whose
 preview is unchanged since their last drain are skipped entirely —
 no click — and a fully-quiet tick stages discovery only.
 
+**Row mounting — the real shape of the old coverage ceiling (probe
+2026-12-10)**: the virtualized chat list only has rows near the current
+scroll position in the DOM. After discovery resets to top, a CSS click
+on a deeper chat's row finds no element (`ok: False`) and the pane can
+never switch — the old positional policy's chats ~14–50 mostly no-op'd
+silently, which is why only 55/395 chats were ever drained even inside
+the top-50 slices. The drain path now walks the list forward (monotonic,
+targets arrive in list order — ~one list pass per tick) until the
+chat's row span is mounted, then clicks; a `no element matches` click
+fails the chat fast (no 6s pane wait) and it retries next tick.
+
 - Watermark file: `~/.local/share/memogarden/whatsapp-staging/watermarks.v1.json`
   (`{chat: {preview_hash, drained_at}}`). **Importer-written only**,
   advanced at the staging ack (a drain counts only once its facts

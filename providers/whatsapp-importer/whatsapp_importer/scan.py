@@ -222,13 +222,16 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     """Click a chat row, settle, parse its message pane into staging rows.
 
     Returns ``(messages, ok)``: ``ok=False`` marks a scrape failure
-    (placeholder name refusal, pane never switched, header never named
-    the clicked chat) so the watermark policy retries the chat next tick
-    instead of advancing past it.
+    (placeholder name refusal, click landed on nothing, pane never
+    switched, header never named the clicked chat) so the watermark
+    policy retries the chat next tick instead of advancing past it.
 
     Clicking: the a11y-snapshot ROW ref when resolvable (live finding
     2026-12-01: clicking the name SPAN does not switch chats — the row
-    handler sits on the ancestor), else the CSS title selector.
+    handler sits on the ancestor), else the CSS title selector. A click
+    that reports ``ok: False`` (row not mounted — the virtualized list
+    only renders rows near the scroll position; probe 2026-12-10) fails
+    the chat immediately — no 6s wait on a pane that can never switch.
     chat_jid is still the DISPLAY NAME (the real JID needs row-level attrs).
     """
     from .parse import parse_message_pane
@@ -249,7 +252,18 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     # sees popups per click (#27 never-map × #28 real-input). Until
     # resolved server-side, multi-chat ticks run only when the operator
     # accepts the visual interruption.
-    agent.click(session, tab, target, real_click=(row_ref is None and scan_chat.real_clicks))
+    try:
+        res = agent.click(session, tab, target,
+                          real_click=(row_ref is None and scan_chat.real_clicks))
+    except BridgeError as e:
+        logger.warning("click failed for %r: %s", chat_name, e)
+        return [], False
+    if isinstance(res, dict) and not res.get("ok", True):
+        # row not mounted (virtualized list — scroll_to_chat should have
+        # brought it in); fast-fail instead of burning the switch budget
+        logger.warning("click no-op for %r: %s", chat_name,
+                       res.get("error") or "not clickable")
+        return [], False
     # Wait for the pane to actually switch (live finding 2026-12-01: a
     # fixed 1s settle raced the render — later chats read the previous
     # pane and got deduped away). Budget ~6s, then give up on this row.
@@ -613,6 +627,61 @@ def _discover_previews(agent: BridgeAgent, session: str, tab: int) -> list[ChatE
     return [ChatEntry(name=n, preview=previews.get(n, "")) for n in names]
 
 
+def _span_present(agent: BridgeAgent, session: str, tab: int, name: str) -> bool:
+    """True when the chat's row-name span is mounted in the DOM (the
+    virtualized list renders only rows near the scroll position)."""
+    try:
+        r = agent.query(session, tab,
+                        '#pane-side span[title="{}"]'.format(_css_escape(name)),
+                        limit=1)
+        return bool(r.get("matches"))
+    except BridgeError:
+        return False
+
+
+def scroll_to_chat(agent: BridgeAgent, session: str, tab: int, name: str, *,
+                   step: int = 450, max_steps: int = 160,
+                   pause: float = 0.15) -> bool:
+    """Monotonic forward walk of the chat list until ``name``'s row is
+    mounted (probe 2026-12-10: after discovery resets the list to top,
+    only rows near the scroll position exist in the DOM — a click on an
+    unmounted row no-ops and the pane can never switch, which is ALSO the
+    real shape of the historical 55/395 coverage ceiling).
+
+    Targets arrive in list order, so walking forward from the current
+    position amortizes to ~one list pass per tick. Returns True when the
+    span is present (safe to click); False when the walk hit the list
+    bottom or the scroll verb failed (the caller fast-fails that chat)."""
+    scroll_fn = getattr(agent, "scroll", None)
+    if scroll_fn is None:
+        return _span_present(agent, session, tab, name)
+    if _span_present(agent, session, tab, name):
+        return True
+    prev_top = -1.0
+    stalls = 0
+    for _ in range(max_steps):
+        try:
+            res = scroll_fn(session, tab, "#pane-side", by=step)
+        except BridgeError as e:
+            logger.warning("scroll_to_chat step failed: %s", e)
+            return False
+        if not isinstance(res, dict) or not res.get("ok", True):
+            return False
+        if pause > 0:
+            time.sleep(pause)
+        if _span_present(agent, session, tab, name):
+            return True
+        top = float(res.get("scrollTop") or 0)
+        if top <= prev_top:
+            stalls += 1
+            if stalls >= 2:
+                return False  # list bottom — row never mounted
+        else:
+            stalls = 0
+        prev_top = top
+    return False
+
+
 def _row_refs(agent: BridgeAgent, session: str, tab: int) -> dict[str, str]:
     """Map chat display name -> a11y snapshot row ref (first line of the
     entry name is the chat name)."""
@@ -699,10 +768,22 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
                                 "quiet tick, discovery only", len(names))
             for item in target:
                 name = item if isinstance(item, str) else item.name
-                msgs, ok = scan_chat(agent, session, tab, name, refs.get(name),
-                                     download_attachments=download_attachments,
-                                     dl_max=dl_max, dl_pace=dl_pace,
-                                     dl_selector=dl_selector, dl_real=real_clicks)
+                if positional_slice:
+                    # legacy revert: exact old behavior — no row walk
+                    msgs, ok = scan_chat(agent, session, tab, name, refs.get(name),
+                                         download_attachments=download_attachments,
+                                         dl_max=dl_max, dl_pace=dl_pace,
+                                         dl_selector=dl_selector, dl_real=real_clicks)
+                elif scroll_to_chat(agent, session, tab, name):
+                    msgs, ok = scan_chat(agent, session, tab, name, refs.get(name),
+                                         download_attachments=download_attachments,
+                                         dl_max=dl_max, dl_pace=dl_pace,
+                                         dl_selector=dl_selector, dl_real=real_clicks)
+                else:
+                    logger.warning("row never mounted for %r — skipping chat "
+                                   "this tick (list bottom or scroll failure)",
+                                   name)
+                    msgs, ok = [], False
                 messages.extend(msgs)
                 if drains is not None and not isinstance(item, str):
                     drains.append({
@@ -713,6 +794,11 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
                         "ok": ok,
                         "messages": len(msgs),
                     })
+            if not positional_slice and target:
+                try:
+                    agent.scroll(session, tab, "#pane-side", top=0)
+                except (BridgeError, AttributeError):
+                    pass
         return write_staging(staging_dir, messages, scanned_at,
                              chats=staged_chats, drains=drains)
     finally:
