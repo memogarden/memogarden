@@ -601,3 +601,60 @@ def test_scan_walk_scrolls_before_click(tmp_path, monkeypatch):
     scan_mod.scan("whatsapp", tmp_path, max_chats=2)
     assert scanned == ["Chat A", "Chat B"]  # walked targets were clicked
     assert b.scroll_tops[-1] == 0  # reset to top after the tick
+
+
+def test_scan_walk_path_clicks_fresh_css_not_stale_refs(tmp_path, monkeypatch):
+    """Live 2026-12-10: top-recency chats failed every tick because the
+    tick-start snapshot ref was stale by click time. The walk path must
+    pass row_ref=None (fresh CSS selector after the walk)."""
+    b = PolicyBridge()
+    monkeypatch.setattr(scan_mod, "BridgeAgent", lambda: b)
+    monkeypatch.setattr(scan_mod, "ensure_open", lambda session: False)
+    monkeypatch.setattr(scan_mod.time, "sleep", lambda s: None)
+    seen_refs = []
+    real_scan_chat = scan_mod.scan_chat
+
+    def spy(agent, session, tab, name, ref, **kw):
+        seen_refs.append(ref)
+        return ([], True)
+
+    monkeypatch.setattr(scan_mod, "scan_chat", spy)
+    scan_mod.scan("whatsapp", tmp_path, max_chats=2)
+    assert seen_refs == [None, None]  # never the stale snapshot ref
+    assert real_scan_chat is not None  # (spy wraps the real one)
+
+
+def test_norm_strips_variation_selectors():
+    # live 2026-12-10: discovered title attr carries U+203C U+FE0F while
+    # the rendered header drops the selector — exact match never fired
+    assert scan_mod._norm("2626\u203c\ufe0f") == scan_mod._norm("2626\u203c")
+    assert "2626\u203c\ufe0f" != "2626\u203c"  # raw strings really differ
+    assert scan_mod._norm("Maomao Lim \u2764\ufe0f") == "Maomao Lim \u2764"
+
+
+def test_scan_chat_header_match_survives_fe0f_delta(monkeypatch):
+    """scan_chat must slice on normalized text: pane header renders
+    '2626‼' (no FE0F) while the chat name is '2626‼️' (with FE0F)."""
+
+    class Fe0fAgent:
+        def __init__(self):
+            self.clicks = 0
+
+        def click(self, session, tab, target, real_click=False):
+            self.clicks += 1
+            return None
+
+        def content(self, session, tab):
+            # header WITHOUT the variation selector; name has it
+            return {"text": "All\nUnread\n"
+                            "2626\u203c\n11:33\nNTU Physics 19 Aug lunch\n"
+                            "Type a message\n"}
+
+    monkeypatch.setattr("whatsapp_importer.scan.time.sleep", lambda s: None)
+    scan_chat = scan_mod.scan_chat
+    agent = Fe0fAgent()
+    msgs, ok = scan_chat(agent, "whatsapp", 1, "2626\u203c\ufe0f")
+    assert ok is True
+    assert len(msgs) == 1
+    assert msgs[0].body == "NTU Physics 19 Aug lunch"
+    assert msgs[0].chat_jid == "2626\u203c\ufe0f"  # identity keeps the original
