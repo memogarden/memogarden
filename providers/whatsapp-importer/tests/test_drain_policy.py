@@ -17,6 +17,7 @@ from whatsapp_importer.staging import (
     WATERMARKS_FILENAME,
     StagingMessage,
     advance_watermarks,
+    heuristic_key,
     load_staging_bundle,
     load_watermarks,
     preview_hash,
@@ -227,6 +228,53 @@ def test_existing_index_superseded_hash_no_longer_poisons():
     idx_fixed = WhatsappImporter({"staging_dir": "/tmp", "scope": None}) \
         ._existing_index(FakeSoil([poisoned]))
     assert tuple(key) not in idx_fixed  # only the superseded twin existed
+
+
+def test_inrun_index_dedups_across_bundles_in_one_sync(tmp_path):
+    """Live 2026-12-10 hole: one sync drained TWO bundles carrying the
+    same message; the db index is built at sync start, and the post-
+    supersede update kept the OLD uuid — the second bundle re-inserted
+    the message (2 live twins). Same hash in bundle 2 → skip; different
+    hash → supersede the in-run fact."""
+    m1 = _msg()                                   # bundle 1: inserts
+    m2 = _msg()                                   # bundle 2: same content → skip
+    m3 = _msg(body="hello world — edited")        # bundle 2: changed → supersede
+    write_staging(tmp_path, [m1], "2026-12-10T01:00:00+00:00")
+    write_staging(tmp_path, [m2, m3], "2026-12-10T02:00:00+00:00")
+    imp = WhatsappImporter({"staging_dir": str(tmp_path), "scope": None})
+    imp._soil_factory = lambda: FakeSoil()
+    facts = list(imp.sync())
+    inserts = [f for f in facts if f.get("type") == "Message"]
+    assert [f["data"]["body"] for f in inserts] == ["hello world",
+                                                    "hello world — edited"]
+    # simulate the runtime committing + calling the post-commit hook
+    inserts[0]["_uuid"] = "soil_first"
+    fact_obj = FakeFact("soil_first", inserts[0]["metadata"])
+    imp.create_relations(fact_obj)
+    assert imp._inrun_index[tuple(heuristic_key(m1))] == ("soil_first",
+                                                          m1.content_hash)
+    # a THIRD bundle repeating bundle 1's exact content now skips:
+    # imp2 sees bundle 2 (still pending — ack-on-advance) + bundle 3; the
+    # m1 twin skips against the db index while unseen m3 re-drains
+    write_staging(tmp_path, [m1], "2026-12-10T03:00:00+00:00")
+    imp2 = WhatsappImporter({"staging_dir": str(tmp_path), "scope": None})
+    imp2._soil_factory = lambda: FakeSoil([FakeFact(
+        "soil_first", {"source": "whatsapp",
+                       "heuristic_key": list(heuristic_key(m1)),
+                       "content_hash": m1.content_hash})])
+    bodies = [f["data"]["body"] for f in imp2.sync()
+              if f.get("type") == "Message"]
+    assert bodies == ["hello world — edited"]  # m1's twin did NOT re-insert
+
+
+def test_create_relations_without_sync_is_safe():
+    """create_relations may be called on a fresh instance (runtime contract)
+    — the in-run index must exist."""
+    imp = WhatsappImporter({"staging_dir": "/tmp", "scope": None})
+    imp.create_relations(FakeFact("soil_x", {"source": "whatsapp",
+                                             "heuristic_key": ["a", "b", "c", "d"],
+                                             "content_hash": "h"}))
+    assert imp._inrun_index[("a", "b", "c", "d")] == ("soil_x", "h")
 
 
 # ---------------------------------------------------------------- scan flow
