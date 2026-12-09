@@ -255,10 +255,14 @@ These are related to MemoGarden but not part of the core system.
 
 **Purpose:** memogarden-idp — self-hosted identity provider: OIDC IdP at `accounts.memogarden.net` on Cloudflare Workers + D1; replaces Cloudflare Access across all apps (one app at a time, then full retirement)
 
-**Status:** Scaffolded (2026-12-08); Phase 0 — spec pending (to be drafted at `plan/identity_provider_specification_v0_1.md`). Private repo [github.com/memogarden/memogarden-idp](https://github.com/memogarden/memogarden-idp). Ruled 2026-12-08: Workers Paid + D1 (Free tier's 10 ms CPU cap cannot hash passwords), invite codes + recovery codes, ≤100 users, device-management web UI in scope. Wrangler deploys from the local clone — repo privacy has no bearing on deployment.
+**Status:** Phase 1 core MERGED to `main` (`5bff661`, 2026-12-09; not yet deployed). Spec RATIFIED 2026-12-09 at `plan/identity_provider_specification_v0_1.md` (all v1 decisions ruled; §14: no REQUIRED RFC deviations). Private repo [github.com/memogarden/memogarden-idp](https://github.com/memogarden/memogarden-idp). Implemented: 13-table D1 schema (`migrations/0001_initial.sql`), PBKDF2-SHA256-600k PHC + lazy-rehash seam, `__Host-mg_session` (30d rolling/90d absolute) + 10m step-up, full OIDC surface (PKCE S256, required `state`, RFC 9207 `iss`, private-client fail-closed, atomic replay/reuse → family+device revocation, ES256 dual-slot JWKS), DNS TXT domains + 90d Cron re-verify, client CRUD, TOTP (AES-256-GCM) + Turnstile + progressive lockout, daily Cron (audit prune 90d + domain sweep), bootstrap scripts (`scripts/bootstrap-keys.mjs`, `bootstrap-operator.mjs`). 25/25 tests in real workerd via `@cloudflare/vitest-plugin`; `jose` cross-verifies JWTs. Pending: §11.1 bootstrap + deploy to `accounts.memogarden.net`, Phase 2 RFC 8628 devices (`/device/authorize`, `/link`, `/devices`).
 **Contains:**
-- `src/index.ts` - placeholder fetch handler (nothing deployed yet)
-- `wrangler.jsonc` - placeholder config; D1 binding (apac location hint; Time Travel durability) + `accounts.memogarden.net` route land with Phase 1
+- `migrations/0001_initial.sql` - full D1 schema (accounts/invites/recovery_codes/sessions/mfa_challenges/domains/clients/auth_codes/devices/device_codes/refresh_tokens/audit_events/rate_limit_*)
+- `src/crypto/` - PBKDF2 PHC password hashing, HMAC peppering, ES256 JWS/JWKS, RFC 6238 TOTP + AES-256-GCM
+- `src/db/` + `src/flows/` + `src/security/` - D1 operations, auth/OIDC/settings/domains/clients/invites flows, headers/rate-limit/Turnstile
+- `src/index.ts` + `src/cron.ts` - router (OIDC JSON endpoints + server-rendered HTML pages) and daily maintenance Cron
+- `test/` - 25 workerd tests (RFC vectors, `jose` JWKS cross-verify, full OIDC flows, concurrency races, lockout ladder, cron sweep)
+- `wrangler.jsonc` - D1 binding `DB` (real `database_id` lands at §11.1 bootstrap), vars, Cron trigger, observability; secrets via `wrangler secret put`
 
 ### `app-budget/`
 

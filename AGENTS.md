@@ -34,7 +34,7 @@ This document provides context and guidelines for AI assistants (Claude, GPT, et
 12. **Docling** (`memogarden-docling/`) - Document-ingestion worker: PDF in → DoclingDocument JSON + markdown out over a unix socket (content-agnostic; uv-pinned python 3.12, docling 2.153.0; socket-activated `memogarden-docling.{socket,service}`; `CUDA_VISIBLE_DEVICES` empty — pip torch lacks sm_61 for the driver-visible MX150). The MemoGarden-aware half is `providers/docling-extractor/` (root): `~/Documents` watch → Triage-scoped File facts (renamed from Attachment, 2026-11-30) + Core Artifacts, trial phase (see ~/sysinfo incident 2026-11-26)
 13. **Artilab** (`memogarden-artilab/`) - Artifact editor PWA (browse/search/relabel Core Artifacts + markdown capture); `artilab.service` on 127.0.0.1:7429, served at artilab.ngjunsiang.me via the tada tunnel + Access (deployed 2026-11-28); server holds zero credentials (JWT-only artifact routes → console-style login in the browser; server = static host + transparent API proxy)
 14. **Artifact Handler** (`memogarden-artifact-handler/`) - Span chunking worker (Project Studio §15): markdown in → fragment spans out over a unix socket (`memogarden-artifact-handler.{socket,service}`, RuntimeDirectory pattern); content-agnostic, stdlib-only python, NO Core access or credentials — the api's thin bridge (`api/artifact_spans.py`) validates §15.6 and persists into the canonical span tables (schema 20261130). Reference algorithm: `plan/span_chunking_specification_v0_1.md`
-15. **IdP** (`memogarden-idp/`) - Self-hosted identity provider: OIDC IdP at `accounts.memogarden.net` on Cloudflare Workers + D1 (private repo `github.com/memogarden/memogarden-idp`); replaces CF Access app-by-app; scaffolded 2026-12-08, spec pending (`plan/identity_provider_specification_v0_1.md`)
+15. **IdP** (`memogarden-idp/`) - Self-hosted identity provider: OIDC IdP at `accounts.memogarden.net` on Cloudflare Workers + D1 (private repo `github.com/memogarden/memogarden-idp`); replaces CF Access app-by-app; spec RATIFIED 2026-12-09, Phase 1 core MERGED to `main` (`5bff661` — accounts/sessions/OIDC/domains/clients, 25/25 workerd tests; not yet deployed); deployment (§11.1 bootstrap) + Phase 2 RFC 8628 devices pending (`plan/identity_provider_specification_v0_1.md`)
 
 ### Submodules (pinned in root repo as gitlinks)
 
@@ -310,6 +310,6 @@ If stuck or unsure:
 
 ---
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-09
 **For**: AI agents working on MemoGarden
 **Maintained by**: Project contributors
