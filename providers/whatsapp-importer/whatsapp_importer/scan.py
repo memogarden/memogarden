@@ -25,6 +25,7 @@ import os
 import subprocess
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 from memogarden_sessions.bridge_agent import BridgeAgent, BridgeError
@@ -77,6 +78,16 @@ LOGGEDIN_SIGNATURES = (
 
 class ScanError(Exception):
     """Skip-and-flag condition — the cursor stays untouched."""
+
+
+def _norm(s: str) -> str:
+    """Normalize for pane-header matching: NFC + strip emoji variation
+    selectors (U+FE0F). Live 2026-12-10: the discovered title-attr name
+    carries ``‼️`` (U+203C U+FE0F) while the rendered pane header drops
+    the selector — exact rfind never matched and the chat failed every
+    tick. Matching runs on normalized text; identity (chat_jid) keeps
+    the original name."""
+    return unicodedata.normalize("NFC", s).replace("\ufe0f", "")
 
 
 def dom_state(agent: BridgeAgent, session: str, tab: int) -> str:
@@ -269,14 +280,18 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     # pane and got deduped away). Budget ~6s, then give up on this row.
     # Ride out mid-switch renders: keep polling while the changed text
     # does not yet name the clicked chat, break as soon as it does.
+    # Matching runs on _norm() text (FE0F variation selectors differ
+    # between the title attr and the rendered header — live 2026-12-10).
+    name_n = _norm(chat_name)
     text = None
     for _ in range(6):
         time.sleep(1)
         raw = agent.content(session, tab)
         candidate = raw.get("text", "") if isinstance(raw, dict) else str(raw)
-        if scan_chat.last_pane is None or candidate != scan_chat.last_pane:
-            text = candidate
-            if chat_name in candidate:
+        candidate_n = _norm(candidate)
+        if scan_chat.last_pane is None or candidate_n != scan_chat.last_pane:
+            text = candidate_n
+            if name_n in candidate_n:
                 break
     if text is None:
         return [], False  # pane never switched — row wasn't a chat (or click raced)
@@ -294,7 +309,7 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     # wearing message shapes). When the header never names the clicked
     # chat, the pane is stale/foreign/still-loading — parse nothing:
     # visible failure beats silent misattribution; the next tick retries.
-    header_idx = text.rfind(chat_name)
+    header_idx = text.rfind(name_n)
     if header_idx <= 0:
         logger.warning(
             "pane never showed %r after switch — skipping chat this tick "
@@ -753,7 +768,9 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
         messages: list[StagingMessage] = []
         scanned_at = dt.datetime.now(dt.UTC).isoformat()
         if not discover_chats_only:
-            refs = _row_refs(agent, session, tab)
+            # snapshot row-refs only serve the legacy positional path;
+            # the walk path clicks a fresh CSS selector per target
+            refs = _row_refs(agent, session, tab) if positional_slice else {}
             scan_chat.real_clicks = real_clicks
             scan_chat.last_pane = None  # per-tick pane dedup
             if chat:
@@ -775,7 +792,12 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
                                          dl_max=dl_max, dl_pace=dl_pace,
                                          dl_selector=dl_selector, dl_real=real_clicks)
                 elif scroll_to_chat(agent, session, tab, name):
-                    msgs, ok = scan_chat(agent, session, tab, name, refs.get(name),
+                    # fresh CSS click — the walk guarantees the row is
+                    # mounted; tick-start snapshot refs go stale as earlier
+                    # clicks churn the DOM (live 2026-12-10: top-recency
+                    # chats failed every tick on stale refs while the same
+                    # chat clicked fine via a fresh CSS selector)
+                    msgs, ok = scan_chat(agent, session, tab, name, None,
                                          download_attachments=download_attachments,
                                          dl_max=dl_max, dl_pace=dl_pace,
                                          dl_selector=dl_selector, dl_real=real_clicks)
