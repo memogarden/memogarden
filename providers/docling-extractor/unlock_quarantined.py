@@ -19,6 +19,16 @@ state the password or show NRIC/DOB-like tokens in the mail). Guards:
     need --password;
   - failed.json is never modified: DONE-ness is computed from the
     existence of a live derived File fact, not from the ledger.
+
+The request/outcome lane (unlock_messages.py): the drain itself mints an
+`unlock.request.v1` Message when a PDF is FIRST quarantined (lazily, via
+ingest_documents.mint_unlock_request_guarded). This tool mirrors the lane
+for backfill and answers: --mint-requests re-derives requests for
+quarantined entries that have no live one yet (idempotent, then exit);
+--mark REQ_UUID --outcome unlocked|needs-input|impossible [--detail TEXT]
+records the operator/agent answer as an `unlock.outcome.v1` Message plus
+a `result_of` relation onto the request — the graph is the completion
+state, no status field exists.
 """
 
 from __future__ import annotations
@@ -38,6 +48,7 @@ import pikepdf
 from system.soil.relation import SystemRelation
 
 import ingest_documents as ing
+import unlock_messages as um
 
 # Relation created_at is days since this epoch — the RFC-012 §4.9 shape
 # gmail_importer mints contained_by with (kept in parity here rather than
@@ -353,6 +364,29 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         metavar="N",
         help="cap on email-derived candidates per file (default 20)",
     )
+    ap.add_argument(
+        "--mint-requests",
+        action="store_true",
+        help="mint unlock.request.v1 Messages for quarantined entries that "
+             "have no live request yet (backfill), then exit",
+    )
+    ap.add_argument(
+        "--mark",
+        metavar="REQ_UUID",
+        default=None,
+        help="answer this unlock request uuid and exit",
+    )
+    ap.add_argument(
+        "--outcome",
+        choices=list(um.OUTCOMES),
+        default=None,
+        help="outcome recorded on the --mark answer (with --mark)",
+    )
+    ap.add_argument(
+        "--detail",
+        default="",
+        help="free-text detail stored on the outcome (with --mark)",
+    )
     return ap.parse_args([] if argv is None else argv)
 
 
@@ -403,6 +437,57 @@ def main(argv: list[str] | None = None) -> int:
                 would += 1
             ing.log(f"DRY-RUN: {len(entries)} quarantined password-protected — "
                     f"{would} would-be attempt(s), {done} already done; nothing mutated")
+            return 0
+
+        if args.mark and not args.outcome:
+            ing.log("FATAL: --mark requires --outcome")
+            return 1
+        if args.mint_requests and args.mark:
+            ing.log("FATAL: --mint-requests and --mark are mutually exclusive")
+            return 1
+
+        if args.mint_requests:
+            try:
+                with ing.get_core() as core:
+                    triage = ing.triage_scope_uuid(core)
+            except Exception:
+                triage = None
+            minted = exists = skipped = failed = 0
+            for sha, entry in _sorted_entries(entries):
+                filename = entry.get("filename") or sha[:12]
+                try:
+                    if derived_fact_exists(soil, entry.get("file_uuid") or "") is not None:
+                        skipped += 1  # already unlocked — no request needed
+                        continue
+                    src_row = _source_file_row(soil, entry.get("file_uuid") or "")
+                    if src_row is None:
+                        failed += 1
+                        ing.log(f"FAIL {filename}: source File fact not found")
+                        continue
+                    _req, created = um.mint_unlock_request(soil, src_row, triage)
+                    if created:
+                        minted += 1
+                        ing.log(f"REQUEST-MINTED {filename} -> {_req[:19]}…")
+                    else:
+                        exists += 1
+                        ing.log(f"REQUEST-EXISTS {filename} -> {_req[:19]}…")
+                except Exception as e:  # noqa: BLE001
+                    failed += 1
+                    ing.log(f"FAIL {filename}: {type(e).__name__}: {e}")
+            soil._get_connection().commit()
+            ing.log(f"mint-requests: {minted} minted, {exists} already existed, "
+                    f"{skipped} unlocked-skip, {failed} failed")
+            return 0
+
+        if args.mark:
+            try:
+                answer = um.mark_answered(soil, args.mark, args.outcome, args.detail)
+                soil._get_connection().commit()
+            except (RuntimeError, ValueError) as e:
+                ing.log(f"FATAL: {e}")
+                return 1
+            ing.log(f"MARKED {ing.uid_prefixed(args.mark)[:19]}… outcome={args.outcome} "
+                    f"answer={um.uid_prefixed(answer)[:19]}…")
             return 0
 
         tried = unlocked = wrong_password = already_done = failed = 0
