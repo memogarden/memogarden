@@ -46,7 +46,7 @@ or replies.** Agents authenticate with API keys, never operator JWTs.
 
 | Lane | Credential | Home on this machine | Scope |
 |---|---|---|---|
-| Operator (human) | JWT, sovereign | browser session only | everything; issuance is always explicit and JWT-gated — no lazy minting (RFC-010 invariant) |
+| Operator (human) | JWT, sovereign | browser session + CLI login file `~/.config/memogarden/operator-session.json` (0600, `memogarden login`) | everything; issuance is always explicit and JWT-gated — no lazy minting (RFC-010 invariant) |
 | Agent work | API key bound to a label, e.g. `js-xiaomi-zcode` | `~/.config/memogarden/agents.d/js-xiaomi-zcode.env` | grants only what the operator bound (currently 6); attribution travels with the label |
 | Trigger lanes | per-lane keys, e.g. `tada-serve`, heartbeat | `agents.d/tada-serve.env`, `~/memogarden/.env` (never `~/.config/memogarden/agent.env` — collided with OpenRouter standing key 2026-11-30) | ungranted **by design** — granting them collapses blast-radius and attribution |
 
@@ -56,7 +56,12 @@ Rulings that bind agents:
 - Never grant the trigger-lane keys. If a lane needs more access, the operator mints a
   new labeled key — blast radius and attribution stay clean.
 - The CLI is passthrough (no key of its own); timers/scripts are trigger lanes with
-  their own keys.
+  their own keys. `/mg` data verbs resolve auth as: explicit `--api-key` flag →
+  explicit `--jwt` flag → `MEMOGARDEN_JWT` env → operator session file → API key env.
+  **Agent-attributed CLI work passes `--api-key` explicitly** (the flag forces the
+  API-key transport, outranking any login session — found live 2026-12-09: on a
+  shared box, flag-less CLI calls inherit the operator's session file and ride the
+  OPERATOR identity; the env var does not outrank the session).
 - Agent auth is `X-API-Key` (Bearer explicitly rejected); read the key from
   `agents.d/<label>.env` into `MEMOGARDEN_API_KEY` at use time — never hardcode.
 

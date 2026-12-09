@@ -285,7 +285,19 @@ The `memogarden` CLI carries the operator role via a JWT session —
 `memogarden login` stores a 0600 session file at
 `~/.config/memogarden/operator-session.json` (custody-follows-issuance);
 `MEMOGARDEN_JWT` overrides it. Governed verbs fail fast without a
-session. Verb-first grammar, per tier:
+session.
+
+Auth resolution for the `/mg` data verbs (Tier 3 and the relation /
+statement verbs): an explicitly passed `--api-key` forces the API-key
+transport immediately, an explicitly passed `--jwt` forces the JWT
+transport (`--api-key` wins if both are passed); flag-less calls fall
+back to `MEMOGARDEN_JWT` → the login session file → `MEMOGARDEN_API_KEY`
+(env var does not outrank the session). On a shared box this matters:
+an agent process inherits the operator's session file, so agent-
+attributed CLI work must pass `--api-key` explicitly. Tier-2 provider
+verbs are key-first (`--api-key`/env beats the session).
+
+Verb-first grammar, per tier:
 
 ```bash
 # Tier 0 — session (bare verbs)
@@ -885,7 +897,19 @@ The `memogarden` CLI carries the operator role via a JWT session —
 `memogarden login` stores a 0600 session file at
 `~/.config/memogarden/operator-session.json` (custody-follows-issuance);
 `MEMOGARDEN_JWT` overrides it. Governed verbs fail fast without a
-session. Verb-first grammar, per tier:
+session.
+
+Auth resolution for the `/mg` data verbs (Tier 3 and the relation /
+statement verbs): an explicitly passed `--api-key` forces the API-key
+transport immediately, an explicitly passed `--jwt` forces the JWT
+transport (`--api-key` wins if both are passed); flag-less calls fall
+back to `MEMOGARDEN_JWT` → the login session file → `MEMOGARDEN_API_KEY`
+(env var does not outrank the session). On a shared box this matters:
+an agent process inherits the operator's session file, so agent-
+attributed CLI work must pass `--api-key` explicitly. Tier-2 provider
+verbs are key-first (`--api-key`/env beats the session).
+
+Verb-first grammar, per tier:
 
 ```bash
 # Tier 0 — session (bare verbs)
