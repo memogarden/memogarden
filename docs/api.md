@@ -25,7 +25,11 @@ Complete reference for MemoGarden APIs - Semantic API, REST API, and Authenticat
 
 ## API Overview
 
-MemoGarden provides three API interfaces:
+MemoGarden's HTTP surface spans the message-passing
+[Semantic API (`/mg`)](#semantic-api-mg), the resource-based
+[REST API](#rest-api), and the JWT-only operator read surfaces documented
+in the subsections below (console reads, decision-model recommendations,
+artifacts, documents).
 
 ### Operator Console Reads (RFC-015 §3.3)
 
@@ -419,7 +423,7 @@ curl -X POST http://localhost:8080/auth/login \
   "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
   "token_type": "bearer",
   "user": {
-    "id": "usr_550e8400-e29b-41d4-a716-446655440000",
+    "id": "550e8400-e29b-41d4-a716-446655440000",
     "username": "admin",
     "is_admin": true,
     "created_at": "2026-02-14T10:00:00Z"
@@ -527,6 +531,7 @@ curl http://localhost:8080/api/v1/transactions \
 | `/auth/login` | POST | Login and get JWT token |
 | `/auth/logout` | POST | Logout (no-op for stateless JWT) |
 | `/auth/me` | GET | Identity introspection — user info (JWT) or agent identity (key); includes `actor_type`/`actor`, `grants`, `active_scope` (RFC-011) |
+| `/auth/change-password` | POST | Rotate the operator's password (JWT only; current password required; registration policy applies — RFC-015 §3.1) |
 | `/admin/register` | POST | One-time admin registration (localhost only, first run) |
 | `/api-keys/` | GET | List API keys (includes `agent_id`) |
 | `/api-keys/` | POST | Create new API key (optional `agent_id` to bind, RFC-010) |
@@ -807,7 +812,7 @@ All responses use a standard envelope:
 ```json
 {
   "ok": true,
-  "actor": "usr_550e8400-e29b-41d4-a716-446655440000",
+  "actor": "core_550e8400-e29b-41d4-a716-446655440000",
   "timestamp": "2026-02-14T10:30:00Z",
   "result": { ... }
 }
@@ -817,7 +822,7 @@ On error:
 ```json
 {
   "ok": false,
-  "actor": "usr_xxx",
+  "actor": "core_xxx",
   "timestamp": "2026-02-14T10:30:00Z",
   "error": {
     "type": "ValidationError",
@@ -859,7 +864,7 @@ curl -X POST http://localhost:8080/mg \
 ```json
 {
   "ok": true,
-  "actor": "usr_xxx",
+  "actor": "admin",
   "timestamp": "2026-02-14T10:30:00Z",
   "result": {
     "uuid": "core_550e8400-e29b-41d4-a716-446655440000",
@@ -874,7 +879,8 @@ curl -X POST http://localhost:8080/mg \
 
 #### get
 
-Retrieve an entity by UUID.
+Retrieve an entity by UUID. The dispatcher routes on the target prefix:
+`soil_*` fetches a Soil fact, anything else fetches a Core entity.
 
 ```bash
 curl -X POST http://localhost:8080/mg \
@@ -889,7 +895,7 @@ curl -X POST http://localhost:8080/mg \
 **Request Fields:**
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `target` | string | Yes | Entity UUID (core_*, soil_*, rel_*, usr_*) |
+| `target` | string | Yes | Target UUID — `soil_*` fetches a Soil fact; anything else fetches a Core entity (with or without `core_` prefix). Relations are not reachable here: use `get_relation` |
 
 #### edit
 
@@ -942,7 +948,7 @@ curl -X POST http://localhost:8080/mg \
       "_type": "Task",
       "source_id": "01a1a5fc-52cf-768a-8261-e3b94da7972a"
     },
-    "limit": 10
+    "count": 10
   }'
 ```
 
@@ -950,8 +956,8 @@ curl -X POST http://localhost:8080/mg \
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `filters` | object | No | `_type` narrows the entity type. Any other key is a **data-field equality** filter (#27): plain or dotted keys address `entity.data` (dotted segments become nested JSON paths), composable with `_type` and each other. Filtering runs in the WHERE clause — before pagination, and the count shares the predicate. |
-| `start` | integer | No | Pagination start index (default: 0) |
-| `limit` | integer | No | Max results (default: 20) |
+| `start_index` | integer | No | Pagination start index (default: 0) |
+| `count` | integer | No | Max results per page (default: 20, max 100) |
 
 Superseded entities are excluded by default (`superseded_by IS NULL`).
 
@@ -959,7 +965,7 @@ Superseded entities are excluded by default (`superseded_by IS NULL`).
 ```json
 {
   "ok": true,
-  "actor": "usr_xxx",
+  "actor": "admin",
   "timestamp": "2026-02-14T10:30:00Z",
   "result": {
     "results": [ ... ],
@@ -1051,7 +1057,12 @@ Semantics (verified against `api/handlers/soil.py` `handle_amend`):
 
 #### link
 
-Create a relation between entities.
+Create a user relation (RFC-002) — the engagement-signal edge (time
+horizon + decay machinery) stored in the Core `user_relation` table.
+`kind` accepts exactly one value today, `explicit_link` (kinds are
+conventions, not constraints —
+[schemas/relations.md](../schemas/relations.md)); the schema rejects
+anything else.
 
 ```bash
 curl -X POST http://localhost:8080/mg \
@@ -1060,8 +1071,10 @@ curl -X POST http://localhost:8080/mg \
   -d '{
     "op": "link",
     "source": "core_xxx",
+    "source_type": "entity",
     "target": "soil_yyy",
-    "kind": "cites",
+    "target_type": "item",
+    "kind": "explicit_link",
     "metadata": {"purpose": "Supporting documentation"}
   }'
 ```
@@ -1069,14 +1082,22 @@ curl -X POST http://localhost:8080/mg \
 **Request Fields:**
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `source` | string | Yes | Source entity UUID |
-| `target` | string | Yes | Target entity UUID |
-| `kind` | string | Yes | Relation kind (cites, derives_from, etc.) |
+| `source` | string | Yes | Source UUID (with or without prefix) |
+| `source_type` | string | Yes | Type of source: `item`, `entity`, or `artifact` |
+| `target` | string | Yes | Target UUID (with or without prefix) |
+| `target_type` | string | Yes | Type of target: `item`, `entity`, `artifact`, or `fragment` |
+| `kind` | string | No | Relation kind — only `explicit_link` is accepted today (default) |
+| `initial_horizon_days` | integer | No | Initial time horizon in days (default: 7) |
+| `evidence` | object | No | Optional evidence for the relation |
 | `metadata` | object | No | Optional metadata |
+
+**Response:** the created relation row (same shape as `get_relation`);
+a `relation_created` SSE event is published.
 
 #### unlink
 
-Remove a relation.
+Remove a user relation by its uuid (system relations — `supersedes`,
+`reconciled_by`, `triggers`, … — are immutable and cannot be unlinked).
 
 ```bash
 curl -X POST http://localhost:8080/mg \
@@ -1084,11 +1105,16 @@ curl -X POST http://localhost:8080/mg \
   -H "Content-Type: application/json" \
   -d '{
     "op": "unlink",
-    "source": "core_xxx",
-    "target": "soil_yyy",
-    "kind": "cites"
+    "target": "core_relation_uuid"
   }'
 ```
+
+**Request Fields:**
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `target` | string | Yes | UUID of the relation to remove (with or without `core_` prefix) |
+
+**Response:** `{"uuid": "core_relation_uuid", "deleted": true}`.
 
 #### explore
 
@@ -1111,7 +1137,7 @@ curl -X POST http://localhost:8080/mg \
 ```json
 {
   "ok": true,
-  "actor": "usr_xxx",
+  "actor": "admin",
   "timestamp": "2026-02-14T10:30:00Z",
   "result": {
     "nodes": [
@@ -1119,11 +1145,114 @@ curl -X POST http://localhost:8080/mg \
       {"uuid": "soil_b", "kind": "fact", "distance": 1}
     ],
     "edges": [
-      {"uuid": "rel_xxx", "source": "core_a", "target": "soil_b", "kind": "cites"}
+      {"uuid": "core_rel_xxx", "source": "core_a", "target": "soil_b", "kind": "explicit_link"}
     ]
   }
 }
 ```
+
+#### get_relation
+
+Retrieve a relation by UUID — the relation-flavoured form of `get` (404
+when the relation does not exist).
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "op": "get_relation",
+    "target": "core_550e8400-e29b-41d4-a716-446655440000"
+  }'
+```
+
+**Request Fields:**
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `target` | string | Yes | Relation UUID (with or without prefix) |
+
+**Response:** the full relation row — `uuid`, `kind`, `source`,
+`source_type`, `target`, `target_type`, `time_horizon`,
+`last_access_at`, `created_at`, `metadata`, `evidence`. Under scope
+enforcement, an edge with an endpoint you cannot read reduces to a stub
+(`uuid`, `kind`, source/target + types, `unresolved`) without the
+content-bearing attributes.
+
+#### edit_relation
+
+Edit a relation's attributes — `time_horizon`, `metadata`, `evidence` —
+via `set`. Keys absent from `set` keep their current values (`unset` is
+accepted by the schema but not honored for relations). Under scope
+enforcement both endpoints must be writable by the requester (RFC-011
+§4.5); the edit publishes a `relation_modified` SSE event.
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "op": "edit_relation",
+    "target": "core_xxx",
+    "set": { "time_horizon": 30 }
+  }'
+```
+
+**Request Fields:**
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `target` | string | Yes | Relation UUID (with or without prefix) |
+| `set` | object | No | `{time_horizon, metadata, evidence}` — absent keys keep current values |
+
+**Response:** the updated relation row (same shape as `get_relation`).
+
+#### query_relation
+
+Query relations with filters (RFC-002). All filters are optional and
+compose; relations whose time horizon has lapsed are excluded by
+default.
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "op": "query_relation",
+    "source": "core_xxx",
+    "kind": "explicit_link"
+  }'
+```
+
+**Request Fields:**
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `source` | string | No | Filter by source UUID (with or without prefix) |
+| `target` | string | No | Filter by target UUID (with or without prefix) |
+| `kind` | string | No | Filter by relation kind (e.g. `explicit_link`) |
+| `source_type` | string | No | Filter by source type (`item`, `entity`, `artifact`) |
+| `target_type` | string | No | Filter by target type (`item`, `entity`, `artifact`, `fragment`) |
+| `alive_only` | boolean | No | Only relations whose `time_horizon` >= today (default: true) |
+| `limit` | integer | No | Max results (default: 100, max 1000) |
+
+**Response:**
+```json
+{
+  "ok": true,
+  "actor": "admin",
+  "timestamp": "2026-02-14T10:30:00Z",
+  "result": {
+    "results": [
+      {"uuid": "core_xxx", "kind": "explicit_link", "source": "core_a",
+       "source_type": "entity", "target": "core_b", "target_type": "entity",
+       "time_horizon": 19740, "last_access_at": null,
+       "created_at": "2026-02-14", "metadata": {}, "evidence": null}
+    ],
+    "count": 1
+  }
+}
+```
+
+Under scope enforcement, edges with an unreadable endpoint come back as
+stubs (see `get_relation`).
 
 ---
 
@@ -1176,6 +1305,378 @@ Migrate to `enter`.
 
 ---
 
+### Artifact Commit Operations (Project Studio §6.2)
+
+#### commit_artifact
+
+Apply delta operations to an artifact's content with optimistic locking.
+`ops` is a multi-line string, one op per line: `+15:^abc` (insert
+fragment `abc` at line 15), `-23` (remove line 23), `~18:^b2e→^c3d`
+(replace line 18), `>12@30` (move line 12 to position 30).
+`based_on_hash` must match the artifact's current hash or the commit
+fails with 409 Conflict. Every commit creates an ArtifactDelta Item in
+Soil (audit trail) and publishes an `artifact_delta` SSE event;
+`source_message` adds a `triggers` relation from the source Message.
+Write-gated under scope enforcement like an entity edit (RFC-011 §4.5).
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "op": "commit_artifact",
+    "artifact": "core_xxx",
+    "ops": "+15:^abc",
+    "references": ["^abc"],
+    "based_on_hash": "a1b2c3d4"
+  }'
+```
+
+**Request Fields:**
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `artifact` | string | Yes | Artifact UUID (with or without `core_` prefix) |
+| `ops` | string | Yes | Delta operations, one per line (`+add`, `-remove`, `~replace`, `>move`) |
+| `references` | array | No | Fragment/artifact UUIDs referenced in the operations |
+| `based_on_hash` | string | Yes | Current artifact hash for optimistic locking (8-char SHA prefix) |
+| `source_message` | string | No | Source Message UUID (writes a `triggers` relation) |
+
+**Response:**
+```json
+{
+  "ok": true,
+  "actor": "admin",
+  "timestamp": "2026-02-14T10:30:00Z",
+  "result": {
+    "artifact_uuid": "core_xxx",
+    "previous_hash": "a1b2c3d4",
+    "new_hash": "e5f6a7b8",
+    "new_content": "…",
+    "delta_uuid": "soil_xxx",
+    "line_count": 42
+  }
+}
+```
+
+#### get_artifact_at_commit
+
+Retrieve artifact content as of a commit hash (historical
+reconstruction and rollback). When the target hash is the current hash
+the live content is returned; reconstruction of older commits is an MVP
+stub — the response carries the current state with a `note` saying so.
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "op": "get_artifact_at_commit",
+    "artifact": "core_xxx",
+    "commit_hash": "e5f6a7b8"
+  }'
+```
+
+**Request Fields:**
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `artifact` | string | Yes | Artifact UUID (with or without `core_` prefix) |
+| `commit_hash` | string | Yes | Target commit hash (8-char SHA prefix) |
+
+**Response:** `{"artifact_uuid", "hash", "content", "line_count",
+"at_commit"}` — plus `note` when historical reconstruction is deferred.
+
+#### diff_commits
+
+Line-by-line diff between two commits of one artifact, structured for UI
+rendering (three-way merge support). Both commits resolve through
+`get_artifact_at_commit`.
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "op": "diff_commits",
+    "artifact": "core_xxx",
+    "commit_a": "a1b2c3d4",
+    "commit_b": "e5f6a7b8"
+  }'
+```
+
+**Request Fields:**
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `artifact` | string | Yes | Artifact UUID (with or without `core_` prefix) |
+| `commit_a` | string | Yes | First commit hash (8-char SHA prefix) |
+| `commit_b` | string | Yes | Second commit hash (8-char SHA prefix) |
+
+**Response:** `{"artifact_uuid", "commit_a", "commit_b", "changes":
+[{"line", "old", "new", "type"}]}`.
+
+---
+
+### Conversation Operations (Project Studio §6.3)
+
+#### fold
+
+Collapse a conversation branch with a summary. Attaches a summary object
+to the ConversationLog's data and sets `collapsed: true`; the branch
+remains visible and can continue (messages can still be appended after a
+fold).
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "op": "fold",
+    "target": "core_xxx",
+    "summary_content": "Discussed budget; agreed to revisit Friday",
+    "author": "agent",
+    "fragment_ids": ["soil_a", "soil_b"]
+  }'
+```
+
+**Request Fields:**
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `target` | string | Yes | ConversationLog UUID (with or without `core_` prefix) |
+| `summary_content` | string | Yes | Summary text for the collapsed branch |
+| `author` | string | Yes | Who created the summary: `operator`, `agent`, or `system` |
+| `fragment_ids` | array | No | Fragment UUIDs referenced in the summary |
+
+**Response:** `{"log_uuid": "core_xxx", "summary": {"timestamp",
+"author", "content", "fragment_ids"?}, "collapsed": true}`.
+
+#### get_conversation
+
+Retrieve a ConversationLog entity — the get-shaped verb for logs (404
+when missing).
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "op": "get_conversation",
+    "target": "core_xxx"
+  }'
+```
+
+**Request Fields:**
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `target` | string | Yes | ConversationLog UUID (with or without `core_` prefix) |
+
+**Response:** `{"uuid", "_type", "data" (includes `summary`/`collapsed`
+when folded), "created_at", "updated_at"}`.
+
+---
+
+### Statement Reconciliation Operations
+
+Statement rows live inside an Artifact entity's extracted tables
+(`data.tables[*].rows[*]`, statement register v2 D9); these verbs link
+them to live Transaction entities and read the link state back. The edge
+is a Soil `reconciled_by` system relation — source = plain Transaction
+uuid, target = the row pointer `stmt_row:<artifact
+uuid>#^<table_fp>:<row_key>` (the registry's first endpoint type that is
+neither item nor entity — [schemas/relations.md](../schemas/relations.md)
+row 7). Row identifiers (`table_fp`, `row_key`) are exactly 3 lowercase
+base36 chars, never carrying the fragment `^` salt marker.
+
+#### reconcile
+
+Link one extracted statement row to the Transaction it represents.
+Resolves both endpoints loudly (404 for missing / non-Transaction /
+non-Artifact uuids and absent rows, 400 for unextracted artifacts) and
+writes the `reconciled_by` edge; its `metadata` pins the versions the
+reconciler saw (content, artifact, tx) plus `match_method` and actor, so
+a later re-extraction is detectable as stale evidence. Idempotent —
+re-reconciling an existing (tx, row) pair returns the existing relation
+with `created: false` instead of duplicating.
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "op": "reconcile",
+    "tx": "core_tx_uuid",
+    "artifact": "core_stmt_uuid",
+    "table_fp": "a1b",
+    "row_key": "c2d",
+    "match_method": "manual",
+    "note": "matches the 3 Dec NTUC row"
+  }'
+```
+
+**Request Fields:**
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `tx` | string | Yes | Transaction entity UUID (with or without `core_` prefix) |
+| `artifact` | string | Yes | Artifact entity UUID holding the extracted tables |
+| `table_fp` | string | Yes | Extracted-table fingerprint (3 base36 chars, no `^`) |
+| `row_key` | string | Yes | Row key inside that table (3 base36 chars) |
+| `match_method` | string | No | `manual` (default) or `candidate` (accepted match.candidates proposal) |
+| `note` | string | No | Free-text note recorded on the edge metadata |
+
+**Response:** `{"relation", "created", "source", "source_type",
+"target", "target_type", "content_version", "tx_version",
+"artifact_version", "match_method"}` — `target` is the full
+`stmt_row:…` pointer.
+
+#### unreconcile
+
+Remove the reconciled_by edge for one statement row. 404 when no such
+edge exists (looked up by the (tx, row) triple).
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "op": "unreconcile",
+    "tx": "core_tx_uuid",
+    "artifact": "core_stmt_uuid",
+    "table_fp": "a1b",
+    "row_key": "c2d"
+  }'
+```
+
+**Request Fields:** same row address as `reconcile` — `tx`, `artifact`,
+`table_fp`, `row_key` (all required).
+
+**Response:** `{"deleted": true, "relation": "soil_xxx"}`.
+
+#### match.candidates
+
+Propose candidate Transactions for statement row(s) — read-only, never
+links anything, and writes no audit fact (safe to call speculatively).
+Hard filters: the artifact `classification.period` month ± 1 and the
+row's amount magnitude ± 0.011. Description overlap only **ranks**
+(Jaccard; scores below 0.3 flag `low_confidence`) and never excludes —
+a curated `meaning` (stmt.meaning) scores alongside it and the better
+signal wins (`meaning_match: true` when it drove the score). Candidates
+sort confident-first, then date match, exact date, score, transaction
+date; a row pool over 50 keeps the best slice and reports
+`truncated: true`. Default selection is every row of every table;
+`table_fp`/`row_key` narrow it (a pointer to a row that no longer exists
+is a loud 404).
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "op": "match.candidates",
+    "artifact": "core_stmt_uuid",
+    "table_fp": "a1b",
+    "row_key": "c2d",
+    "limit": 10
+  }'
+```
+
+**Request Fields:**
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `artifact` | string | Yes | Artifact entity UUID holding the extracted tables |
+| `table_fp` | string | No | Restrict to one extracted table (3 base36 chars) |
+| `row_key` | string | No | Restrict to a single row (3 base36 chars) |
+| `limit` | integer | No | Max candidates per row (default: 20, max 100) |
+| `min_score` | number | No | Floor on candidate score 0.0–1.0 (filters the final list, not the scan) |
+
+**Response:**
+```json
+{
+  "ok": true,
+  "actor": "admin",
+  "timestamp": "2026-02-14T10:30:00Z",
+  "result": {
+    "artifact": "core_stmt_uuid",
+    "period": "2026-11",
+    "rows": [
+      {"row_key": "c2d", "table_fp": "a1b", "ord": 3,
+       "date": "2026-11-03", "desc": "NTUC", "meaning": null,
+       "amount": "54.90", "direction": "out",
+       "candidates": [
+         {"uuid": "core_tx_uuid", "transaction_date": "2026-11-03",
+          "amount": -54.90, "description": "NTUC Fairprice",
+          "account": "UOB", "category": null, "date_match": true,
+          "exact_date": true, "score": 0.33, "low_confidence": false,
+          "meaning_match": false}
+       ],
+       "truncated": false}
+    ],
+    "linked": {"c2d": ["stmt_row:core_stmt_uuid#^a1b:c2d"]},
+    "matcher": {"desc": "rank-only", "meaning": "rank-boost",
+                "hard_filters": ["period", "amount"]}
+  }
+}
+```
+
+`linked` maps row_key → the row's existing reconciled_by target pointers
+so the caller sees current link state.
+
+#### stmt.completeness
+
+Row-centric linked/unlinked rollup for one statement artifact — every
+extracted row is linked (≥ 1 reconciled_by edge) or not, and the
+statement is complete when zero rows are unlinked. Pure read over
+existing edges.
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"op": "stmt.completeness", "artifact": "core_stmt_uuid"}'
+```
+
+**Request Fields:**
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `artifact` | string | Yes | Artifact entity UUID holding the extracted tables |
+
+**Response:** `{"artifact", "period", "total_rows", "linked_rows",
+"unlinked_rows", "complete", "rows": [{"table_fp", "ord", "row_key",
+"date", "desc", "amount", "direction", "links": [tx uuids]}]}`.
+
+#### stmt.meaning
+
+Set or clear one extracted row's curated meaning — the canonical
+interpretation of the statement line in the source's label vocabulary.
+`meaning` absent/empty clears the field (absent = uninterpreted);
+everything else in the artifact data is preserved (the write bumps the
+artifact version and refreshes its hash chain). Provenance lives in the
+audit Action this op writes — the row itself carries only the
+interpretation. match.candidates ranks with it (meaning-boost).
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "op": "stmt.meaning",
+    "artifact": "core_stmt_uuid",
+    "table_fp": "a1b",
+    "row_key": "c2d",
+    "meaning": "Supermarket groceries"
+  }'
+```
+
+**Request Fields:**
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `artifact` | string | Yes | Artifact entity UUID holding the extracted tables |
+| `table_fp` | string | Yes | Extracted-table fingerprint (3 base36 chars, no `^`) |
+| `row_key` | string | Yes | Row key inside that table (3 base36 chars) |
+| `meaning` | string | No | Canonical interpretation of the row; None/empty clears it |
+
+**Response:** `{"artifact", "table_fp", "row_key", "meaning",
+"content_version", "artifact_version"}`.
+
+---
+
 ### Advanced Operations
 
 #### track
@@ -1194,10 +1695,15 @@ curl -X POST http://localhost:8080/mg \
 
 #### search
 
-Text search across entities and facts — LIKE matching by default, or
-BM25-ranked FTS5 full-text over fact data with `strategy: "lexical"`
-(api#95 phase 1; entity matches still LIKE; `semantic` reserved per
-RFC-005).
+Text search across entities and facts. Strategies: `fuzzy`/`auto` (LIKE
+matching, default), `lexical` (BM25-ranked FTS5 full-text over fact data
+— api#95 phase 1), `semantic` (embed-daemon cosine over the chunked
+vector index, re-checked under current-time scope visibility — api#95
+phase 2), and `hybrid` (Reciprocal Rank Fusion of lexical + semantic
+fact results). Entity matches always use LIKE. The semantic and hybrid
+planes degrade honestly when the embed daemon is unreachable: the
+response `strategy` field echoes what actually ran, never what was
+requested.
 
 ```bash
 curl -X POST http://localhost:8080/mg \
@@ -1217,9 +1723,17 @@ curl -X POST http://localhost:8080/mg \
 |-------|------|----------|-------------|
 | `query` | string | Yes | Search query (lexical strategy hardens it: quoted prefix terms, implicit AND) |
 | `target_type` | string | No | "entity", "fact", or "all" (default: "all") |
-| `strategy` | string | No | "fuzzy"/"auto" (LIKE, default) or "lexical" (FTS5 BM25 over fact data) |
+| `strategy` | string | No | "fuzzy"/"auto" (LIKE, default), "lexical" (FTS5 BM25 over fact data), "semantic" (embed-daemon cosine), or "hybrid" (RRF fusion of lexical + semantic) |
+| `rerank` | boolean | No | Cross-encoder rerank of the top candidates (semantic/hybrid fact results only; response `reranked` reports whether it ran; default false) |
+| `scope` | string | No | Convenience refinement — restrict results to one scope (uuid or `core_`-prefixed); access enforcement is independent of this field |
 | `coverage` | string | No | "names", "content", or "full" (default: "content") |
 | `limit` | integer | No | Max results (default: 20) |
+| `continuation_token` | string | No | Pagination token from the previous search's response |
+
+**Response keys:** `query`, `results` (entities first, then facts),
+`count`, `continuation_token` (present when the fact plane has more),
+`strategy` (what actually ran), `coverage`, `effort`, `reranked`, and
+`index_lag` whenever a semantic plane shaped the page.
 
 ---
 
@@ -1378,8 +1892,13 @@ All UUIDs use a prefix to indicate layer:
 |--------|-------|---------|
 | `core_` | Core entities | `core_550e8400-e29b-41d4-a716-446655440000` |
 | `soil_` | Soil facts (Items) | `soil_550e8400-e29b-41d4-a716-446655440000` |
-| `rel_` | Relations | `rel_550e8400-e29b-41d4-a716-446655440000` |
-| `usr_` | Users | `usr_550e8400-e29b-41d4-a716-446655440000` |
+
+Those are the only two prefixes. Relations carry their **storage plane's**
+prefix — there is no `rel_` prefix in the codebase: Core `user_relation`
+rows (RFC-002 `explicit_link`, served by `link`/`unlink`/`get_relation`/
+`edit_relation`/`query_relation`) come back `core_`-prefixed, while Soil
+`system_relation` rows (`supersedes`, `reconciled_by`, `triggers`, …)
+are `soil_`-prefixed. User ids are plain UUIDs (no `usr_` prefix).
 
 ### Timestamp Format
 
