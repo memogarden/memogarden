@@ -82,6 +82,7 @@ class WhatsappImporter:
         self._soil_factory = get_soil  # tests swap this seam
         self._scope_cache: dict = {}  # per-sync (reset in sync)
         self._chat_scope_cache: dict[str, list[str] | None] = {}  # per-sync
+        self._inrun_index: dict = {}  # per-sync (reset in sync); see sync()
 
     # ------------------------------------------------------------------ scope
 
@@ -254,6 +255,13 @@ class WhatsappImporter:
         soil = self._soil_factory()
         self._scope_cache = {}
         self._chat_scope_cache = {}
+        # within-run dedup state: one sync can drain MULTIPLE staging
+        # bundles, and the same message can appear in several of them.
+        # The db index is rebuilt only at sync start, so a key yielded by
+        # an earlier bundle of THIS run must be tracked here — otherwise
+        # a later bundle re-inserts it (live 2026-12-10: 2 live twins from
+        # one run). uuid fills in via create_relations post-commit.
+        self._inrun_index: dict = {}
         chats: dict[str, dict] = {}
         new_chats: set[str] = set()  # chats that contributed ≥1 new fact
         pending: Path | None = None
@@ -304,15 +312,16 @@ class WhatsappImporter:
                         elif existing_chat["chat_type"] == "direct" and m.chat_type != "direct":
                             existing_chat["chat_type"] = m.chat_type
                     key = tuple(heuristic_key(m))
-                    old = existing.get(key)
+                    # in-run state first: a key this run already yielded is
+                    # newer than anything the db index saw at sync start
+                    old = self._inrun_index.get(key) or existing.get(key)
                     if old is not None and old[1] == m.content_hash:
                         continue  # seen, unchanged
                     supersedes = old[0] if old is not None else None
+                    self._inrun_index[key] = (None, m.content_hash)
                     yield self._message_fact(m, file_ts, supersedes)
                     if m.chat_jid and m.chat_jid not in CHAT_FILTERS:
                         new_chats.add(m.chat_jid)
-                    if old is not None:
-                        existing[key] = (old[0], m.content_hash)  # hash advanced
             # chat entities for discovered chats + chats that contributed new facts
             # (a dedup-only tick without staged chats yields nothing — no entity churn)
             for chat_jid, c in chats.items():
@@ -400,8 +409,14 @@ class WhatsappImporter:
 
     def create_relations(self, fact) -> None:
         """Post-commit hook: mark the superseded predecessor. Called by the
-        runtime for each committed fact."""
+        runtime for each committed fact. Also fills the in-run dedup index
+        with the committed uuid (sync() can only placeholder it at yield
+        time — the uuid exists after the runtime commits)."""
         meta = getattr(fact, "metadata", None)
+        if isinstance(meta, dict) and meta.get("heuristic_key") \
+                and getattr(fact, "uuid", None):
+            self._inrun_index[tuple(meta["heuristic_key"])] = (
+                fact.uuid, meta.get("content_hash"))
         if isinstance(meta, dict):
             supersedes = meta.get("supersedes")
         elif isinstance(meta, str):
