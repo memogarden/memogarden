@@ -86,6 +86,15 @@ _SPLIT_SUMMARY_PATTERNS = (
         + r")\.?\s+statement\s+date\b[^0-9\n]{0,40}(?P<year>20\d{2})",
         re.I,
     ),
+    # Month donated by the summary row, day+year by the statement-date row
+    # (UOB card months, docling 2026-12 era):
+    #   ['Statement Summary', 'DEC']
+    #   ['Statement Date Total Credit Limit', '12 2023']
+    re.compile(
+        r"statement\s+summary\s+(?P<mon>" + _MONTH_RE + r")\.?\s+"
+        r"statement\s+date\b[^0-9\n]{0,60}(?P<day>\d{1,2})\s+(?P<year>20\d{2})",
+        re.I,
+    ),
 )
 _PRINTED_ON_RE = re.compile(
     r"statement\s+printed\s+on\b[^0-9]{0,60}(?P<day>\d{1,2})\s+(?P<mon>"
@@ -98,6 +107,13 @@ _LEAKED_MON_PREFIX_RE = re.compile(
 )
 _FULL_DATE_RE = re.compile(
     r"\b(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE + r")\.?\s+(?P<year>20\d{2})\b",
+    re.I
+)
+# A full date directly preceded by an effective-date stamp is a CHANGE
+# date, not the document's closing date (last-resort head scan guard).
+_EFFECTIVE_DATE_PREFIX_RE = re.compile(
+    r"(?:w\.?\s?e\.?\s?f\.?|effective(?:\s+(?:from|as\s+of|on))?|as\s+of)"
+    r"\s*[,:]?\s*$",
     re.I,
 )
 _DMY_SLASH_RE = re.compile(
@@ -310,9 +326,19 @@ def infer_statement_period(
         mon = _MONTHS[m_printed.group("mon").lower()[:3]]
         return (int(m_printed.group("year")), mon)
 
-    # Last resort: explicit full date in the first ~60 chunks (e.g. Cashline)
+    # Last resort: explicit full date in the first ~60 chunks (e.g. Cashline).
+    # Effective-dated notices embedded in statement front matter ("W.E.F
+    # 1 Jun 2023, the prevailing interest rate ...") are NOT the closing
+    # date — a match riding such a prefix is skipped (202312 UOB card
+    # statement anchored to a rate-revision notice and year-shifted its
+    # Nov/Dec rows by one).
     head = "\n".join(chunks[:60])
-    m_full = _FULL_DATE_RE.search(head)
+    for m_full in _FULL_DATE_RE.finditer(head):
+        if _EFFECTIVE_DATE_PREFIX_RE.search(head[max(0, m_full.start() - 24):m_full.start()]):
+            continue
+        break
+    else:
+        m_full = None
     if m_full:
         mon = _MONTHS[m_full.group("mon").lower()[:3]]
         return (int(m_full.group("year")), mon)

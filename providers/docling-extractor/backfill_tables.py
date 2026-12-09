@@ -28,6 +28,7 @@ Usage:
     python backfill_tables.py [--dry | --apply [--force]] [--audit]
                               [--audit-json PATH] [--sample-md PATH]
                               [--convert-missing] [--data-dir PATH]
+                              [--uuid ARTIFACT_UUID]
 """
 
 from __future__ import annotations
@@ -471,14 +472,20 @@ def process_statements(
     convert_missing: bool = False,
     convert_timeout_s: int | None = None,
     keep_tables: bool = False,
+    only_uuid: str | None = None,
 ) -> tuple[list[dict[str, Any]], list[tuple[str, list[dict[str, Any]]]]]:
     """Read-only extraction + optional audit pass over all live statement
     Artifacts.
+
+    `only_uuid` scopes the pass to ONE artifact (targeted repair mode —
+    keeps `--apply --force` from rewriting the whole corpus).
 
     Returns `(records, pending_updates)` where `pending_updates` holds
     `(artifact_uuid, extracted_tables)` pairs ready for `--apply`.
     """
     statements = load_live_statements(core_conn)
+    if only_uuid:
+        statements = [(u, d) for u, d in statements if u == only_uuid]
     records: list[dict[str, Any]] = []
     pending_updates: list[tuple[str, list[dict[str, Any]]]] = []
 
@@ -593,6 +600,54 @@ def process_statements(
     return records, pending_updates
 
 
+def _carry_row_annotations(
+    old_tables: list[dict[str, Any]] | None,
+    new_tables: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Carry row-level human annotations across a re-extraction.
+
+    `meaning` (stmt.meaning) rides rows but is NOT extraction output — a
+    force re-extract must not silently drop it. Rows are matched by
+    (table_fp, ord) — both stable because the source docling grid is the
+    same — and only when the row's extraction content is identical
+    (desc, amount, direction, currency, raw_cells): a changed date/key is
+    exactly the expected diff, changed CONTENT is not. Returns the merged
+    tables and a {carried, dropped} counter (dropped = meanings whose row
+    no longer exists or changed content — reported, never guessed).
+    """
+    stats = {"carried": 0, "dropped": 0}
+    if not isinstance(old_tables, list):
+        return new_tables, stats
+    old_by_pos: dict[tuple[str, int], dict[str, Any]] = {}
+    for t in old_tables or []:
+        for r in t.get("rows") or []:
+            if r.get("meaning"):
+                old_by_pos[(t.get("table_fp"), r.get("ord"))] = r
+    if not old_by_pos:
+        return new_tables, stats
+    carried_keys: set[tuple[str, int]] = set()
+    for t in new_tables:
+        for r in t.get("rows") or []:
+            if r.get("meaning"):
+                continue
+            old = old_by_pos.get((t.get("table_fp"), r.get("ord")))
+            if old is None:
+                continue
+            same = (
+                old.get("desc") == r.get("desc")
+                and old.get("amount") == r.get("amount")
+                and old.get("direction") == r.get("direction")
+                and old.get("currency") == r.get("currency")
+                and old.get("raw_cells") == r.get("raw_cells")
+            )
+            if same:
+                r["meaning"] = old["meaning"]
+                stats["carried"] += 1
+                carried_keys.add((t.get("table_fp"), r.get("ord")))
+    stats["dropped"] = len(old_by_pos) - len(carried_keys)
+    return new_tables, stats
+
+
 def apply_updates(
     pending_updates: list[tuple[str, list[dict[str, Any]]]],
     records: list[dict[str, Any]],
@@ -602,7 +657,9 @@ def apply_updates(
     """Persist computed `tables[]` to Core Artifacts via `system.core.get_core()`.
 
     Re-reads each entity fresh before updating so concurrent metadata changes
-    are never clobbered. Returns `(updated_count, concurrent_skipped_count)`.
+    are never clobbered. A force overwrite carries row `meaning` annotations
+    over from the stored tables (`_carry_row_annotations`). Returns
+    `(updated_count, concurrent_skipped_count)`.
     """
     if not pending_updates:
         return 0, 0
@@ -628,6 +685,12 @@ def apply_updates(
                 if artifact_uuid in rec_by_uuid:
                     rec_by_uuid[artifact_uuid]["action"] = "skipped"
                 continue
+            if force and isinstance(data.get("tables"), list):
+                tables, ann_stats = _carry_row_annotations(data["tables"], tables)
+                if ann_stats["carried"] or ann_stats["dropped"]:
+                    print(f"  {artifact_uuid[:8]}: meanings "
+                          f"carried={ann_stats['carried']} "
+                          f"dropped={ann_stats['dropped']}")
             data["tables"] = tables
             core.entity.update_data(artifact_uuid, data)
             updated += 1
@@ -1389,6 +1452,14 @@ def build_parser() -> argparse.ArgumentParser:
             "or ~/.local/share/memogarden)."
         ),
     )
+    parser.add_argument(
+        "--uuid",
+        metavar="ARTIFACT_UUID",
+        help=(
+            "Scope the whole pass to ONE statement artifact (targeted "
+            "repair mode) instead of the full corpus."
+        ),
+    )
     return parser
 
 
@@ -1434,6 +1505,7 @@ def main(argv: list[str] | None = None) -> int:
             run_audit=need_audit,
             convert_missing=bool(args.convert_missing),
             keep_tables=keep_tables,
+            only_uuid=args.uuid,
         )
     finally:
         core_conn.close()
