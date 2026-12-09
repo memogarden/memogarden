@@ -20,10 +20,12 @@ from whatsapp_importer.scan import scan_chat
 
 class FakeAgent:
     """Scripted bridge: click is a no-op, content pops a page queue and
-    holds the last page (live reads after exhaustion)."""
+    HOLDS the last page (live reads after exhaustion — the accept-gate
+    polls until the text settles, so the last page must persist)."""
 
     def __init__(self, pages):
         self.pages = list(pages)
+        self.current = ""
         self.clicks = 0
 
     def click(self, session, tab, target, real_click=False):
@@ -31,8 +33,8 @@ class FakeAgent:
 
     def content(self, session, tab):
         if self.pages:
-            return {"text": self.pages.pop(0)}
-        return {"text": ""}
+            self.current = self.pages.pop(0)
+        return {"text": self.current}
 
 
 @pytest.fixture(autouse=True)
@@ -72,7 +74,6 @@ class TestScanChatAttributionGuard:
         assert out == []
         assert ok is False  # retried next tick, watermark untouched
         assert agent.clicks == 1
-        assert scan_chat.last_pane is not None  # recorded for pane dedup
 
     def test_header_present_parses_sliced_pane(self):
         agent = FakeAgent([PANE_TEXT])

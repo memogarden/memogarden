@@ -22,6 +22,7 @@ import datetime as dt
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import time
@@ -88,6 +89,21 @@ def _norm(s: str) -> str:
     tick. Matching runs on normalized text; identity (chat_jid) keeps
     the original name."""
     return unicodedata.normalize("NFC", s).replace("\ufe0f", "")
+
+
+def _fuzzy_pattern(name_n: str) -> "re.Pattern[str] | None":
+    """Tolerant header matcher for emoji-as-image names (live 2026-12-10:
+    '2626‼️' renders the emoji as an IMAGE, so the header text is just
+    '2626' — the full name NEVER appears in the content text). The
+    skeleton keeps word characters only (CJK included — they render as
+    text) and allows up to 3 dropped/interleaved chars between skeleton
+    characters within one line. Only used when the exact match fails;
+    the pane section follows the chat list, so the LAST match is the
+    open pane's header."""
+    skeleton = "".join(ch for ch in name_n if re.match(r"\w", ch, re.UNICODE))
+    if len(skeleton) < 4:
+        return None
+    return re.compile("[^\\n]{0,3}".join(re.escape(ch) for ch in skeleton))
 
 
 def dom_state(agent: BridgeAgent, session: str, tab: int) -> str:
@@ -275,26 +291,32 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
         logger.warning("click no-op for %r: %s", chat_name,
                        res.get("error") or "not clickable")
         return [], False
-    # Wait for the pane to actually switch (live finding 2026-12-01: a
-    # fixed 1s settle raced the render — later chats read the previous
-    # pane and got deduped away). Budget ~6s, then give up on this row.
-    # Ride out mid-switch renders: keep polling while the changed text
-    # does not yet name the clicked chat, break as soon as it does.
-    # Matching runs on _norm() text (FE0F variation selectors differ
-    # between the title attr and the rendered header — live 2026-12-10).
+    # Wait for the pane to settle on the clicked chat (live finding
+    # 2026-12-01: a fixed 1s settle raced the render — later chats read
+    # the previous pane and got deduped away; live 2026-12-10: the chat
+    # ALREADY open from the previous tick never produces a text change,
+    # so a change-gated wait timed out on a perfectly-good pane).
+    # Accept when the text names the chat AND has stopped changing
+    # (settled = freshly switched + rendered, or already open). Matching
+    # runs on _norm() text (FE0F selectors differ between the title attr
+    # and the rendered header — live 2026-12-10).
     name_n = _norm(chat_name)
-    text = None
-    for _ in range(6):
+    fpat = _fuzzy_pattern(name_n)  # emoji-image fallback (header shows only
+    text = None                    # the name's text characters)
+    prev = None
+    for _ in range(8):
         time.sleep(1)
         raw = agent.content(session, tab)
         candidate = raw.get("text", "") if isinstance(raw, dict) else str(raw)
         candidate_n = _norm(candidate)
-        if scan_chat.last_pane is None or candidate_n != scan_chat.last_pane:
+        named = name_n in candidate_n or (fpat is not None
+                                          and fpat.search(candidate_n))
+        if named and candidate_n == prev:
             text = candidate_n
-            if name_n in candidate_n:
-                break
+            break
+        prev = candidate_n
     if text is None:
-        return [], False  # pane never switched — row wasn't a chat (or click raced)
+        return [], False  # pane never settled on this chat
     scan_chat.last_pane = text
     # Slice to the message pane: the content verb returns BOTH panes, and
     # the chat list's preview rows parse as messages (live finding: every
@@ -311,10 +333,21 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     # visible failure beats silent misattribution; the next tick retries.
     header_idx = text.rfind(name_n)
     if header_idx <= 0:
-        logger.warning(
-            "pane never showed %r after switch — skipping chat this tick "
-            "(mid-switch or loading header)", chat_name)
-        return [], False
+        # emoji-as-image fallback (live 2026-12-10): the header may render
+        # only the name's text characters — match the character skeleton
+        pat = _fuzzy_pattern(name_n)
+        last = None
+        if pat is not None:
+            for mo in pat.finditer(text):
+                last = mo
+        if last is None:
+            logger.warning(
+                "pane never showed %r after switch — skipping chat this tick "
+                "(mid-switch or loading header)", chat_name)
+            return [], False
+        header_idx = last.start()
+        logger.info("pane header matched fuzzily for %r (emoji-image name)",
+                    chat_name)
     text = text[header_idx:]
     rows = parse_message_pane(text)
     out: list[StagingMessage] = []
