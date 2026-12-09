@@ -694,6 +694,9 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
             else:
                 target = select_drain_targets(
                     entries, load_watermarks(staging_dir), limit=max_chats)
+                if not target:
+                    logger.info("drain policy: 0 candidates of %d chats — "
+                                "quiet tick, discovery only", len(names))
             for item in target:
                 name = item if isinstance(item, str) else item.name
                 msgs, ok = scan_chat(agent, session, tab, name, refs.get(name),
