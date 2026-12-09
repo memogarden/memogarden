@@ -160,13 +160,27 @@ PERIOD_PATTERNS = (
 # candidates nor complements.
 _MD_LABEL = re.compile(
     r"statement\s+(?:date|summary)|statement\s+printed\s+on", re.I)
-_MD_DUE_DATE = re.compile(r"due\s+date", re.I)
+# Due-date context in any form: 'Payment Due Date', the boilerplate
+# "…the 'Payment Due' date…" (apostrophe between), and prose instructions
+# like 'Please pay by 02 JAN 2024' (Payment Advice sections). Lines/cells
+# matching this never anchor a period nor donate a date — the UOB 202312
+# card statement classified 2024-01 off its payment DUE date this way.
+_MD_DUE_DATE = re.compile(
+    r"due\s*['’]?\s*date|pay(?:ment)?\s+by\b", re.I)
 _MD_SEP_LINE = re.compile(r"^\s*\|[\s:|-]+\|\s*$")
 _MD_DAY_CELL = re.compile(r"^\s*(?P<day>\d{1,2})\s*$", re.I)
 _MD_DAY_MON_CELL = re.compile(
     r"^\s*(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE + r")\.?\s*$", re.I)
 _MD_MON_YEAR_CELL = re.compile(
     r"^\s*(?P<mon>" + _MONTH_RE + r")\.?\s+(?P<year>20\d{2})\s*$", re.I)
+# Month-only summary cell ('| Statement Summary | DEC |') and the DAY YEAR
+# value cell it pairs with ('| Statement Date … | 12 2023 |') — the UOB
+# card-month shape where the docling markdown splits the printed date
+# across THREE cells (month in the summary row, day+year in the next).
+_MD_MON_CELL = re.compile(
+    r"^\s*(?P<mon>" + _MONTH_RE + r")\.?\s*$", re.I)
+_MD_DAY_YEAR_CELL = re.compile(
+    r"^\s*(?P<day>\d{1,2})\s+(?P<year>20\d{2})\s*$", re.I)
 _MD_YEAR_CELL = re.compile(r"^\s*(?P<year>20\d{2})\s*$", re.I)
 _MD_FULL_DATE = re.compile(
     r"(?<!\d)(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE
@@ -310,6 +324,10 @@ def _period_markdown_statement_date(text: str) -> tuple:
             m = _MD_MON_YEAR_CELL.match(c)
             if m:
                 parts.append((None, (m.group("mon"), m.group("year"))))
+                continue
+            m = _MD_MON_CELL.match(c)
+            if m:
+                parts.append((None, (m.group("mon"), None)))
         if cells and label_col is None:
             # no statement-date cell on this line at all (the label hit
             # came from a due-date cell) — not a candidate row
@@ -370,7 +388,31 @@ def _period_markdown_statement_date(text: str) -> tuple:
                                 f"{day_s} {mon_s} {m.group('year')}")
                             if got:
                                 return got
+        # Month-only label row + DAY YEAR value row ('| Statement Summary |
+        # DEC |' then '| Statement Date … | 12 2023 |'): the month rides the
+        # label row, day+year the value row underneath (UOB card months).
+        float_mon = next((p[1][0] for p in parts
+                          if p[0] is None and p[1] is not None
+                          and p[1][1] is None), None)
+        if float_mon is not None:
+            for nxt in window:
+                for c in (_md_cells(nxt) or []):
+                    if _MD_DUE_DATE.search(c):
+                        continue
+                    m = _MD_DAY_YEAR_CELL.match(c)
+                    if m:
+                        got = _md_period(
+                            m.group("day"), float_mon, m.group("year"),
+                            f"{m.group('day')} {float_mon} {m.group('year')}")
+                        if got:
+                            return got
         if not parts and label_col is None and not cells:
+            if _MD_DUE_DATE.search(line):
+                # Boilerplate prose can mention BOTH dates ("…all charges
+                # posted after this statement date" right beside a
+                # 'Payment Due' mention) — it is a usage note, never the
+                # closing stamp; don't anchor on it.
+                continue
             # Text-flow shape (no markdown table): 'Statement Date' as a
             # bare prose line, the date reassembling from the next 1–3
             # non-empty prose lines ('12 DEC 2022' split by blank lines).

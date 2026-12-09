@@ -281,3 +281,71 @@ class TestAuditSourceSurfacing:
         md = bt.render_sample_markdown(records, summary)
         assert "audit input: `stored`" in md
         assert "audited from stored" in md
+
+
+# ============================================================================
+# Force re-extract carries row `meaning` annotations (202312 year fix)
+# ============================================================================
+
+class TestCarryRowAnnotations:
+    """`_carry_row_annotations` merges row `meaning` (stmt.meaning — human
+    annotation, NOT extraction output) across a force re-extraction. Rows
+    match by (table_fp, ord) — stable when the docling grid is unchanged —
+    and only when the row's extraction content is identical: a changed
+    date/row_key is the expected diff, changed content is not."""
+
+    @staticmethod
+    def _row(key, date, desc, amount, direction="debit", meaning=None):
+        row = {
+            "row_key": key, "ord": 0, "date": date, "desc": desc,
+            "amount": amount, "direction": direction, "balance": None,
+            "currency": "SGD", "raw_cells": ["17 NOV", date[5:], desc,
+                                             f"{amount:.2f}"],
+        }
+        if meaning:
+            row["meaning"] = meaning
+        return row
+
+    def test_meaning_carried_when_only_date_changed(self):
+        old = [{"table_fp": "lgs", "rows": [
+            self._row("5sw", "2022-11-17", "SPC 95", 48.0,
+                      meaning="Levo 95 petrol"),
+        ]}]
+        new = [{"table_fp": "lgs", "rows": [
+            self._row("zz9", "2023-11-17", "SPC 95", 48.0),
+        ]}]
+        merged, stats = bt._carry_row_annotations(old, new)
+        assert stats == {"carried": 1, "dropped": 0}
+        assert merged[0]["rows"][0]["meaning"] == "Levo 95 petrol"
+        # the new row keeps its NEW row_key (content-addressed on the
+        # corrected date) — the meaning rides, the address moves
+        assert merged[0]["rows"][0]["row_key"] == "zz9"
+
+    def test_meaning_dropped_when_content_changed(self):
+        old = [{"table_fp": "lgs", "rows": [
+            self._row("5sw", "2022-11-17", "SPC 95", 48.0,
+                      meaning="Levo 95 petrol"),
+        ]}]
+        new = [{"table_fp": "lgs", "rows": [
+            self._row("qq1", "2023-11-17", "SPC 95 DIFFERENT", 99.0),
+        ]}]
+        _, stats = bt._carry_row_annotations(old, new)
+        assert stats == {"carried": 0, "dropped": 1}
+
+    def test_existing_meaning_on_new_row_wins(self):
+        old = [{"table_fp": "lgs", "rows": [
+            self._row("5sw", "2022-11-17", "SPC 95", 48.0,
+                      meaning="stale"),
+        ]}]
+        new = [{"table_fp": "lgs", "rows": [
+            self._row("zz9", "2023-11-17", "SPC 95", 48.0,
+                      meaning="fresh operator wording"),
+        ]}]
+        merged, stats = bt._carry_row_annotations(old, new)
+        assert stats["carried"] == 0
+        assert merged[0]["rows"][0]["meaning"] == "fresh operator wording"
+
+    def test_no_old_tables_is_noop(self):
+        new = [{"table_fp": "lgs", "rows": [self._row("zz9", "2023-11-17", "SPC 95", 48.0)]}]
+        merged, stats = bt._carry_row_annotations(None, new)
+        assert merged is new and stats == {"carried": 0, "dropped": 0}

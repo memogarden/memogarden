@@ -76,16 +76,20 @@ def _v2_stamp(verdict: dict, now: str, review: dict | None) -> dict:
     return stamp
 
 
-def _statements_refresh(rows, core, now: str, dry: bool) -> None:
+def _statements_refresh(rows, core, now: str, dry: bool,
+                        only_uuid: str | None = None) -> None:
     """Refresh classification.period/structure for live `statement`
     artifacts in place — doc_class, method, review, content, tables and
-    every other data key are left untouched."""
+    every other data key are left untouched. `only_uuid` scopes the
+    refresh to ONE artifact (targeted repair mode)."""
     stats: dict[str, int] = {}
     period_moves: dict[str, int] = {}
     row_moves: dict[str, int] = {}
     reviewed_kept = 0
     considered = 0
     for row in rows:
+        if only_uuid and row["uuid"] != only_uuid:
+            continue
         data = json.loads(row["data"]) if row["data"] else {}
         if data.get("doc_class") != "statement":
             continue
@@ -184,12 +188,25 @@ def _payslips_reclass(
               "AU trigger — expect a catch-up delay on the search plane.")
 
 
+def _arg_value(flag: str) -> str | None:
+    """Value of a `--flag VALUE` argv option, else None (script uses raw
+    argv — argparse would be a larger refactor than this needs)."""
+    if flag not in sys.argv:
+        return None
+    i = sys.argv.index(flag)
+    if i + 1 >= len(sys.argv):
+        print(f"error: {flag} requires a value", file=sys.stderr)
+        sys.exit(2)
+    return sys.argv[i + 1]
+
+
 def main() -> None:
     dry = "--dry" in sys.argv
     reclassify = "--reclassify" in sys.argv
     refresh = "--statements-refresh" in sys.argv
     payslips = "--payslips" in sys.argv
     payslips_unknown = "--payslips-unknown" in sys.argv
+    only_uuid = _arg_value("--uuid")
     modes = [m for m, on in (
         ("--reclassify", reclassify), ("--statements-refresh", refresh),
         ("--payslips", payslips), ("--payslips-unknown", payslips_unknown),
@@ -197,6 +214,10 @@ def main() -> None:
     if len(modes) > 1:
         print("error: --reclassify, --statements-refresh, --payslips and "
               "--payslips-unknown are mutually exclusive", file=sys.stderr)
+        sys.exit(2)
+    if only_uuid and not refresh:
+        print("error: --uuid is only supported with --statements-refresh",
+              file=sys.stderr)
         sys.exit(2)
     stats: dict[str, int] = {}
     transitions: dict[str, int] = {}
@@ -211,7 +232,8 @@ def main() -> None:
             "AND superseded_by IS NULL"
         ).fetchall()
         if refresh:
-            _statements_refresh(rows, core, now, dry)
+            _statements_refresh(rows, core, now, dry,
+                                only_uuid=_arg_value("--uuid"))
             return
         if payslips or payslips_unknown:
             _payslips_reclass(

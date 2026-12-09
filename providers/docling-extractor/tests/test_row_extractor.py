@@ -183,6 +183,43 @@ def _uob_credit_card_doc() -> dict:
     return _doc(["UOB Personal Credit Card(s) Statement"], [summary, page2, page3])
 
 
+def _uob_credit_card_202312_doc() -> dict:
+    """PERSONAL CREDIT CARD STATEMENT_202312 shape: the printed closing
+    date ('12 DEC 2023') is split across THREE cells — month-only in the
+    summary row, DAY YEAR in the statement-date row — and a W.E.F
+    rate-revision notice precedes it in the text stream (the poison the
+    last-resort head scan used to swallow)."""
+    summary = _table(
+        [["Statement Summary", "DEC"]],
+        [
+            ["Statement Date Total Credit Limit", "12 2023"],
+            ["", "SGD 5,000"],
+        ],
+        page=1,
+    )
+    ledger = _table(
+        [["Post Date", "Trans Date", "Description of Transaction", "Transaction Amount"]],
+        [
+            ["", "", "PREVIOUS BALANCE", "2,073.21"],
+            ["14 NOV", "13 NOV", "DBS VPP VISA DIRECT", "2,000.00 CR"],
+            ["14 NOV", "12 NOV", "LAZADA SINGAPORE SINGAPORE", "15.50"],
+            ["17 NOV", "17 NOV", "SPC-YIO CHU KANG SINGAPORE", "48.00"],
+            ["20 NOV", "18 NOV", "HELPLING* SG-3800589 SINGAPORE", "112.50"],
+            ["12 DEC", "12 DEC", "COLD STORAGE HOUGANG SINGAPORE", "11.55"],
+        ],
+        page=2,
+    )
+    return _doc(
+        [
+            "UOB Credit Card Annual Fees Adjustment W.E.F 1 Jun 2023, "
+            "the prevailing interest rate for computing finance charges "
+            "applicable to your card account will be revised.",
+            "UOB Personal Credit Card(s) Statement",
+        ],
+        [summary, ledger],
+    )
+
+
 def _dbs_debit_card_doc() -> dict:
     return _doc(
         ["DBS Visa Debit Card", "Statement Date: 20 Aug 2020"],
@@ -397,6 +434,35 @@ class TestInferStatementPeriod:
             [["Statement Date (Date of Statement)", "2022"]],
         )
         assert rx.infer_statement_period(_doc([], [tbl])) == (2022, 1)
+
+    def test_split_cell_statement_summary_mon_then_day_year(self):
+        """202312 corpus shape: month rides the summary row, DAY YEAR the
+        statement-date row (PERSONAL CREDIT CARD STATEMENT_202312)."""
+        tbl = _table(
+            [["Statement Summary", "DEC"]],
+            [["Statement Date Total Credit Limit", "12 2023"]],
+        )
+        assert rx.infer_statement_period(_doc([], [tbl])) == (2023, 12)
+
+    def test_effective_dated_notice_is_not_last_resort_closing(self):
+        """202312 regression: with no parsable closing stamp anywhere, the
+        last-resort head scan must not anchor on a rate-revision notice
+        ('W.E.F 1 Jun 2023') — that anchor year-shifted Nov/Dec rows by
+        one. Honest fallback is None."""
+        decoy = _doc(
+            ["UOB Credit Card Annual Fees Adjustment W.E.F 1 Jun 2023, "
+             "the prevailing interest rate will be revised."],
+            [],
+        )
+        assert rx.infer_statement_period(decoy) is None
+
+    def test_last_resort_skips_effective_dated_and_takes_real_date(self):
+        texts = (
+            ["Rates revision W.E.F 1 Jun 2023, see brochure."]
+            + [f"Filler {i}" for i in range(20)]
+            + ["Issued 20 Mar 2020"]
+        )
+        assert rx.infer_statement_period(_doc(texts, [])) == (2020, 3)
 
     def test_range_end(self):
         doc = _doc(["Statement Period: 01 Dec 2023 to 31 Jan 2024"], [])
@@ -615,6 +681,20 @@ class TestExtractTables:
         )
         assert rx.table_fingerprint(bf_short_misflagged) == rx.table_fingerprint(bf_short_clean)
         assert rx._grid_to_header_body(bf_short_misflagged) == rx._grid_to_header_body(bf_short_clean)
+
+
+    def test_uob_202312_month_split_anchor_and_row_years(self):
+        """202312 regression, end to end: the closing anchor must come
+        from the split summary cells (2023, 12) — NOT from the 'W.E.F
+        1 Jun 2023' rate notice via the last-resort head scan — so the
+        month-only Nov/Dec rows resolve to 2023, not 2022."""
+        doc = _uob_credit_card_202312_doc()
+        assert rx.infer_statement_period(doc) == (2023, 12)
+        tables = rx.extract_tables(doc)
+        rows = [r for t in tables for r in t["rows"]]
+        assert len(rows) == 5
+        assert rows[0]["date"] == "2023-11-13"
+        assert rows[-1]["date"] == "2023-12-12"
 
 
 # ============================================================================

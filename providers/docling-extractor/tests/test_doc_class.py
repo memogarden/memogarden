@@ -320,6 +320,42 @@ class TestStatementDatePeriod:
         )
         assert r["period"] == "2019-04"
 
+    def test_uob_markdown_split_month_then_day_year(self):
+        """202312 corpus shape: the MARKDOWN rendering splits the printed
+        date across THREE cells — month-only on the summary row, DAY YEAR
+        on the statement-date row. The fallback reassembles '12 DEC 2023'
+        (PERSONAL CREDIT CARD STATEMENT_202312)."""
+        r = classify(
+            "UOB\n\nMR NG JUN SIANG\n\n## Credit Card(s) Statement\n\n"
+            "## Statement Summary\n\n"
+            "| Statement Summary                 | DEC       |\n"
+            "|-----------------------------------|-----------|\n"
+            "| Statement Date Total Credit Limit | 12 2023   |\n"
+            "|                                   | SGD 5,000 |\n"
+        )
+        assert r["doc_class"] == "statement"
+        assert r["period"] == "2023-12"
+        assert "statement-date-md" in r["evidence"][-1]
+
+    def test_payment_due_date_prose_never_yields_period(self):
+        """202312 regression: Payment Advice boilerplate mentions BOTH
+        'this statement date' and the due date ('Please pay by 02 JAN
+        2024') — neither the boilerplate nor the due date may anchor the
+        period (it stays honestly None)."""
+        r = classify(
+            "UOB\n\n## Payment Advice\n\n"
+            "Please settle this statement promptly. If the minimum payment "
+            "is not received by the 'Payment Due' date, a late charge will "
+            "be levied (please see 'General Information'). Interest will be "
+            "assessed from each transaction date on all charges in this "
+            "statement and all charges posted after this statement date. "
+            "Cash Advances do not qualify for any interest free period.\n\n"
+            "----------------------------------------------------------------"
+            "----------\n\n"
+            "Please detach and send with cheque Please pay by 02 JAN 2024\n"
+        )
+        assert r["period"] is None
+
     def test_as_at_wins_over_markdown_split(self):
         """The PERIOD_PATTERNS loop still runs first: an as-at date wins
         even when a row-split statement-date shape is present."""
