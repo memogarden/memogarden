@@ -2,7 +2,7 @@
 
 **Version:** 0.1
 **Status:** RATIFIED 2026-12-09 — all v1 decisions ruled via operator review rounds; Phase 1 unblocked (v1.1 items retain provisional markers)
-**Last Updated:** 2026-12-08
+**Last Updated:** 2026-12-09
 **Classification:** Design-of-record specification (no RFC number consumed -- per 2026-12-08 ruling: "processes ride RFCs as specs; RFC numbers only for genuine designs")
 **Related:** RFC-010 (Agent Identity & Attribution), RFC-011 (Scopes, Grants & Access -- explicitly out of IdP v1 token scope), RFC-015 (Operator Console & CLI -- Core password path retires last)
 **Implementation Repo:** `memogarden/memogarden-idp` (`~/memogarden/memogarden-idp/`, scaffold on `main`, typecheck green)
@@ -24,9 +24,11 @@ agent and provider architecture intact.
 2. **Host devices:** RFC 8628 device authorization grant for CLIs and remote
    hosts (`mg auth login` / `curl`) paired with web-based `/link` approval and
    `/devices` management UI.
-3. **Custom domains:** DNS TXT domain ownership verification anchoring OIDC
-   client `redirect_uri` allowlists so users can bind their own hosted apps
-   without sharing client trust across accounts.
+3. **Domains:** managed subdomains (`<username>.memogarden.net`, default,
+   pre-verified by construction) plus opt-in custom domains (DNS TXT ownership
+   verification) anchoring OIDC client `redirect_uri` allowlists so users can
+   bind their own hosted apps without sharing client trust across accounts
+   (§9.3).
 
 ### 1.2 Ratified decisions (2026-12-08)
 
@@ -43,6 +45,7 @@ agent and provider architecture intact.
 | 9 | Device UI | Same Worker serves `/link` (RFC 8628 approval) and `/devices` (list/revoke) under session-cookie auth. |
 | 10 | Email collection (12-08 review round) | Contact email collected at registration, stored unverified; verification/sending deferred (see §13 #9). |
 | 11 | Password KDF (2026-12-09) | v1 = native PBKDF2-SHA256 600k; Argon2id deferred to v1.1 via PHC lazy rehash (see §13 #5). |
+| 12 | Managed subdomains (2026-12-09) | `<username>.memogarden.net` is the DEFAULT per-user trust anchor — pre-verified by construction, auto-claimed at registration, no TXT / no expiry; custom domains (§9.1 TXT + 90d re-verify) become opt-in. Operator = first user: managed `ngjunsiang.memogarden.net` + custom `ngjunsiang.me`. See §9.3. |
 
 All v1 decisions were ruled via 2026-12-08/09 operator review rounds; this
 document is the design of record. Remaining `provisional(...)` markers denote
@@ -68,9 +71,10 @@ convention.
 - **Scale envelope:** <=100 accounts (operator plus friends/family). All storage,
   consistency, and operational choices target this envelope with zero premature
   distributed caching or multi-region complexity.
-- **Per-domain = per-owner:** each user links their own registrable domain(s)
-  via DNS TXT verification and registers OIDC clients under those verified
-  domains. Client ownership is strictly 1:1 with the registering account.
+- **Per-domain = per-owner:** each user's managed subdomain
+  (`<username>.memogarden.net`, §9.3) is bound 1:1 to their account, and they
+  may additionally link their own registrable domain(s) via DNS TXT
+  verification. Client ownership is strictly 1:1 with the registering account.
 - **Core separation:** Core (`memogarden-api` + `memogarden-system`) remains
   the resource server. Loopback ingestion providers and local RFC-010/RFC-011
   agents authenticating with `X-API-Key` never touch CF Access or the IdP login
@@ -170,7 +174,9 @@ signing keys and peppers stay in Wrangler secrets, never in D1 or git.
   token, an unredeemed non-expired invite code, an available username, a
   compliant password, and a contact email (stored but UNVERIFIED -- see §13
   #9). Redemption creates the `accounts` row, marks the invite
-  redeemed, mints recovery codes (shown once), and starts a browser session.
+   redeemed, mints recovery codes (shown once), and starts a browser session.
+   Registration also auto-claims the account's managed subdomain
+   `<username>.memogarden.net` as a pre-verified domain anchor (§9.3).
 - **Break-glass recovery:** `POST /recover` requires Turnstile, username, a
   valid unused recovery code, and a new password. Consuming a code marks it
   used, resets the password, clears any lost TOTP enrollment (optional flag),
@@ -343,6 +349,65 @@ All five high-privilege operations require a fresh password or TOTP check
   obtain a code or token for another user's client. Revisit only when
   MemoGarden introduces cross-user sharing.
 
+### 9.3 Managed subdomains (default trust anchor, ratified 2026-12-09)
+
+Every account automatically receives `<username>.memogarden.net` as its
+default domain anchor at registration — no DNS ceremony, no expiry. Custom
+domains (§9.1) remain opt-in for users who own a registrable domain.
+
+| Aspect | Managed (`ngjunsiang.memogarden.net`) | Custom (`ngjunsiang.me`) |
+|---|---|---|
+| Ownership proof | By construction — the zone is ours; the account binding IS the claim | DNS TXT `_memogarden-challenge.<domain>` (§9.1) |
+| Lifecycle | Auto-claimed in the registration transaction (`kind='managed'`, `status='verified'`, `verified_at=now`) | Added at `/domains`, pending → verified, 90d re-verification |
+| Expiry | Never (control of our own zone cannot be lost) | `/authorize` fails closed past `reverify_due_at` |
+| `challenge_token` | NULL | 32-byte hex token |
+
+**Implementation deltas** (schema enforcement deferred per workspace
+convention until the feature slice lands):
+
+- `domains.kind TEXT NOT NULL DEFAULT 'custom' CHECK (kind IN ('managed','custom'))`;
+  managed rows carry `challenge_token = NULL` and `reverify_due_at = NULL`;
+  the daily Cron re-verify sweep skips `kind='managed'`.
+- Auto-claim rides the existing verified-unique partial index
+  (`idx_domains_verified_unique`) inside the registration batch — atomic, and
+  collision-free by construction (the subdomain is derived from the username,
+  which is globally UNIQUE). One account may hold BOTH anchor kinds (managed +
+  custom); each OIDC client binds to whichever anchor hosts its redirect URIs.
+- **Reserved subdomains** (blocked at registration AND claim): `www`, `root`,
+  `admin`, `accounts`, `api`, `mail`, `mx`, `smtp`, `imap`, `pop3`, `ns1`,
+  `ns2`, `cdn`, `status`, `blog`, `docs`, `help`, `support`, `app`, `apps`,
+  `auth`, `id`, `sso`, `login`, `staging`, `dev`, `vpn`, `git`, `test`,
+  `autodiscover`, `autoconfig`, `schemas` — plus any name matching an explicit
+  DNS record on the zone (explicit records shadow the wildcard).
+- Handle charset = DNS labels (RFC 1035): `[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?`,
+  ≤63 chars, no dots.
+  `provisional(2026-12-09):` tighten `USERNAME_REGEX` to this charset before
+  managed auto-claim ships (all current usernames are label-safe; dots and
+  underscores were never used).
+- TLS depth: Universal SSL covers exactly ONE label (`*.memogarden.net`);
+  `<app>.<username>.memogarden.net` would require Advanced Certificate
+  Manager, so per-user app surfaces stay flat (`alice-readly.memogarden.net`)
+  or path-routed unless ACM is adopted.
+
+**Traffic layer** (separate slice, after Phase 2 — ~1 session):
+
+- One proxied wildcard DNS record `*.memogarden.net` + one wildcard Worker
+  route `*.memogarden.net/*` (most-specific routes win, so the
+  `accounts.memogarden.net` IdP route always takes precedence). The wildcard
+  serves UNCLAIMED names only — a claim/landing page.
+- A user's live instance does not need the wildcard: a managed tunnel CNAME
+  `<username>.memogarden.net → <tunnel-id>.cfargotunnel.com` shadows it and
+  traffic flows directly to their box. Users never touch Cloudflare: they run
+  `cloudflared tunnel run --token` with a token issued from our account;
+  tunnel + CNAME creation is scripted via the short-scoped CF API token lane
+  (Zone:DNS:Edit).
+- First-user mapping (operator, ruled 2026-12-09): account `ngjunsiang` →
+  managed anchor `ngjunsiang.memogarden.net` (auto-claimed at §11.1 B4
+  bootstrap) + custom anchor `ngjunsiang.me` (§9.1 TXT at B5). The readly
+  pilot client binds `https://readly.ngjunsiang.me/auth/callback` to the
+  `ngjunsiang.me` custom row; future subdomain-hosted surfaces bind to the
+  managed row.
+
 ## 10. MFA & abuse controls
 
 - **TOTP (optional at launch):** RFC 6238 (SHA-1, 6 digits, 30s period, +/-1
@@ -363,7 +428,9 @@ All five high-privilege operations require a fresh password or TOTP check
 
 1. **Zone hygiene (`memogarden.net`):** unpark apex ad page (clean placeholder
    or redirect to `memogarden.ngjunsiang.me`) and fix or remove the dead
-   `schemas.memogarden.net` record (525 origin) when activating the zone.
+   `schemas.memogarden.net` record (525 origin) when activating the zone; when
+   the wildcard dispatcher lands (§9.3), create the single proxied
+   `*.memogarden.net` wildcard record.
 2. **Privacy policy (`site/public/privacy`):** MUST be rewritten before
    inviting any second user (multi-user launch blocker; also covers Gmail
    limited-use policy review).
