@@ -105,6 +105,10 @@
                       "enum": ["debit", "credit"],
                       "description": "Cashflow polarity: debit (withdrawal, card charge, fee) or credit (deposit, interest, refund, card repayment)."
                     },
+                    "meaning": {
+                      "type": "string",
+                      "description": "Agent-curated canonical interpretation of this row, written in the transaction source's label vocabulary (e.g. bank line 'Misc Debit 4018960286-00000 Trf. Wd. Loans' -> 'Car loan payment'). The reconciliation agent maintains meanings alongside its glossary/notes artifact; absent means uninterpreted. Provenance lives in the attributed Action that wrote it."
+                    },
                     "balance": {
                       "type": ["number", "null"],
                       "description": "Running balance after this row when the table carries a balance column; null on single-amount card/credit-line ledgers."
