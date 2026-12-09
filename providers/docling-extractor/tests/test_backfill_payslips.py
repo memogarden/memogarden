@@ -62,13 +62,14 @@ def _stamp(review: dict | None = None) -> dict:
 
 
 def _row(uuid: str, label: str, content: str, *, review=None,
-         review_body: dict | None = None) -> dict:
-    """A live-shaped Artifact row: statement stamp + reconciliation
-    tables[] + scopes + source — everything the flip must preserve."""
+         review_body: dict | None = None,
+         doc_class: str = "statement") -> dict:
+    """A live-shaped Artifact row: stamp + reconciliation tables[] +
+    scopes + source — everything the flip must preserve."""
     data = {
         "label": label,
         "content": content,
-        "doc_class": "statement",
+        "doc_class": doc_class,
         "classification": _stamp(
             review_body if review is not None else None),
         "tables": [{"kind": "balance_ledger", "rows": [
@@ -113,7 +114,7 @@ class TestDryRun:
                 "would be applied" in out)
         assert "uuid-man" in out
         assert "Nov Payslip.PDF" in out
-        assert "1 statement(s) kept as statement" in out
+        assert "1 artifact(s) kept as statement" in out
 
     def test_dry_lists_each_flip_with_uuid_label_and_direction(self, capsys):
         bfc._payslips_reclass(_rows(), _RecordingCore(), NOW, dry=True)
@@ -184,8 +185,119 @@ class TestFlagContract:
     def test_payslips_rejects_other_modes(self, monkeypatch):
         for argv in (["backfill_doc_class.py", "--payslips", "--reclassify"],
                      ["backfill_doc_class.py", "--payslips",
+                      "--statements-refresh"],
+                     ["backfill_doc_class.py", "--payslips",
+                      "--payslips-unknown"]):
+            monkeypatch.setattr("sys.argv", argv)
+            with pytest.raises(SystemExit) as exc:
+                bfc.main()
+            assert exc.value.code == 2
+
+    def test_payslips_unknown_rejects_other_modes(self, monkeypatch):
+        for argv in (["backfill_doc_class.py", "--payslips-unknown",
+                      "--reclassify"],
+                     ["backfill_doc_class.py", "--payslips-unknown",
                       "--statements-refresh"]):
             monkeypatch.setattr("sys.argv", argv)
             with pytest.raises(SystemExit) as exc:
                 bfc.main()
             assert exc.value.code == 2
+
+
+_DIGITAL_PAYSLIP_CONTENT = (
+    "ABC PTE LTD\n\nEmployee: NG JUN SIANG\n\n"
+    "## Payslip\n\nPay Period: Nov 2022\n\n"
+    "| Earnings | Amount |\n"
+    "| Basic Salary | 4,500.00 |\n\n"
+    "Net Pay: 3,600.00\n"
+)
+
+_TRUE_UNKNOWN_CONTENT = (
+    "lorem ipsum dolor sit amet consectetur adipiscing elit "
+    "sed do eiusmod tempor incididunt ut labore et dolore"
+)
+
+
+def _unknown_rows() -> list[dict]:
+    return [
+        _row("uuid-payslip-unknown-1", "Payslip Nov 2022.pdf",
+             _DIGITAL_PAYSLIP_CONTENT, doc_class="unknown"),
+        _row("uuid-payslip-unknown-2", "Payslip Dec 2022.pdf",
+             _DIGITAL_PAYSLIP_CONTENT, doc_class="unknown"),
+        _row("uuid-true-unknown", "mystery_scan.pdf",
+             _TRUE_UNKNOWN_CONTENT, doc_class="unknown"),
+        # the --payslips corpus from the other mode: verdict payslip but
+        # stamped statement — the UNKNOWN pass must leave it alone
+        _row("uuid-manulife", "Nov Payslip.PDF", _MANULIFE_CONTENT),
+    ]
+
+
+class TestUnknownPass:
+    """--payslips-unknown: the mirror pass (operator sanction
+    2026-12-09) — flips only unknown-stamped docs whose CURRENT verdict
+    is payslip; statement-stamped docs stay out of its candidate set."""
+
+    def test_dry_reports_flips_and_writes_nothing(self, capsys):
+        core = _RecordingCore()
+        bfc._payslips_reclass(_unknown_rows(), core, NOW, dry=True,
+                              from_class="unknown")
+        assert core.updates == []
+        out = capsys.readouterr().out
+        assert ("DRY (payslips-unknown): 2 unknown->payslip flip(s) "
+                "would be applied" in out)
+        assert "Payslip Nov 2022.pdf" in out
+        assert "unknown -> payslip" in out
+        assert "1 artifact(s) kept as unknown" in out
+
+    def test_apply_flips_only_unknown_candidates(self):
+        core = _RecordingCore()
+        bfc._payslips_reclass(_unknown_rows(), core, NOW, dry=False,
+                              from_class="unknown")
+        assert [u for u, _ in core.updates] == [
+            "uuid-payslip-unknown-1", "uuid-payslip-unknown-2"]
+
+    def test_flip_preserves_everything_but_class_block(self):
+        core = _RecordingCore()
+        rows = _unknown_rows()
+        bfc._payslips_reclass(rows, core, NOW, dry=False,
+                              from_class="unknown")
+        (uuid, data), = [(u, d) for u, d in core.updates
+                         if u == "uuid-payslip-unknown-1"]
+        original = json.loads(rows[0]["data"])
+        assert data["doc_class"] == "payslip"
+        assert data["label"] == original["label"]
+        assert data["content"] == original["content"]
+        assert data["tables"] == original["tables"]
+        assert data["scopes"] == original["scopes"]
+        assert data["source"] == original["source"]
+        cls = data["classification"]
+        assert cls["method"] == bfc.RULES_METHOD
+        assert cls["confidence"] == "high"
+        assert cls["classified_at"] == NOW
+
+    def test_true_unknown_is_never_written(self):
+        core = _RecordingCore()
+        bfc._payslips_reclass(_unknown_rows(), core, NOW, dry=False,
+                              from_class="unknown")
+        assert all("true-unknown" not in u for u, _ in core.updates)
+
+    def test_idempotent_second_run_flips_nothing(self, capsys):
+        core = _RecordingCore()
+        rows = _unknown_rows()
+        bfc._payslips_reclass(rows, core, NOW, dry=False,
+                              from_class="unknown")
+        assert len(core.updates) == 2
+        flipped = {u: d for u, d in core.updates}
+        updated_rows = []
+        for row in rows:
+            if row["uuid"] in flipped:
+                row = dict(row)
+                row["data"] = json.dumps(flipped[row["uuid"]])
+            updated_rows.append(row)
+        core2 = _RecordingCore()
+        bfc._payslips_reclass(updated_rows, core2, NOW, dry=False,
+                              from_class="unknown")
+        assert core2.updates == []
+        out = capsys.readouterr().out
+        assert ("WET (payslips-unknown): 0 unknown->payslip flip(s) "
+                "were applied" in out)
