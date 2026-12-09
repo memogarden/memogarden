@@ -45,6 +45,7 @@ classification decisions through the edge.
 | 6 | `explicit_link` | source links to target | active | none | inert | entity/entity → entity/entity |
 | 7 | `reconciled_by` | transaction reconciled by statement row | passive-by | none (resolver-joinable) | inherits | entity → stmt_row |
 | 8 | `explained_by` | statement row is explained by this note (the "explained" half of linked-or-explained) | passive-by | none | inert | entity → stmt_row |
+| 9 | `superseded_by` | source statement row is superseded by the target row (row-level supersession — e.g. the 29-Jul card-migration manifest's rows re-presented on the replacement card's statement) | passive-by | none | inert | stmt_row → stmt_row |
 
 ## Kind notes
 
@@ -163,6 +164,54 @@ pointer, byte for byte).
   lookups; completeness counts explained rows as covered-but-unlinked
   — linked-or-explained extends ruling 6's coverage rule, not the
   reconciliation semantics.
+
+### `superseded_by`
+
+Row-level supersession (operator ruling 2026-12-09). When a statement's
+rows are re-presented on a later statement — the 29-Jul card-migration
+manifest's rows re-appearing on the replacement card's statement — the
+superseded copies are marked rather than left as a second live set the
+coverage rule would demand linking twice. The third kind designed
+against the registry, and the first with a `stmt_row` SOURCE: both
+endpoints are content addresses.
+
+- **Endpoints** — BOTH content addresses, the first such kind:
+  `source` = the SUPERSEDED row's
+  `stmt_row:<artifact_uuid>#^<table_fp>:<row_key>` ref (`source_type` =
+  `stmt_row`); `target` = the SUPERSEDING row's ref in the same grammar
+  (`target_type` = `stmt_row`). Allowed because endpoint types are
+  free-text (`reconciled_by` extended the open vocabulary with the
+  target side; this kind extends the source side) — no schema change.
+  Stored in soil `system_relation`; idempotent on
+  `UNIQUE(kind, source, target)`.
+- **Creation** — a maintenance script writes the edges as direct soil
+  writes (no `/mg` verb), probing the UNIQUE triple first so re-runs
+  are no-ops. The registry leads the data: relations may not exist yet
+  for all corpora.
+- **Family: passive-by** — alongside `reconciled_by` and
+  `explained_by`: the superseded row is positioned by the row that
+  re-presents it, not acting on it. Unlike `explained_by`'s
+  target-first passive, the kind name reads source-first ("row A is
+  superseded by row B") and the edge direction matches the name
+  directly.
+- **Transitivity: none.** Re-presentations can chain (A superseded by
+  B, B by C), but the kind claims no closure — consumers resolve
+  chains hop by hop; no A→C algebra.
+- **Inheritance: inert.** The superseding row inherits nothing through
+  the edge — each row's coverage and classification is its own.
+- **Semantics** — a superseded row is excluded from auto-linking
+  (match.candidates skips it, reporting `rows_superseded_skipped`,
+  descriptor `supersession: row-level`) and from the open counts;
+  stmt.completeness counts it as its own state (neither linked nor
+  explained nor open — complete = linked-or-explained-or-superseded).
+- **Not artifact-level dedupe.** The edge is row-scoped: both
+  artifacts stay live — the 29-Jul manifest remains a first-class
+  statement artifact; only its re-presented rows stop counting as open
+  coverage debt.
+- **Provenance** — the 29-Jul card-migration manifest (card ****5724 →
+  ****1907): its rows re-presented on the replacement card's
+  statement; operator ruling 2026-12-09 marks the superseded copies
+  instead of double-linking the same economic row.
 
 ## Registry maintenance
 

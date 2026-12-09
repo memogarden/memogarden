@@ -1484,8 +1484,9 @@ uuid>#^<table_fp>:<row_key>` (the registry's first endpoint type that is
 neither item nor entity — [schemas/relations.md](../schemas/relations.md)
 row 7). A row can also be **explained**: the `explained_by` system
 relation (registry row 8) points a core Note at the same row pointer for
-rows with no transaction behind them, and coverage is linked-or-explained
-(see stmt.completeness). Row identifiers (`table_fp`, `row_key`) are
+rows with no transaction behind them, and coverage is
+linked-or-explained-or-superseded (see stmt.completeness). Row
+identifiers (`table_fp`, `row_key`) are
 exactly 3 lowercase base36 chars, never carrying the fragment `^` salt
 marker.
 
@@ -1566,7 +1567,12 @@ sort confident-first, then date match, exact date, score, transaction
 date; a row pool over 50 keeps the best slice and reports
 `truncated: true`. Default selection is every row of every table;
 `table_fp`/`row_key` narrow it (a pointer to a row that no longer exists
-is a loud 404).
+is a loud 404). Superseded rows are excluded from the scan
+(`superseded_by` — [relations.md](../schemas/relations.md) row 9) and
+reported as `rows_superseded_skipped`, matcher descriptor
+`supersession: row-level`. As of the row-supersession merge: the edges
+land via a maintenance script, so they may not exist yet for all
+corpora.
 
 ```bash
 curl -X POST http://localhost:8080/mg \
@@ -1626,12 +1632,18 @@ so the caller sees current link state.
 
 Row-centric coverage rollup for one statement artifact — every
 extracted row is linked (≥ 1 reconciled_by edge), explained (≥ 1
-explained_by edge), or open (neither), and the statement is complete
-when zero rows are open: **complete = linked-or-explained** (explained
-rows are NOT reconciled rows — operator ruling 2026-12-09). Pure read
-over existing edges. `rows_explained` counts explained rows alongside
-`linked_rows`; `unlinked_rows` counts open rows only; each row carries
-`explained` alongside its `links`.
+explained_by edge), superseded (≥ 1 outgoing `superseded_by` edge —
+[relations.md](../schemas/relations.md) row 9), or open (none of
+those), and the statement is complete when zero rows are open:
+**complete = linked-or-explained-or-superseded** (explained rows are
+NOT reconciled rows — operator ruling 2026-12-09). Pure read over
+existing edges. `rows_explained` counts explained rows alongside
+`linked_rows`; `rows_superseded` counts superseded rows; superseded
+rows are excluded from the open counts — `unlinked_rows` counts open
+rows only — and each row carries `superseded` alongside `explained`
+and `links`. As of the row-supersession merge: the edges themselves
+land via a maintenance script, so relations may not exist yet for all
+corpora.
 
 ```bash
 curl -X POST http://localhost:8080/mg \
@@ -1646,9 +1658,10 @@ curl -X POST http://localhost:8080/mg \
 | `artifact` | string | Yes | Artifact entity UUID holding the extracted tables |
 
 **Response:** `{"artifact", "period", "total_rows", "linked_rows",
-"rows_explained", "unlinked_rows", "complete", "rows": [{"table_fp",
-"ord", "row_key", "date", "desc", "amount", "direction",
-"links": [tx uuids], "explained": bool}]}`.
+"rows_explained", "rows_superseded", "unlinked_rows", "complete",
+"rows": [{"table_fp", "ord", "row_key", "date", "desc", "amount",
+"direction", "links": [tx uuids], "explained": bool,
+"superseded": bool}]}`.
 
 #### stmt.meaning
 
