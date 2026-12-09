@@ -1482,8 +1482,12 @@ is a Soil `reconciled_by` system relation — source = plain Transaction
 uuid, target = the row pointer `stmt_row:<artifact
 uuid>#^<table_fp>:<row_key>` (the registry's first endpoint type that is
 neither item nor entity — [schemas/relations.md](../schemas/relations.md)
-row 7). Row identifiers (`table_fp`, `row_key`) are exactly 3 lowercase
-base36 chars, never carrying the fragment `^` salt marker.
+row 7). A row can also be **explained**: the `explained_by` system
+relation (registry row 8) points a core Note at the same row pointer for
+rows with no transaction behind them, and coverage is linked-or-explained
+(see stmt.completeness). Row identifiers (`table_fp`, `row_key`) are
+exactly 3 lowercase base36 chars, never carrying the fragment `^` salt
+marker.
 
 #### reconcile
 
@@ -1620,10 +1624,14 @@ so the caller sees current link state.
 
 #### stmt.completeness
 
-Row-centric linked/unlinked rollup for one statement artifact — every
-extracted row is linked (≥ 1 reconciled_by edge) or not, and the
-statement is complete when zero rows are unlinked. Pure read over
-existing edges.
+Row-centric coverage rollup for one statement artifact — every
+extracted row is linked (≥ 1 reconciled_by edge), explained (≥ 1
+explained_by edge), or open (neither), and the statement is complete
+when zero rows are open: **complete = linked-or-explained** (explained
+rows are NOT reconciled rows — operator ruling 2026-12-09). Pure read
+over existing edges. `rows_explained` counts explained rows alongside
+`linked_rows`; `unlinked_rows` counts open rows only; each row carries
+`explained` alongside its `links`.
 
 ```bash
 curl -X POST http://localhost:8080/mg \
@@ -1638,8 +1646,9 @@ curl -X POST http://localhost:8080/mg \
 | `artifact` | string | Yes | Artifact entity UUID holding the extracted tables |
 
 **Response:** `{"artifact", "period", "total_rows", "linked_rows",
-"unlinked_rows", "complete", "rows": [{"table_fp", "ord", "row_key",
-"date", "desc", "amount", "direction", "links": [tx uuids]}]}`.
+"rows_explained", "unlinked_rows", "complete", "rows": [{"table_fp",
+"ord", "row_key", "date", "desc", "amount", "direction",
+"links": [tx uuids], "explained": bool}]}`.
 
 #### stmt.meaning
 
@@ -1674,6 +1683,77 @@ curl -X POST http://localhost:8080/mg \
 
 **Response:** `{"artifact", "table_fp", "row_key", "meaning",
 "content_version", "artifact_version"}`.
+
+#### stmt.explain
+
+Explain one extracted statement row with a free-text note — the
+"explained" half of linked-or-explained, for rows with no transaction
+behind them (a bank fee, an interest adjustment). Resolves the row
+through the same path as `reconcile` (404 for missing/non-Artifact
+uuids and absent rows, 400 for unextracted artifacts), mints a core
+**Note** entity (`data: {text, scopes}` — the artifact's scope uuids
+copied in) and links it to the row with an `explained_by` Soil system
+relation ([schemas/relations.md](../schemas/relations.md) row 8) —
+source = the Note uuid (`entity`), target = the same `stmt_row:…`
+pointer `reconcile` uses (`stmt_row`). Explaining is NOT reconciling:
+the edge never satisfies `reconciled_by` lookups; it only covers the
+row in stmt.completeness. Idempotent per row — re-explaining a row
+updates the existing Note's text instead of minting a second note+edge
+pair (`created: false`). Attribution rides the op's audit Action plus
+`metadata.actor` on the edge.
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "op": "stmt.explain",
+    "artifact": "core_stmt_uuid",
+    "table_fp": "a1b",
+    "row_key": "c2d",
+    "note": "bank fee — no matching transaction exists"
+  }'
+```
+
+**Request Fields:**
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `artifact` | string | Yes | Artifact entity UUID holding the extracted tables (with or without `core_` prefix) |
+| `table_fp` | string | Yes | Extracted-table fingerprint (3 base36 chars, no `^`) |
+| `row_key` | string | Yes | Row key inside that table (3 base36 chars) |
+| `note` | string | Yes | Free-text explanation for the row; re-explaining updates the existing note |
+
+**Response:** `{"relation", "note", "note_version", "created",
+"source_type", "target", "target_type"}` — `target` is the full
+`stmt_row:…` pointer; `created` is false on the re-explain update path.
+
+#### stmt.unexplain
+
+Remove the explained_by edge for one statement row (resolved by the
+same row address as `stmt.explain`). The Note entity is deliberately
+kept — it is delta-tracked history; only the link goes.
+Idempotent-absent-ok: an already-absent edge reports
+`{"deleted": false}` instead of 404ing (unlike `unreconcile`, whose
+missing edge is a loud caller error).
+
+```bash
+curl -X POST http://localhost:8080/mg \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "op": "stmt.unexplain",
+    "artifact": "core_stmt_uuid",
+    "table_fp": "a1b",
+    "row_key": "c2d"
+  }'
+```
+
+**Request Fields:** same row address as `stmt.explain` minus the note —
+`artifact`, `table_fp`, `row_key` (all required).
+
+**Response:** `{"deleted": true, "relation": "soil_xxx",
+"target": "stmt_row:…"}`; absent edge → `{"deleted": false,
+"relation": null, "target": …}`.
 
 ---
 

@@ -44,6 +44,7 @@ classification decisions through the edge.
 | 5 | `triggers` | source triggers artifact | active | none | inert | entity → item |
 | 6 | `explicit_link` | source links to target | active | none | inert | entity/entity → entity/entity |
 | 7 | `reconciled_by` | transaction reconciled by statement row | passive-by | none (resolver-joinable) | inherits | entity → stmt_row |
+| 8 | `explained_by` | statement row is explained by this note (the "explained" half of linked-or-explained) | passive-by | none | inert | entity → stmt_row |
 
 ## Kind notes
 
@@ -124,6 +125,44 @@ Transaction ↔ statement-row reconciliation (transaction reconciliation spec
   version stamps on the relation itself — content addressing gives finer
   survival than version pinning (a link survives any artifact edit that
   leaves the row untouched; only a change to that row dangles it, loudly).
+
+### `explained_by`
+
+Statement-row explanation (operator ruling 2026-12-09; shipped in
+memogarden-api `19ab188`). A row with no transaction behind it — a bank
+fee, an interest adjustment — is covered by a free-text note instead of
+a transaction link: the "explained" half of the coverage rule's
+linked-or-explained. The second kind designed against the registry, and
+the second consumer of the `stmt_row` endpoint grammar (`reconciled_by`'s
+pointer, byte for byte).
+
+- **Endpoints** — `source` = a core Note entity uuid (`source_type` =
+  `entity`); `target` = the same content-addressed row ref
+  `stmt_row:<artifact_uuid>#^<table_fp>:<row_key>` `reconciled_by`
+  uses (`target_type` = `stmt_row`). Stored in soil `system_relation`.
+- **Creation** — `/mg stmt.explain` mints the Note (`data: {text,
+  scopes}` — the artifact's scope uuids copied in) and writes the edge,
+  idempotent per row: re-explaining updates the existing Note's text
+  instead of minting a second note+edge pair; `/mg stmt.unexplain`
+  deletes the edge but keeps the Note (delta-tracked history).
+  Attribution rides the op's audit Action plus `metadata.actor` on the
+  edge (reconcile's pattern).
+- **Family: passive-by** — joins the provenance family alongside
+  `contained_by` and `reconciled_by`: the note exists as evidence for
+  the row (why no transaction exists), positioned by the row it
+  explains rather than acting on it. The kind name reads target-first
+  ("row explained by note"), so the note → row edge direction is the
+  name's passive.
+- **Transitivity: none.** Note → row is a leaf join with no defined
+  resolver continuation (unlike `reconciled_by`'s row → artifact →
+  tree-decision join); nothing composes through it.
+- **Inheritance: inert.** The note inherits nothing through the edge —
+  it carries a copy of the artifact's scopes at mint time
+  (`data.scopes`), and its classification is its own.
+- **Not reconciliation.** The edge never satisfies `reconciled_by`
+  lookups; completeness counts explained rows as covered-but-unlinked
+  — linked-or-explained extends ruling 6's coverage rule, not the
+  reconciliation semantics.
 
 ## Registry maintenance
 
