@@ -46,6 +46,7 @@ classification decisions through the edge.
 | 7 | `reconciled_by` | transaction reconciled by statement row | passive-by | none (resolver-joinable) | inherits | entity → stmt_row |
 | 8 | `explained_by` | statement row is explained by this note (the "explained" half of linked-or-explained) | passive-by | none | inert | entity → stmt_row |
 | 9 | `superseded_by` | source statement row is superseded by the target row (row-level supersession — e.g. the 29-Jul card-migration manifest's rows re-presented on the replacement card's statement) | passive-by | none | inert | stmt_row → stmt_row |
+| 10 | `duplicate_of` | source artifact is a duplicate of the target artifact (byte-identical or content-identical document); the target is canonical | passive-by | none | inert | entity → entity |
 
 ## Kind notes
 
@@ -212,6 +213,55 @@ endpoints are content addresses.
   ****1907): its rows re-presented on the replacement card's
   statement; operator ruling 2026-12-09 marks the superseded copies
   instead of double-linking the same economic row.
+
+### `duplicate_of`
+
+Artifact-level corpus dedupe (operator ruling 2026-12-09). When two
+Artifact entities hold the same document — byte-identical bytes or
+content-identical content — the dedupe run marks the loser as a
+duplicate of the kept winner instead of deleting it: the relation
+keeps the copy LINKED so its location stays discoverable ("identical
+documents must be linked so we know where they are" — operator ruling
+2026-12-09). The fourth kind designed against the registry, and the
+first soil `system_relation` kind with an entity on BOTH sides —
+until row 10, entity/entity endpoints lived only in core
+`user_relation`'s `explicit_link` (row 6). Also the first kind
+retro-documented from live data rather than alongside its first run:
+35 edges existed before this row did.
+
+- **Endpoints** — `source` = the superseded/duplicate Artifact entity
+  uuid (`source_type` = `entity`); `target` = the kept canonical
+  Artifact entity uuid (`target_type` = `entity`). Stored in soil
+  `system_relation`; idempotent on `UNIQUE(kind, source, target)`.
+- **Creation** — maintenance scripts write the edges as direct soil
+  writes (no `/mg` verb, so no docs/api.md surface), probing the
+  UNIQUE triple first so re-runs are no-ops, rollback-logged. The
+  registry follows the data here — see Provenance.
+- **Family: passive-by** — alongside `contained_by`, `reconciled_by`,
+  `explained_by`, `superseded_by`: the duplicate is positioned by the
+  canonical artifact it duplicates (the winner is the fact that makes
+  the loser redundant), not acting on it. The kind name reads
+  source-first ("artifact A is a duplicate of artifact B") and the
+  edge direction matches the name directly.
+- **Transitivity: none.** The dedupe kept-rule resolves chains at
+  write time: losers always point at the final winner, never chained.
+  Verified against the live data — the ×9 e-cs-card group is 8 losers
+  all pointing at the single winner; across all 35 edges, no
+  `duplicate_of` source is another relation's target.
+- **Inheritance: inert.** The superseded entity keeps its own scopes
+  and history; the winner's classification flows nowhere through the
+  edge.
+- **Semantics** — the loser also carries the core entity column
+  `superseded_by` pointing at the winner (35/35 in the live data);
+  relation + column together mean the copy is out of circulation but
+  not gone — a reader tracking down every copy of a document still
+  finds where it lives. Distinct from row-level supersession
+  (`superseded_by`, row 9): that kind marks re-presented rows between
+  two LIVE statement artifacts; this kind collapses whole duplicate
+  artifacts into one canonical survivor.
+- **Provenance** — 2026-12-09 corpus dedupe maintenance runs: 35
+  relations, 12 byte-identical + 23 content-identity losers → 26 kept
+  winners.
 
 ## Registry maintenance
 
