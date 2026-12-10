@@ -80,8 +80,11 @@ class SessionsImporter:
     ENTITY_UPSERTS: every session becomes a first-class Core `Session`
     entity (register C5), natural key (source, session, machine) —
     sessions are machine-bound (RFC-013 §9). Drained facts of that
-    session gain `contained_by` relations to the entity (backfilled,
-    covering facts drained before this slice).
+    session gain relations to the entity (backfilled, covering facts
+    drained before this slice): download Files `originated_from`
+    (registry row 11, ruling 2026-12-10 — origin, not containment);
+    everything else (SessionEvent, PageVisit, screenshot Files)
+    `contained_by`.
 
     Config keys (registry config):
     - sessions_root: staging cache root (default: the daemon's default).
@@ -149,7 +152,9 @@ class SessionsImporter:
                         pending = staged
                 yield from self._drain_events(soil, manifest, sdir)
                 # C5: the session becomes a Core entity; its drained facts
-                # (this run's AND legacy) gain contained_by relations. The
+                # (this run's AND legacy) gain their relations — downloads
+                # originated_from (ruling 2026-12-10), the rest contained_by.
+                # The
                 # upsert yield resumes only after the runtime committed it,
                 # and every earlier yield of this session is committed by
                 # then too — the backfill sees all of them.
@@ -477,10 +482,22 @@ class SessionsImporter:
             return stored["uuid"] if stored else None
 
     def _backfill_relations(self, soil, manifest: dict, entity_uuid: str):
-        """contained_by: every drained fact of this session -> the Session
-        entity. Covers this run's facts AND everything drained before this
-        slice (backfill mandate, register C5). UNIQUE(kind, source,
-        target) + the NOT EXISTS probe make reruns no-ops.
+        """Relation backfill: every drained fact of this session -> the
+        Session entity. Covers this run's facts AND everything drained
+        before this slice (backfill mandate, register C5).
+
+        Kind split (operator ruling 2026-12-10, relations.md row 11):
+        downloads are ORIGIN, not containment — a File with
+        metadata.stream='downloads' gets `originated_from` (it came into
+        existence through actions that originated from the session; the
+        attachment-in-email containment test deliberately fails); the
+        session's own diary — SessionEvent, PageVisit and screenshot
+        Files — stays `contained_by`.
+
+        UNIQUE(kind, source, target) + the NOT EXISTS probe make reruns
+        no-ops. The probe checks the CORRESPONDING kind per row: a
+        download File already holding originated_from is never re-linked
+        contained_by, and vice versa.
 
         The scan is typed: this importer only writes File, SessionEvent
         and PageVisit facts, and `json_extract(metadata, …)` alone forces a
@@ -491,13 +508,26 @@ class SessionsImporter:
         """
         session = manifest["name"]
         rows = soil._get_connection().execute(
-            """SELECT uuid FROM item
+            """SELECT uuid,
+                      CASE WHEN item._type = 'File'
+                            AND json_extract(item.metadata,
+                                             '$.stream') = 'downloads'
+                           THEN 'originated_from'
+                           ELSE 'contained_by'
+                      END AS rel_kind
+               FROM item
                WHERE _type IN ('File', 'SessionEvent', 'PageVisit')
                  AND json_extract(metadata, '$.session') = ?
                  AND json_extract(metadata, '$.provider') = 'memogarden-sessions'
                  AND NOT EXISTS (
                      SELECT 1 FROM system_relation r
-                     WHERE r.kind = 'contained_by'
+                     WHERE r.kind =
+                             (CASE WHEN item._type = 'File'
+                                    AND json_extract(item.metadata,
+                                                     '$.stream') = 'downloads'
+                                   THEN 'originated_from'
+                                   ELSE 'contained_by'
+                              END)
                        AND r.source = item.uuid
                        AND r.target = ?)
                LIMIT 5000""",
@@ -506,10 +536,11 @@ class SessionsImporter:
         if not rows:
             return
         created = 0
+        originated = 0
         for row in rows:
             relation = SystemRelation(
                 uuid=generate_soil_uuid(),
-                kind="contained_by",
+                kind=row["rel_kind"],
                 source=row["uuid"],
                 source_type="item",
                 target=entity_uuid,
@@ -520,8 +551,12 @@ class SessionsImporter:
             )
             soil.create_relation(relation)
             created += 1
-        logger.info("backfilled %d contained_by relations -> Session %s",
-                    created, session)
+            if row["rel_kind"] == "originated_from":
+                originated += 1
+        logger.info(
+            "backfilled %d relations -> Session %s "
+            "(originated_from: %d, contained_by: %d)",
+            created, session, originated, created - originated)
 
     def create_relations(self, fact):
         """Contract hook — unused: relations are backfilled per session in

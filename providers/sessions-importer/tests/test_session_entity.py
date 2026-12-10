@@ -1,7 +1,10 @@
 """Session entity slice (register C5): every session upserts as a Core
 `Session` entity (machine-bound natural key, manifest etag), and drained
-facts gain contained_by relations to it — including facts drained before
-this slice (backfill)."""
+facts gain relations to it — including facts drained before this slice
+(backfill). Kind split (ruling 2026-12-10, registry row 11): download
+Files get `originated_from` (origin, not containment); the session's own
+diary — SessionEvent/PageVisit facts and screenshot Files — gets
+`contained_by`."""
 
 import json
 
@@ -75,21 +78,35 @@ def _relation_count(provider, kind=None):
 
 
 def test_relations_backfilled(provider, make_session, drain):
+    """2026-12-10 origin-provenance ruling (registry row 11): download
+    Files ORIGINATE from the session (originated_from); the session's own
+    diary — screenshots and SessionEvent facts — stays contained_by."""
     sdir = make_session("dbs")
     (sdir / "downloads").mkdir()
     (sdir / "downloads" / "a.pdf").write_bytes(b"%PDF x")
+    (sdir / "screenshots").mkdir()
+    (sdir / "screenshots" / "s.png").write_bytes(b"\x89PNG x")
     _append_event(sdir, ts=1.0, seq=1, event="session_created", actor="daemon")
 
     facts = drain()
-    assert len(facts) == 2
+    assert len(facts) == 3
     target = "core_session_dbs-box"
+    download = next(f for f in facts if f._type == "File"
+                    and f.metadata["stream"] == "downloads")
+    shot = next(f for f in facts if f._type == "File"
+                and f.metadata["stream"] == "screenshots")
+    event = next(f for f in facts if f._type == "SessionEvent")
 
     with provider._soil_factory() as soil:
         rels = soil._get_connection().execute(
-            """SELECT source, target, target_type FROM system_relation
-               WHERE kind = 'contained_by'""").fetchall()
-    assert len(rels) == 2
-    assert {r["source"] for r in rels} == {f.uuid for f in facts}
+            """SELECT kind, source, target, target_type FROM system_relation"""
+        ).fetchall()
+    assert len(rels) == 3
+    assert {r["kind"] for r in rels} == {"originated_from", "contained_by"}
+    kind_by_source = {r["source"]: r["kind"] for r in rels}
+    assert kind_by_source[download.uuid] == "originated_from"
+    assert kind_by_source[shot.uuid] == "contained_by"
+    assert kind_by_source[event.uuid] == "contained_by"
     assert all(r["target"] == target for r in rels)
     assert all(r["target_type"] == "entity" for r in rels)
 
@@ -120,6 +137,34 @@ def test_rerun_no_duplicate_relations(provider, make_session, drain):
     first = _relation_count(provider)
     drain()                        # rerun: everything probed as drained
     assert _relation_count(provider) == first
+
+
+def test_rerun_idempotent_mixed_kinds(provider, make_session, drain):
+    """The NOT EXISTS probe checks the CORRESPONDING kind per row: a
+    download File already holding originated_from must not gain a
+    contained_by on rerun, and a screenshot/SessionEvent already holding
+    contained_by must not gain originated_from."""
+    sdir = make_session("dbs")
+    (sdir / "downloads").mkdir()
+    (sdir / "downloads" / "a.pdf").write_bytes(b"%PDF x")
+    (sdir / "screenshots").mkdir()
+    (sdir / "screenshots" / "s.png").write_bytes(b"\x89PNG x")
+    _append_event(sdir, ts=1.0, seq=1, event="session_created", actor="daemon")
+
+    drain()
+    with provider._soil_factory() as soil:
+        before = soil._get_connection().execute(
+            "SELECT kind, source FROM system_relation "
+            "ORDER BY kind, source").fetchall()
+    assert len(before) == 3
+    drain()
+    with provider._soil_factory() as soil:
+        after = soil._get_connection().execute(
+            "SELECT kind, source FROM system_relation "
+            "ORDER BY kind, source").fetchall()
+    assert [tuple(r) for r in before] == [tuple(r) for r in after]
+    kinds = {r["kind"] for r in after}
+    assert kinds == {"originated_from", "contained_by"}
 
 
 def test_backfill_links_only_the_sessions_fact_types(provider, make_session, drain):
