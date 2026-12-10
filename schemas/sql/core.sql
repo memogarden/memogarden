@@ -1,6 +1,6 @@
 -- MemoGarden Core Database Schema
--- Schema Version: 20261210
--- Description: Base Core tables + change feed (system#12 search-sync slice) + artifact spans (Project Studio §15; span_set keyed per position — same fragment may occur repeatedly) + transaction refs.billy external-ref identity (partial unique) + provider transport (push providers: remote nodes ingest over HTTP, no server-side class)
+-- Schema Version: 20261211
+-- Description: Base Core tables + change feed (system#12 search-sync slice) + artifact spans (Project Studio §15; span_set keyed per position — same fragment may occur repeatedly) + transaction refs.billy external-ref identity (partial unique) + provider transport (push providers: remote nodes ingest over HTTP, no server-side class) + enrollments (RFC-018: durable pending app-enrollment store, inert until operator approval)
 --
 -- DESIGN:
 -- - entity: Global registry with JSON data field
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS _schema_metadata (
 );
 
 INSERT OR IGNORE INTO _schema_metadata VALUES
-    ('version', '20261210', datetime('now')),
+    ('version', '20261211', datetime('now')),
     ('base_schema', 'memogarden-core-base', datetime('now')),
     ('description', 'Core base tables only; type schemas in JSON', datetime('now')),
     ('epoch_date', '2020-01-01', datetime('now'));
@@ -348,6 +348,31 @@ CREATE TABLE IF NOT EXISTS provider_accounts (
 );
 CREATE INDEX IF NOT EXISTS idx_provider_accounts_due
     ON provider_accounts(provider_name, status, next_due_at);
+
+-- Pending app-enrollment requests (RFC-018); rows are inert until operator
+-- approval. Infrastructure table alongside provider_runs — deliberately
+-- OUTSIDE the entity/delta machinery: an unauthenticated app can only add
+-- review-queue rows (bounded, expiring), never mint or escalate; approval
+-- (the trust act) mints provider row + key separately.
+CREATE TABLE IF NOT EXISTS enrollments (
+    id TEXT PRIMARY KEY,                      -- plain uuid (infra table, provider_runs precedent)
+    provider_name TEXT NOT NULL,              -- requested slug ^[a-z][a-z0-9_-]{0,63}$
+    display_name TEXT,                        -- human device/app label from the request
+    device_fingerprint TEXT,                  -- app-supplied, informational
+    status TEXT NOT NULL CHECK (status IN ('pending','approved','rejected','expired','claimed')),
+    requested JSON NOT NULL,                  -- {capabilities:[], provider_capabilities:[], scope_grants:[]}
+    approved JSON,                            -- the minted set (null until decided)
+    decided_at TEXT,
+    decided_by TEXT,                          -- operator user id
+    expires_at TEXT NOT NULL,                 -- pending TTL
+    claim_token_hash TEXT,                    -- hash of the completion token (single-show key delivery)
+    claim_expires_at TEXT,                    -- approved-but-unclaimed TTL
+    api_key_id TEXT,                          -- minted key link (set at approval)
+    source_ip TEXT,                           -- intake forensics
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_enrollments_status ON enrollments(status, created_at);
 
 -- ============================================================================
 -- ARTIFACT SPANS (Project Studio spec §15.4, v0.4.5): fragment spans are
