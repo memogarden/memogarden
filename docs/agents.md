@@ -17,7 +17,7 @@ full rewrite — see the doc-layering ruling, §6). From most stable to most vol
 
 | Plane | Home | Carries | Lifetime |
 |---|---|---|---|
-| Design intent | `plan/` — RFCs `rfc_001…rfc_015` + decision registers (`statement_ingestion_decision_register.md`, `rfc_013_ingestion_decision_register.md`) | intent, boundaries, invariants, operator rulings | design-lifetime |
+| Design intent | `plan/` — RFCs `rfc_001…` (open-ended; `ls plan/rfc_*.md` for current) + decision registers (`statement_ingestion_decision_register.md`, `rfc_013_ingestion_decision_register.md`) | intent, boundaries, invariants, operator rulings | design-lifetime |
 | Platform docs | `docs/` (api.md, repositories.md, …) | how the platform works today | kept current |
 | Per-app mechanics | `HANDOVER.md` in each implementation repo (`memogarden-sessions/`, `memogarden-artilab/`, `providers/docling-extractor/`, …) | mechanics, runbooks, session debriefs | slice-lifetime; retired when executed |
 | Agent memory | per-CLI project memory (ZCode example: `~/.zcode/cli/memories/projects/memogarden-*/memory/`) | session-to-session state; "start here" handoff lines | until the next heal |
