@@ -32,6 +32,13 @@ provider_runtime is the File-fact layer and stays untouched) — do not
 "fix" that here. Skips surface as `artifacts_deduped` in the run
 summary.
 
+Issue #29 (operator ruling 2026-12-10): a PDF whose extraction carries
+NO alphanumeric content is an image-only scan — a conversion-process
+gap, not a dedupe edge case. make_artifact files a
+remediation.request.v1 Message for such mints (remediation_requests;
+DOCLING_OCR_AUTOFILE=0 disables), so the existing GLM-OCR dispatch lane
+re-extracts the scan and content-identity dedupe resumes on real text.
+
 Two-phase scheduler (operator directive 2026-11-26: large documents are
 deferred so they cannot clog the pipeline, and ingested during idle
 periods; new documents always go first):
@@ -93,6 +100,7 @@ from system.soil import Fact, generate_soil_uuid, get_soil
 from system.soil.database import create_email_item
 
 import doc_class
+import remediation_requests
 import row_extractor
 
 HOME = Path.home()
@@ -340,6 +348,57 @@ def mint_unlock_request_guarded(file_uuid: str, triage, filename: str) -> None:
             log(f"{verb} {filename} -> {um.uid_prefixed(req_uuid)[:19]}…")
     except Exception as e:  # noqa: BLE001 — one bad mint must not fail the tick
         log(f"WARN: unlock request mint failed for {filename}: {type(e).__name__}: {e}")
+
+
+def ocr_autofile_enabled() -> bool:
+    """Issue #29 kill switch: DOCLING_OCR_AUTOFILE=0 (or false/off/no)
+    disables the vacuous-scan auto-filing without a redeploy. Default ON.
+    Read at seam time (the resolve_drain_sources pattern) so tests and
+    the unit's environment can toggle it per run."""
+    return os.environ.get("DOCLING_OCR_AUTOFILE", "1").strip().lower() \
+        not in ("0", "false", "off", "no")
+
+
+def mint_ocr_request_guarded(artifact_uuid: str, document_uuid: str | None,
+                             file_uuid: str, filename: str,
+                             scopes: list[str]) -> None:
+    """issue #29 seam: a PDF conversion that produced NO alphanumeric
+    content (image-only scan, the vacuous_content_no_alnum class) files a
+    remediation.request.v1 Message (remediation_requests) so the existing
+    memogarden-remediation-dispatch lane re-extracts it through GLM-OCR;
+    once real text exists, content-identity dedupe resumes normally.
+
+    Called from make_artifact after a fresh Artifact mint — the ONLY
+    chokepoint every conversion path (fresh/heal/idle-large) funnels
+    through, and the drain is PDF-only by construction (every store copy
+    is <sha>.pdf; the sha dedupe gate gives once-per-sha idempotency).
+    remediation_requests' live-request guard additionally blocks any
+    double-file. Best-effort by contract — ANY failure logs a WARN and
+    never fails the tick."""
+    if not ocr_autofile_enabled() or not artifact_uuid:
+        return
+    try:
+        with get_soil() as soil:
+            req_uuid, created = remediation_requests.mint_remediation_request(
+                soil,
+                artifact_uuid=artifact_uuid,
+                document_uuid=document_uuid,
+                file_uuid=file_uuid,
+                filename=filename,
+                # SG-9: file_scopes_or_triage's answer — verbatim when the
+                # File decided (an explicit [] is a real decision), the
+                # Triage fallback when it did not.
+                scopes=scopes,
+            )
+            # commit NOW: an uncommitted write would hold the WAL writer
+            # lock across the rest of the tick (dispatch_remediation rule)
+            soil._get_connection().commit()
+        verb = "OCR-REQUEST" if created else "OCR-REQUEST-EXISTS"
+        log(f"{verb} {filename} -> "
+            f"{remediation_requests.uid_prefixed(req_uuid)[:19]}…")
+    except Exception as e:  # noqa: BLE001 — one bad mint must not fail the tick
+        log(f"WARN: OCR request mint failed for {filename}: "
+            f"{type(e).__name__}: {e}")
 
 
 def fact_exists_for_sha(
@@ -694,6 +753,13 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
         artifact_uuid = core.entity.create(entity_type="Artifact",
                                            data=artifact_data)
         core._get_conn().commit()
+    # Issue #29: an image-only scan (no text layer) files its GLM-OCR
+    # remediation request right here — the vacuous_content_no_alnum class
+    # is a conversion-process gap, not a dedupe edge case. Every
+    # conversion path (fresh/heal/idle-large) funnels through this mint.
+    if remediation_requests.is_vacuous_content(content):
+        mint_ocr_request_guarded(artifact_uuid, document_uuid,
+                                 fact_uuid, filename, inherit_scopes)
     return OK, f"{artifact_uuid} ({resp['pages']}p, {resp['seconds']}s)"
 
 

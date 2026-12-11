@@ -33,17 +33,30 @@ Stage-2 v2 (register C1, amends A2 — provisional). Four modes:
                          are flipped unknown -> payslip. True unknowns
                          (verdict unknown) are never touched; same
                          preservation and idempotency as --payslips.
+  --realign            — re-stamp rules-v2 Artifacts whose SEMANTIC verdict
+                         (doc_class / confidence / institution / period /
+                         structure) has drifted from their stored stamp
+                         under the CURRENT rules — the alignment lane for
+                         any doc_class rules change: run it after editing
+                         the rules and exactly the rows whose verdict the
+                         change moved get re-stamped (plus unrelated drift
+                         healing). Review verdicts are preserved (content
+                         is unchanged); evidence/classified_at recompute on
+                         every re-stamp but never trigger one by
+                         themselves. Legacy rows without the rules-v2
+                         method are out of scope.
   --dry                — report only, no writes.
 
 Idempotent: artifacts already carrying classification.method matching
 the current rules version are skipped in default/--reclassify modes;
 --statements-refresh skips when period and structure are unchanged;
 --payslips/--payslips-unknown re-flip nothing once doc_class has moved
-off the candidate class.
+off the candidate class; --realign writes only where a semantic field
+differs, so a second run is a no-op.
 
     python backfill_doc_class.py [--dry]
         [--reclassify | --statements-refresh | --payslips
-         | --payslips-unknown]
+         | --payslips-unknown | --realign]
 """
 
 from __future__ import annotations
@@ -188,6 +201,62 @@ def _payslips_reclass(
               "AU trigger — expect a catch-up delay on the search plane.")
 
 
+def _realign(rows, core, now: str, dry: bool) -> None:
+    """Re-stamp rules-v2 Artifacts whose semantic verdict drifted from
+    their stamp under the CURRENT rules. Compared fields: data.doc_class
+    plus classification.{confidence, institution, period, structure} —
+    evidence and classified_at are recomputed on any re-stamp but never
+    trigger one alone (stale evidence on an aligned verdict is cosmetic).
+    doc_class + the whole classification block recompute from the fresh
+    verdict; review verdicts are preserved; every other data key stays.
+    Idempotent: an aligned row produces no write, so a second run is a
+    no-op."""
+    realigned = 0
+    aligned = 0
+    reviewed_kept = 0
+    for row in rows:
+        data = json.loads(row["data"]) if row["data"] else {}
+        current = data.get("classification") or {}
+        if current.get("method") != RULES_METHOD:
+            continue  # legacy rows are the default mode's scope
+        verdict = doc_class.classify(data.get("content") or "")
+        drifted = (
+            data.get("doc_class") != verdict["doc_class"]
+            or current.get("confidence") != verdict["confidence"]
+            or current.get("institution") != verdict["institution"]
+            or current.get("period") != verdict["period"]
+            or current.get("structure") != verdict["structure"]
+        )
+        if not drifted:
+            aligned += 1
+            continue
+        review = current.get("review")
+        if review is not None:
+            reviewed_kept += 1
+        old = (data.get("doc_class"), current.get("institution"),
+               current.get("period"))
+        new = (verdict["doc_class"], verdict["institution"],
+               verdict["period"])
+        data["doc_class"] = verdict["doc_class"]
+        data["classification"] = _v2_stamp(verdict, now, review)
+        realigned += 1
+        print(f"  {row['uuid'][:8]}  {data.get('label', '?')[:44]}  "
+              f"{'/'.join(str(v) for v in old)} -> "
+              f"{'/'.join(str(v) for v in new)}")
+        if dry:
+            continue
+        core.entity.update_data(row["uuid"], data)
+
+    mode = "DRY" if dry else "WET"
+    print(f"{mode} (realign): {realigned} artifact(s) "
+          f"{'would be' if dry else 'were'} re-stamped; "
+          f"{aligned} already aligned")
+    print(f"review stamps preserved: {reviewed_kept}")
+    if not dry and realigned:
+        print("note: entity_fts re-indexed every updated artifact via the "
+              "AU trigger — expect a catch-up delay on the search plane.")
+
+
 def _arg_value(flag: str) -> str | None:
     """Value of a `--flag VALUE` argv option, else None (script uses raw
     argv — argparse would be a larger refactor than this needs)."""
@@ -206,14 +275,17 @@ def main() -> None:
     refresh = "--statements-refresh" in sys.argv
     payslips = "--payslips" in sys.argv
     payslips_unknown = "--payslips-unknown" in sys.argv
+    realign = "--realign" in sys.argv
     only_uuid = _arg_value("--uuid")
     modes = [m for m, on in (
         ("--reclassify", reclassify), ("--statements-refresh", refresh),
         ("--payslips", payslips), ("--payslips-unknown", payslips_unknown),
+        ("--realign", realign),
     ) if on]
     if len(modes) > 1:
-        print("error: --reclassify, --statements-refresh, --payslips and "
-              "--payslips-unknown are mutually exclusive", file=sys.stderr)
+        print("error: --reclassify, --statements-refresh, --payslips, "
+              "--payslips-unknown and --realign are mutually exclusive",
+              file=sys.stderr)
         sys.exit(2)
     if only_uuid and not refresh:
         print("error: --uuid is only supported with --statements-refresh",
@@ -234,6 +306,9 @@ def main() -> None:
         if refresh:
             _statements_refresh(rows, core, now, dry,
                                 only_uuid=_arg_value("--uuid"))
+            return
+        if realign:
+            _realign(rows, core, now, dry)
             return
         if payslips or payslips_unknown:
             _payslips_reclass(
