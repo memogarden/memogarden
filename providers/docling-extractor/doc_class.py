@@ -115,6 +115,14 @@ ISSUERS = (
     ("City Energy", re.compile(r"\bCity\s+Energy\b", re.I)),
     ("Great Eastern", re.compile(r"\bGreat\s+Eastern\b", re.I)),
     ("Prudential", re.compile(r"\bPrudential\b", re.I)),
+    # NTUC Income Insurance (brand "income") — phrase-anchored so a
+    # bank statement's incidental "income" never matches; the
+    # hire-purchase bank named inside a motor-renewal letter must not
+    # win the issuer (SMX2788S 2026-12-08: "United Overseas Bank
+    # Limited" in a 'Hire Purchase Company' cell classified UOB).
+    ("Income", re.compile(
+        r"income\s+insurance|me\.income\.com\.sg"
+        r"|insuring\s+with\s+us\s+at\s+income|ntuc\s+income", re.I)),
 )
 
 # Content-only period extraction, normalized to YYYY-MM (the month the
@@ -135,6 +143,16 @@ PERIOD_PATTERNS = (
         r"(?:statement\s+date|statement\s+printed\s+on)\b[^0-9\n]{0,40}"
         r"(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE + r")\.?\s+(?P<year>\d{4})",
         re.I)),
+    # "Period of Insurance :05 Jan 2026 to 04 Jan 2027" (insurance
+    # renewal coverage) — the START month is the renewal event the
+    # document attests to; the generic range-end rule's closing-month
+    # semantics are bill-specific and would take the coverage END
+    # month (SMX2788S 2026-12-08: the renewal letter classified
+    # 2027-01, a year past its renewal).
+    ("insurance-start", re.compile(
+        r"period\s+of\s+insurance[^\n\d]{0,40}"
+        r"(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE
+        + r")\.?\s+(?P<year>\d{4})", re.I)),
     # "01 Nov 2026 to 30 Nov 2026" (statement/billing period ranges) —
     # the END month wins.
     ("range-end", re.compile(

@@ -596,3 +596,74 @@ class TestPayslipNonRegression:
         r = classify("FRONT\n\n<!-- image -->")
         assert r["doc_class"] == "unknown"
         assert r["confidence"] == "low"
+
+
+class TestIncomeIssuerAndInsurancePeriod:
+    """NTUC Income (brand 'income') issuer + insurance coverage ranges.
+
+    SMX2788S 2026-12-08 misfire: the motor-renewal letter's true issuer
+    was not a known issuer, so 'United Overseas Bank Limited' in a
+    'Hire Purchase Company' cell won the issuer by earliest position and
+    the coverage range's END month took the period ('UOB 2027-01')."""
+
+    def _income_letter(self) -> str:
+        return (
+            "income\n\nMT/RB/PNLOCL/002\n\n21 Nov 2025\n\nDear Customer\n\n"
+            "Thank you for insuring with us at Income.\n\n"
+            "| Period of Insurance | :05 Jan 2026 to 04 Jan 2027 "
+            "| Main Driver | :NG JUN SIANG |\n\n"
+            "| Transport Allowance | :No | Hire Purchase Company "
+            "| :UNITED OVERSEAS BANK LIMITED |\n\n"
+            "log in to https://me.income.com.sg/ to renew your policy.\n\n"
+            "Income Insurance LimitedUEN: 202135698W\n"
+        )
+
+    def test_income_wins_over_hire_purchase_bank(self):
+        r = classify(self._income_letter())
+        assert r["institution"] == "Income"
+
+    def test_period_of_insurance_takes_start_month(self):
+        r = classify(self._income_letter())
+        assert r["period"] == "2026-01"
+
+    def test_hire_purchase_bank_alone_is_not_income(self):
+        """A document with only a hire-purchase bank mention still gets
+        that bank as issuer (nothing anchored Income here)."""
+        r = classify(
+            "Vehicle financing summary\n\nHire Purchase Company "
+            ":UNITED OVERSEAS BANK LIMITED\n\nIssued On : 13 Jan 2026\n"
+        )
+        assert r["institution"] == "UOB"
+
+    def test_range_end_wins_without_insurance_label(self):
+        """Generic ranges keep closing-month semantics when the range is
+        not a 'Period of Insurance' label."""
+        r = classify(
+            "Billing statement for the month\n\nAccount: savings\n\n"
+            "Period covered 01 Nov 2026 to 30 Nov 2026\n\n"
+            "Please keep this statement for your records.\n"
+        )
+        assert r["period"] == "2026-11"
+
+    def test_prose_mention_without_date_does_not_anchor(self):
+        """'the period of insurance' in prose must not anchor a period
+        (no date within reach of the label gap)."""
+        r = classify(
+            "Dear Customer\n\nThank you for insuring with us at Income.\n\n"
+            "This will protect your NCD during the period of insurance. "
+            "However, the NCD protection cannot be transferred to another "
+            "insurance company.\n\n"
+            "Income Insurance LimitedUEN: 202135698W\n"
+        )
+        assert r["institution"] == "Income"
+        assert r["period"] is None
+
+    def test_bank_statement_income_word_never_matches_issuer(self):
+        """A bank statement's incidental 'income' word must never mint an
+        Income issuer (phrase-anchored patterns only)."""
+        r = classify(
+            "UOB\n\n## Credit Card(s) Statement\n\n"
+            "Declaration of Annual Income: SGD 90,000\n\n"
+            "| Post Date | Description of Transaction |\n"
+        )
+        assert r["institution"] == "UOB"
