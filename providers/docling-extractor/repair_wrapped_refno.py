@@ -178,6 +178,19 @@ def _stamped_row_keys(data: dict[str, Any]) -> set[tuple[str, str]]:
     }
 
 
+def _norm_desc(desc: Any) -> str:
+    return " ".join(str(desc or "").split())
+
+
+def _fold_shape(fresh_desc_norm: str, stored_desc_norm: str) -> bool:
+    """True when a fresh desc is exactly the stored desc plus a Ref-No tail
+    (the harness `_match_suspect` fold criteria, on normalized descs)."""
+    return (
+        vw._strip_ref_tail(fresh_desc_norm) == stored_desc_norm
+        and fresh_desc_norm != stored_desc_norm
+    )
+
+
 def derive_folds(
     data: dict[str, Any],
     doc: dict[str, Any],
@@ -188,11 +201,24 @@ def derive_folds(
     """Re-derive the wrapped-Ref-No folds for one artifact's suspect rows.
 
     Runs the landed detector (`row_extractor.extract_tables_detailed`) over
-    the doc, matches each stored suspect row against the freshly folded
-    table with the harness's `_match_suspect` semantics, and cross-checks
-    that a `wrapped_refno_folded` anomaly was actually emitted for the
-    matched fresh row (the detector is the authority; a tail without its
-    anomaly is refused as `fold_unconfirmed`).
+    the doc and matches each stored suspect row to the freshly folded row.
+    The harness's `_match_suspect` first-match scan is NOT used directly: on
+    tables where a sibling row legitimately carries its own `Ref No. :`
+    tail on an identical desc base (live artifact 61e90827, table dmr), the
+    first scan hit is the wrong twin and would duplicate a ref while
+    colliding two row_keys. The repair therefore requires DETECTOR
+    AUTHORITY — the target fresh row must be endorsed by an actual
+    `wrapped_refno_folded` anomaly of that table:
+
+      1. preferred: the fresh row at the suspect's same `ord` (folds mutate
+         descs in place and never add/remove/reorder rows), when endorsed;
+      2. fallback: any not-yet-claimed endorsed row of the table whose desc
+         is exactly the stored desc plus a tail (guards against ord drift
+         and assigns identical-base twins one anomaly each).
+
+    A fresh row with a tail but NO endorsing anomaly is refused as
+    `fold_unconfirmed` (a tail there is the row's own in-grid ref, not a
+    dropped continuation).
 
     Returns `(folds, row_reports)`:
       - `folds`: actionable, verified-shape ops carrying
@@ -211,12 +237,16 @@ def derive_folds(
         doc, period=cls.get("period"), institution=cls.get("institution"),
     )
     fresh_by_fp = {t.get("table_fp"): t for t in detailed["tables"]}
-    fold_anoms = {
-        (a.get("table_ord"), a.get("row_key"))
-        for a in detailed["anomalies"]
-        if a.get("kind") == "wrapped_refno_folded"
-    }
+    # anomaly-endorsed fresh row_keys per table_ord (the detector's own
+    # fold pairing — the authority on which row got which tail)
+    endorsed_by_ord: dict[int, set[str]] = {}
+    for a in detailed["anomalies"]:
+        if a.get("kind") == "wrapped_refno_folded":
+            endorsed_by_ord.setdefault(a.get("table_ord"), set()).add(
+                a.get("row_key")
+            )
     stamped = _stamped_row_keys(data)
+    used_endorsed: dict[str, set[str]] = {}  # table_fp -> claimed fresh keys
 
     folds: list[dict[str, Any]] = []
     reports: list[dict[str, Any]] = []
@@ -261,51 +291,94 @@ def derive_folds(
             reports.append(report)
             continue
 
-        folded, new_rk = vw._match_suspect(stored_row, fresh_tbl)
-        if new_rk is None:
-            report["status"] = "row_not_found"  # extraction drift, no fresh row
-            reports.append(report)
-            continue
-        if folded:
-            fresh_row = next(
-                (r for r in fresh_tbl.get("rows") or [] if r.get("row_key") == new_rk),
-                None,
+        # 2. Already carries a tail without a stamp (repaired by an unstamped
+        # path) — never write; report for review.
+        if _tail_digits(str(stored_row.get("desc") or "")) is not None:
+            report.update(
+                status="already_folded",
+                folded=True,
+                new_row_key=stored_row.get("row_key"),
             )
-            digits = (
-                _tail_digits(str(fresh_row.get("desc") or ""))
-                if fresh_row is not None else None
-            )
-            confirmed = (
-                digits is not None
-                and (fresh_tbl.get("ord"), new_rk) in fold_anoms
-            )
-            if not confirmed:
-                report.update(status="fold_unconfirmed", new_row_key=new_rk)
-                reports.append(report)
-                continue
-            desc_base = str(stored_row.get("desc") or "")
-            merchant = _merchant_needle(desc_base)
-            needles = [digits] + ([merchant] if merchant else [])
-            folds.append({
-                "table_fp": fp,
-                "old_row_key": old_rk,
-                "new_row_key": new_rk,
-                "digits": digits,
-                "needles": needles,
-                "anomaly_kind": "wrapped_refno_folded",
-                "ref_digits_len": len(digits),
-            })
-            report.update(status="derived", folded=True, new_row_key=new_rk)
             reports.append(report)
             continue
 
-        # Present but not folded against the fresh extraction.
-        if _tail_digits(str(stored_row.get("desc") or "")) is not None:
-            # Tail already present without a stamp (e.g. repaired by an
-            # unstamped path) — never write; report for review.
-            report.update(status="already_folded", new_row_key=new_rk)
+        s_desc = _norm_desc(stored_row.get("desc"))
+        fresh_rows = fresh_tbl.get("rows") or []
+        same_ord = next(
+            (r for r in fresh_rows if r.get("ord") == stored_row.get("ord")),
+            None,
+        )
+        endorsed_keys = endorsed_by_ord.get(fresh_tbl.get("ord"), set())
+        used = used_endorsed.setdefault(fp, set())
+        endorsed = [
+            r for r in fresh_rows
+            if r.get("row_key") in endorsed_keys
+            and r.get("row_key") not in used
+        ]
+
+        # 3. Confirmed fold: an unclaimed anomaly-endorsed fresh row whose
+        # desc is exactly the stored desc plus a tail.
+        target = None
+        if (
+            same_ord is not None
+            and same_ord.get("row_key") in endorsed_keys
+            and same_ord.get("row_key") not in used
+            and _fold_shape(_norm_desc(same_ord.get("desc")), s_desc)
+        ):
+            target = same_ord
+        if target is None:
+            for r in endorsed:
+                if _fold_shape(_norm_desc(r.get("desc")), s_desc):
+                    target = r
+                    break
+
+        if target is not None:
+            digits = _tail_digits(_norm_desc(target.get("desc")))
+            if digits is not None:
+                used.add(target.get("row_key"))
+                desc_base = str(stored_row.get("desc") or "")
+                merchant = _merchant_needle(desc_base)
+                needles = [digits] + ([merchant] if merchant else [])
+                folds.append({
+                    "table_fp": fp,
+                    "old_row_key": old_rk,
+                    "new_row_key": target.get("row_key"),
+                    "digits": digits,
+                    "needles": needles,
+                    "anomaly_kind": "wrapped_refno_folded",
+                    "ref_digits_len": len(digits),
+                })
+                report.update(
+                    status="derived",
+                    folded=True,
+                    new_row_key=target.get("row_key"),
+                )
+                reports.append(report)
+                continue
+            report.update(
+                status="fold_unconfirmed",
+                new_row_key=target.get("row_key"),
+            )
+            reports.append(report)
+            continue
+
+        # 4. No endorsed fold for this suspect — diagnose via the same-ord row.
+        if same_ord is None:
+            report["status"] = "row_not_found"  # extraction drift
+        elif _norm_desc(same_ord.get("desc")) == s_desc:
+            report.update(
+                status="unfolded",
+                new_row_key=same_ord.get("row_key"),
+            )
+        elif _fold_shape(_norm_desc(same_ord.get("desc")), s_desc):
+            # tail present at the suspect's position but the detector's
+            # anomaly endorses a DIFFERENT row — ambiguous, refuse to write
+            report.update(
+                status="fold_unconfirmed",
+                new_row_key=same_ord.get("row_key"),
+            )
         else:
-            report["status"] = "unfolded"
+            report["status"] = "row_not_found"
         reports.append(report)
 
     return folds, reports

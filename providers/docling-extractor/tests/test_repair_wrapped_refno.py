@@ -26,6 +26,7 @@ import pytest
 
 import row_extractor as rx
 import repair_wrapped_refno as rwr
+import verify_wrapped_refno as vw
 
 
 # ============================================================================
@@ -327,6 +328,68 @@ class TestDeriveFolds:
         )
         assert folds == []
         assert reports[0]["status"] == "already_folded"
+
+    def test_twin_own_ref_sibling_routes_to_endorsed_row(self):
+        # Live 61e90827/dmr hazard: a sibling row legitimately carries its
+        # OWN `Ref No. :` tail on an IDENTICAL desc base as the suspect. The
+        # harness's first-match _match_suspect scan pairs the suspect with
+        # the wrong twin (would duplicate a ref and collide two row_keys);
+        # the repair must route to the anomaly-endorsed fresh row.
+        base = "EXAMPLE MART SINGAPORE"
+        # both rows share date + amount + direction (like the live twins);
+        # only the desc differs: the twin carries its own in-grid ref tail
+        twin_rows = [
+            ["10 Jul", "11 Jul", f"{base} Ref No. : {REF_SIB_1}", "7.77"],
+            ["10 Jul", "11 Jul", base, "7.77"],
+        ]
+        doc = {
+            "texts": [{"text": "UOB Card Statement Example"}, _loose_ref(REF_NODE)],
+            "tables": [{
+                "prov": [{"page_no": 1, "bbox": dict(CC_BBOX)}],
+                "data": {"grid": _grid([CC_HEADER], twin_rows)},
+            }],
+        }
+        fresh = rx.extract_tables_detailed(doc, period="2026-07")["tables"][0]
+        stored_rows = copy.deepcopy(fresh["rows"])
+        old_rk = rx.base36_id(rx.row_canonical(
+            stored_rows[1]["date"], base,
+            stored_rows[1]["amount"], stored_rows[1]["direction"],
+            stored_rows[1]["currency"],
+        ))
+        stored_rows[1]["desc"] = base
+        stored_rows[1]["raw_cells"][2] = base
+        stored_rows[1]["row_key"] = old_rk
+        data = {
+            "label": "EXAMPLE_CARD_STATEMENT_202607B.pdf",
+            "doc_class": "statement",
+            "source": {},
+            "classification": {
+                "method": "rules-v2", "institution": "UOB", "period": "2026-07",
+            },
+            "tables": [{
+                "table_fp": fresh["table_fp"], "ord": 0, "page": 1,
+                "rows": stored_rows,
+            }],
+        }
+
+        twin_rk = fresh["rows"][0]["row_key"]
+        endorsed_rk = fresh["rows"][1]["row_key"]
+        # sanity: the loose first-match scan really does hit the wrong twin
+        srow = next(
+            r for r in data["tables"][0]["rows"] if r["row_key"] == old_rk
+        )
+        folded, wrong_rk = vw._match_suspect(srow, fresh)
+        assert folded is True and wrong_rk == twin_rk
+
+        folds, reports = rwr.derive_folds(
+            data, doc, [_suspect(fresh["table_fp"], old_rk)],
+            cls=data["classification"],
+        )
+        assert len(folds) == 1
+        assert folds[0]["new_row_key"] == endorsed_rk  # NOT the twin
+        assert folds[0]["old_row_key"] == old_rk
+        assert folds[0]["digits"] == REF_NODE
+        assert reports[0]["status"] == "derived"
 
 
 # ============================================================================
