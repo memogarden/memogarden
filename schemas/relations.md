@@ -43,7 +43,7 @@ classification decisions through the edge.
 | 4 | `replies_to` | message replies to message | active | none | inert | item → item |
 | 5 | `triggers` | source triggers artifact | active | none | inert | entity → item |
 | 6 | `explicit_link` | source links to target | active | none | inert | entity/entity → entity/entity |
-| 7 | `reconciled_by` | transaction reconciled by statement row | passive-by | none (resolver-joinable) | inherits | entity → stmt_row |
+| 7 | `reconciled_by` | transaction reconciled by statement row | passive-by | none (resolver-joinable) | inherits | entity/stmt_row → stmt_row |
 | 8 | `explained_by` | statement row is explained by this note (the "explained" half of linked-or-explained) | passive-by | none | inert | entity → stmt_row |
 | 9 | `superseded_by` | source statement row is superseded by the target row (row-level supersession — e.g. the 29-Jul card-migration manifest's rows re-presented on the replacement card's statement) | passive-by | none | inert | stmt_row → stmt_row |
 | 10 | `duplicate_of` | source artifact is a duplicate of the target artifact (byte-identical or content-identical document); the target is canonical | passive-by | none | inert | entity → entity |
@@ -128,6 +128,27 @@ Transaction ↔ statement-row reconciliation (transaction reconciliation spec
   survival than version pinning (a link survives any artifact edit that
   leaves the row untouched; only a change to that row dangles it, loudly).
 
+**Row↔row transfer legs (operator ruling 2026-12-11)**
+
+- **No Transaction entity exists for own-account transfer rails** (DBS
+  standing-instruction bill-funding, card bill payments paid from the
+  funding account) — the row reconciles to its COUNTERPART row on the
+  sibling account's statement. First applied to the monthly DBS SI →
+  UOB One Account → UOB credit-card chain (operator series request
+  2026-12-11).
+- **Edges are written BIDIRECTIONALLY** — each row is reconciled by the
+  other (both rows need coverage under the row-centric rule; a
+  one-directional edge leaves the source-side row open).
+- **Inheritance: inert for stmt_row sources** (rows are fragments
+  embedded in artifact data — no scope classification to inherit; only
+  entity sources carry the RFC-017 §4.4 inheritance semantics).
+- **Consumers:** completeness counts row-source edges' targets as
+  linked; the console renders them "↔ statement row <shortref>";
+  match.candidates' `linked` map stays target-side per artifact.
+- **Writing:** `/mg reconcile` with the source row address in the `tx`
+  field (overloaded; unreconcile symmetric) — verb-validated, audit
+  Action rides the op.
+
 ### `explained_by`
 
 Statement-row explanation (operator ruling 2026-12-09; shipped in
@@ -173,8 +194,9 @@ rows are re-presented on a later statement — the 29-Jul card-migration
 manifest's rows re-appearing on the replacement card's statement — the
 superseded copies are marked rather than left as a second live set the
 coverage rule would demand linking twice. The third kind designed
-against the registry, and the first with a `stmt_row` SOURCE: both
-endpoints are content addresses.
+against the registry, and the first with a `stmt_row` SOURCE
+(reconciled_by joined as the second stmt_row-source kind 2026-12-11):
+both endpoints are content addresses.
 
 - **Endpoints** — BOTH content addresses, the first such kind:
   `source` = the SUPERSEDED row's
