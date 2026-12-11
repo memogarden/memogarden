@@ -39,6 +39,12 @@ Design invariants:
         the table's taken set so every row has a strictly unique `row_key`
         within its table while remaining shift-resistant against unrelated rows.
   - FX amounts stay as-statemented (statement currency); never re-denominated.
+  - Wrapped-cell Ref-No rectification (issue #30): a docling loose `texts[]`
+    item "Ref No. : <digits>" sitting just below a ledger table's bbox is
+    folded into the nearest eligible ref-less row's desc + raw_cells BEFORE
+    row_key derivation; `extract_tables()` keeps its bare-list return,
+    `extract_tables_detailed()` additionally surfaces fold/continuation
+    anomalies.
 """
 
 from __future__ import annotations
@@ -144,6 +150,23 @@ _SUMMARY_PHRASES = (
 )
 _TOTAL_LABEL_RE = re.compile(
     r"^(?:grand\s+|sub[\s-]*)?total(?:\s*(?:\$|\(|sgd|balance|grand\s+total|:|\d|$))",
+    re.I,
+)
+
+# Wrapped-cell Ref-No rectification (issue #30): docling emits the wrapped
+# "Ref No. : <digits>" continuation of a transaction desc as a loose
+# `texts[]` item directly below the table bbox (BOTTOMLEFT origin, y grows
+# up) instead of a grid cell — tables-only extraction used to silently drop
+# it. Corpus-wide label/value shape from the recon scan (scan.py H6).
+_WRAP_REF_VALUE_RE = re.compile(
+    r"ref\s*(?:no|number)?\.?\s*[:.]?\s*(\d{6,})\b", re.I,
+)
+_WRAP_SLACK_PT = 8.0
+# Ref-less row kinds that legitimately lack a Ref No. tail (payment /
+# rebate / fee rows) — never fold targets (scan H1 FP families).
+_REFLESS_ROW_EXCLUDE_RE = re.compile(
+    r"\bpaymt\b|\bpayment\b|\bpay(?:ment)?\s+thru\b|\bthank\s+you\b"
+    r"|\brebate\b|\bfees?\b",
     re.I,
 )
 
@@ -540,6 +563,141 @@ def _table_page(tbl: dict[str, Any]) -> int | None:
     return None
 
 
+def _bbox_edges(
+    prov_entry: dict[str, Any],
+) -> tuple[float, float, float, float] | None:
+    """`(l, b, r, t)` page edges of a docling prov entry, or None.
+
+    Accepts the dumped bbox dict shape; a 4-list is read as docling's
+    `[l, t, r, b]` order. Returns None for absent/unusable bboxes and for
+    explicit non-BOTTOMLEFT origins — the wrapped-node association below is
+    only defined for the BOTTOMLEFT convention (y grows up)."""
+    bb = prov_entry.get("bbox") if isinstance(prov_entry, dict) else None
+    if isinstance(bb, dict):
+        origin = bb.get("coord_origin")
+        if origin is not None and str(origin).upper() != "BOTTOMLEFT":
+            return None
+        try:
+            return (float(bb["l"]), float(bb["b"]), float(bb["r"]), float(bb["t"]))
+        except (KeyError, TypeError, ValueError):
+            return None
+    if isinstance(bb, (list, tuple)) and len(bb) == 4:
+        try:
+            l, t, r, b = (float(v) for v in bb)
+        except (TypeError, ValueError):
+            return None
+        return (l, b, r, t)
+    return None
+
+
+def _apply_wrapped_refno_folds(
+    doc: dict[str, Any],
+    page_no: int,
+    tbl_bbox: tuple[float, float, float, float],
+    grid_blob: str,
+    drafts: list[dict[str, Any]],
+    *,
+    tbl_ord: int,
+    anomalies: list[dict[str, Any]],
+    claimed_digits: set[str],
+) -> None:
+    """Fold loose wrapped Ref-No `texts[]` nodes into eligible ref-less draft
+    rows of one ledger table (issue #30).
+
+    Association rule (from the recon scan, report.md H6): a node is adjacent
+    to the table when it sits on the same page, its x-range overlaps the
+    table bbox's x-range, and its top edge is at/below the table bbox's
+    bottom edge (+8pt slack — the known nodes straddle slightly). Nodes are
+    processed in reading order (descending `t`); each claims the bottom-most
+    still-unclaimed eligible row (loose nodes sit at/below the table, so the
+    nearest row is the lowest remaining one).
+
+    Guards for a fold: node is Ref-No-shaped; its digit run is absent from
+    the table's grid text and every draft desc (fused/claimed) and from
+    earlier folds (doc-level `claimed_digits`); the table carries the
+    sibling ref convention (>=1 non-excluded row with a full ref tail); and
+    an eligible target exists (ref-less, not payment/rebate/fee-kind).
+    Unclaimed nodes with no eligible target leave a flag-only
+    `wrapped_refno_unmatched` anomaly; all other guard failures skip
+    silently. The fold appends `" Ref No. : <digits>"` to the target's desc
+    and to its equal-text raw_cells entry — NEVER to date/amount/balance/
+    currency/direction.
+    """
+    tbl_l, tbl_b, tbl_r, _ = tbl_bbox
+    nodes: list[tuple[float, str, str]] = []
+    for tnode in doc.get("texts") or []:
+        if not isinstance(tnode, dict):
+            continue
+        txt = _norm_cell(tnode.get("text"))
+        if not txt:
+            continue
+        m = _WRAP_REF_VALUE_RE.search(txt)
+        if m is None:
+            continue
+        prov = tnode.get("prov") or []
+        if not prov or not isinstance(prov[0], dict):
+            continue  # no provenance — cannot associate spatially
+        if prov[0].get("page_no") != page_no:
+            continue
+        edges = _bbox_edges(prov[0])
+        if edges is None:
+            continue
+        n_l, _n_b, n_r, n_t = edges
+        if n_t > tbl_b + _WRAP_SLACK_PT:
+            continue  # node top edge above the table bottom edge + slack
+        if n_l > tbl_r or n_r < tbl_l:
+            continue  # x-ranges do not overlap
+        nodes.append((n_t, m.group(1), txt))
+
+    if not nodes:
+        return
+
+    # Sibling convention: >=1 non-extracted-excluded row already carries a
+    # full ref tail (the row-level convention this statement family shows).
+    non_excluded = [
+        d for d in drafts if not _REFLESS_ROW_EXCLUDE_RE.search(d["desc"])
+    ]
+    if not any(_WRAP_REF_VALUE_RE.search(d["desc"]) for d in non_excluded):
+        return  # table lacks the ref convention — silent no-op
+
+    # Eligible targets: ref-less, not payment/rebate/fee-kind, in row order.
+    eligible = [
+        i for i, d in enumerate(drafts)
+        if d["desc"]
+        and not _WRAP_REF_VALUE_RE.search(d["desc"])
+        and not _REFLESS_ROW_EXCLUDE_RE.search(d["desc"])
+    ]
+
+    nodes.sort(key=lambda item: -item[0])  # reading order: topmost first
+    folded_digits: set[str] = set()
+    for _n_t, digits, txt in nodes:
+        if digits in grid_blob:
+            continue  # fused into a grid cell; not dropped
+        if any(digits in d["desc"] for d in drafts):
+            continue  # already claimed by an extracted desc
+        if digits in folded_digits or digits in claimed_digits:
+            continue  # duplicate of an earlier fold
+        if not eligible:
+            anomalies.append({
+                "kind": "wrapped_refno_unmatched",
+                "table_ord": tbl_ord,
+                "node_text": txt,
+            })
+            continue
+        target = eligible.pop()  # bottom-most remaining eligible row
+        draft = drafts[target]
+        tail = f"Ref No. : {digits}"
+        old_desc = draft["desc"]
+        draft["desc"] = f"{old_desc} {tail}"
+        for ci, cell in enumerate(draft["raw_cells"]):
+            if cell.strip() == old_desc:
+                draft["raw_cells"][ci] = f"{cell} {tail}"
+                break
+        draft["fold_digits"] = digits
+        folded_digits.add(digits)
+        claimed_digits.add(digits)
+
+
 # ============================================================================
 # Public extractor
 # ============================================================================
@@ -554,12 +712,60 @@ def extract_tables(
     """Extract typed, content-addressed transaction tables from DoclingDocument JSON.
 
     Reuses `content_checks.classify_ledger_table` for every table verdict so
-    table classification stays single-sourced with `doc_class`.
+    table classification stays single-sourced with `doc_class`. Thin wrapper
+    over `_extract_tables_impl` returning only the `tables[]` list
+    (backfill_tables compatibility); use `extract_tables_detailed` when the
+    wrapped-Ref-No fold / continuation anomaly list is needed too.
     """
+    return _extract_tables_impl(
+        doc, period=period, institution=institution,
+        default_currency=default_currency,
+    )[0]
+
+
+def extract_tables_detailed(
+    doc: dict[str, Any],
+    *,
+    period: str | None = None,
+    institution: str | None = None,
+    default_currency: str = "SGD",
+) -> dict[str, Any]:
+    """Like `extract_tables`, but also returns extraction anomalies:
+    `{"tables": [...], "anomalies": [...]}`.
+
+    Anomaly kinds (flat dicts, `audit_tables` convention):
+      - `wrapped_refno_folded`: a loose wrapped Ref-No text node was folded
+        into an eligible ref-less row's desc + raw_cells (carries table_ord,
+        row_ord, row_key, raw_cells).
+      - `wrapped_refno_unmatched`: a Ref-No-shaped loose node adjacent to a
+        ref-convention ledger table had no eligible target row (carries
+        table_ord, node_text).
+      - `ingrid_continuation_suspect`: flag-only audit anomaly for an in-grid
+        body row skipped with empty date cells + empty movement cells + a
+        populated ref-less desc directly beneath a numbered row in a
+        ref-convention table (carries table_ord, raw_cells). Never folded.
+    """
+    tables, anomalies = _extract_tables_impl(
+        doc, period=period, institution=institution,
+        default_currency=default_currency,
+    )
+    return {"tables": tables, "anomalies": anomalies}
+
+
+def _extract_tables_impl(
+    doc: dict[str, Any],
+    *,
+    period: str | None = None,
+    institution: str | None = None,
+    default_currency: str = "SGD",
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Shared extraction body: `(tables, anomalies)`."""
     del institution  # reserved for future per-issuer overrides; currency/polarity derive from headers
     stmt_period = infer_statement_period(doc, fallback_period=period)
     taken_fps: set[str] = set()
+    claimed_digits: set[str] = set()  # doc-level folded Ref-No digit runs
     extracted_tables: list[dict[str, Any]] = []
+    anomalies: list[dict[str, Any]] = []
 
     for tbl in doc.get("tables") or []:
         grid = (tbl.get("data") or {}).get("grid") or []
@@ -578,18 +784,31 @@ def extract_tables(
         table_currency = verdict.get("currency") or default_currency
         cols = verdict["cols"]
 
-        rows_out: list[dict[str, Any]] = []
-        taken_row_keys: set[str] = set()
+        # Cheap ref-convention gate for the in-grid continuation flag: any
+        # grid cell in this table carrying a Ref-No tail.
+        grid_blob = " ".join(
+            _norm_cell(c.get("text")) for row in grid for c in row
+        )
+        tbl_has_ref_convention = _WRAP_REF_VALUE_RE.search(grid_blob) is not None
+
+        # Phase 1: draft rows. desc/raw_cells are finalized here but row_key
+        # derivation is deferred so the wrapped-Ref-No fold below can mutate
+        # desc BEFORE `row_canonical()` runs — the fold is content, and
+        # content-addressed keys must see it or they churn.
+        drafts: list[dict[str, Any]] = []
+        prev_numbered = False  # previous data row had a parseable date
 
         for raw0 in data_rows:
             raw_cells = (list(raw0) + [""] * ncol)[:ncol]
             if _is_banner_row(raw_cells):
+                prev_numbered = False
                 continue
 
             if verdict["kind"] == "balance_ledger":
                 date_idx = cols["date"]
                 date_cell = raw_cells[date_idx] if date_idx is not None else ""
                 if _is_summary_row(raw_cells, date_cell):
+                    prev_numbered = False
                     continue
 
                 if cols["merged_date_desc"] is not None:
@@ -618,6 +837,8 @@ def extract_tables(
                 if b_val is not None and b_cr:
                     b_val = -b_val
 
+                row_numbered = iso_date is not None
+
                 if w_val is not None and d_val is None:
                     amount = w_val
                     direction = "debit"
@@ -628,11 +849,23 @@ def extract_tables(
                     cur = d_cur or b_cur or table_currency
                 elif w_val is not None and d_val is not None:
                     # Both columns populated on one row: skip rather than guess
+                    prev_numbered = row_numbered
                     continue
                 else:
                     # No movement (blank / continuation / unparseable)
-                    if w_bad or d_bad:
-                        continue
+                    if (
+                        tbl_has_ref_convention
+                        and prev_numbered
+                        and not date_cell
+                        and desc
+                        and not _WRAP_REF_VALUE_RE.search(desc)
+                    ):
+                        anomalies.append({
+                            "kind": "ingrid_continuation_suspect",
+                            "table_ord": len(extracted_tables),
+                            "raw_cells": raw_cells,
+                        })
+                    prev_numbered = row_numbered
                     continue
 
                 balance = b_val
@@ -644,11 +877,7 @@ def extract_tables(
                 if not date_cell and post_idx is not None:
                     date_cell = raw_cells[post_idx]
                 if _is_summary_row(raw_cells, date_cell):
-                    continue
-
-                amt_idx = cols["amount"]
-                amt_val, is_cr, amt_cur, amt_bad = _parse_amount(raw_cells[amt_idx])
-                if amt_val is None or amt_bad:
+                    prev_numbered = False
                     continue
 
                 iso_date = parse_row_date(date_cell, stmt_period)
@@ -662,26 +891,86 @@ def extract_tables(
                     if part:
                         desc_parts.append(part)
                 desc = " ".join(desc_parts)
+                row_numbered = iso_date is not None
+
+                amt_idx = cols["amount"]
+                amt_val, is_cr, amt_cur, amt_bad = _parse_amount(raw_cells[amt_idx])
+                if amt_val is None or amt_bad:
+                    if (
+                        tbl_has_ref_convention
+                        and prev_numbered
+                        and not date_cell
+                        and desc
+                        and not _WRAP_REF_VALUE_RE.search(desc)
+                    ):
+                        anomalies.append({
+                            "kind": "ingrid_continuation_suspect",
+                            "table_ord": len(extracted_tables),
+                            "raw_cells": raw_cells,
+                        })
+                    prev_numbered = row_numbered
+                    continue
+
                 amount = amt_val
                 direction = "credit" if is_cr else "debit"
                 cur = amt_cur or table_currency
                 balance = None
 
-            canon = row_canonical(iso_date, desc, amount, direction, cur)
-            rkey = base36_id(canon, taken_row_keys)
-            taken_row_keys.add(rkey)
-
-            rows_out.append({
-                "row_key": rkey,
-                "ord": len(rows_out),
+            prev_numbered = row_numbered
+            drafts.append({
                 "date": iso_date,
                 "desc": desc,
                 "amount": amount,
                 "direction": direction,
-                "balance": balance,
                 "currency": cur,
+                "balance": balance,
                 "raw_cells": raw_cells,
+                "fold_digits": None,
             })
+
+        # Phase 2: fold loose wrapped Ref-No nodes into eligible ref-less
+        # drafts (desc + raw_cells) BEFORE key derivation.
+        tbl_prov = tbl.get("prov") or []
+        page_no = _table_page(tbl)
+        tbl_bbox = _bbox_edges(tbl_prov[0]) if tbl_prov else None
+        if page_no is not None and tbl_bbox is not None:
+            _apply_wrapped_refno_folds(
+                doc, page_no, tbl_bbox, grid_blob, drafts,
+                tbl_ord=len(extracted_tables),
+                anomalies=anomalies,
+                claimed_digits=claimed_digits,
+            )
+
+        # Phase 3: content-addressed row keys over the (possibly folded) descs.
+        rows_out: list[dict[str, Any]] = []
+        taken_row_keys: set[str] = set()
+        for draft in drafts:
+            canon = row_canonical(
+                draft["date"], draft["desc"], draft["amount"],
+                draft["direction"], draft["currency"],
+            )
+            rkey = base36_id(canon, taken_row_keys)
+            taken_row_keys.add(rkey)
+            row = {
+                "row_key": rkey,
+                "ord": len(rows_out),
+                "date": draft["date"],
+                "desc": draft["desc"],
+                "amount": draft["amount"],
+                "direction": draft["direction"],
+                "balance": draft["balance"],
+                "currency": draft["currency"],
+                "raw_cells": draft["raw_cells"],
+            }
+            rows_out.append(row)
+            if draft["fold_digits"] is not None:
+                anomalies.append({
+                    "kind": "wrapped_refno_folded",
+                    "table_ord": len(extracted_tables),
+                    "row_ord": row["ord"],
+                    "row_key": rkey,
+                    "raw_cells": draft["raw_cells"],
+                })
 
         extracted_tables.append({
             "table_fp": tfp,
@@ -690,7 +979,7 @@ def extract_tables(
             "rows": rows_out,
         })
 
-    return extracted_tables
+    return extracted_tables, anomalies
 
 
 # ============================================================================

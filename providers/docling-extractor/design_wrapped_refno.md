@@ -6,27 +6,82 @@ Scope: detection in `row_extractor.py` + tests + read-only verification
 harness ONLY. No repair execution, no HANDOVER.md, no doc_class/dispatch
 edits, no real ref numbers/amounts committed anywhere (public repo).
 
-## STATE (2026-12-11, session interrupted by host memory thrash — handoff)
+## STATE (2026-12-11, second session — implementation written, shell bricked by host memory thrash mid-verification — handoff)
 
-Done:
-- Worktree created + awt registered; scan deliverables + code read
-  (row_extractor.py, backfill_tables.py, repair_statement_rows.py,
-  test_row_extractor.py style, scan.py H6 logic).
-- Design finalized (below) — pinned spec, ready to implement fresh.
+Branch: `fix/row-extractor-wrapped-refno`, worktree
+`/home/kureshii/memogarden-wt-wrapped-refno`, awt claim LIVE (heartbeat
+done at session start). `git merge main --no-edit` DONE clean (brought in
+enrollment docs, doc_class fix, #29 remediation merge; NO conflicts).
 
-NOT done (implement in a fresh session, all edits in this worktree only):
-1. Detector code in `row_extractor.py` per spec below.
-2. `tests/test_row_extractor_wrapped_refno.py` (synthetic fixtures only).
-3. `verify_wrapped_refno.py` read-only harness (spec below).
-4. Run: `PYTHONPATH=<wt>/providers/docling-extractor
-   /home/kureshii/memogarden/memogarden-api/.venv/bin/python -m pytest
-   <wt>/providers/docling-extractor/tests -q` (full suite green required;
-   run only the new file if host is strained).
-5. Run harness read-only over the 19-artifact regression corpus
-   (`~/.cache/memogarden-recon/wrapped-cell-scan/regression-corpus.json`);
-   record fold counts in this note. It NEVER writes (mode=ro URIs, stdlib).
-6. `awt heartbeat`, incremental commits, `awt deregister --path <wt>
-   --unlock` when done.
+Done (all on disk, NOT YET COMMITTED — `git status` shows:
+modified row_extractor.py; untracked tests/test_row_extractor_wrapped_refno.py,
+verify_wrapped_refno.py; modified this design note):
+1. `row_extractor.py` implemented per pinned spec below: wrap constants
+   (`_WRAP_REF_VALUE_RE`, `_WRAP_SLACK_PT=8.0`, `_REFLESS_ROW_EXCLUDE_RE`
+   covering paymt/payment/thank-you/rebate/fee(s) with word boundaries),
+   `_bbox_edges` (dict shape + docling 4-list [l,t,r,b]; non-BOTTOMLEFT
+   origin → None → silent skip), `_apply_wrapped_refno_folds` (H6
+   association rule, sibling-convention gate from drafts, eligible =
+   ref-less + not excluded-kind, reading-order nodes descending t each
+   claiming the bottom-most remaining eligible row, claimed/grid/dup/doc-
+   level `claimed_digits` skips, `wrapped_refno_unmatched` only when node
+   adjacent+unclaimed but no eligible target; rule-3 no-convention skip is
+   SILENT), and the 3-phase `_extract_tables_impl` (draft rows → fold →
+   row_key derivation) + thin `extract_tables` wrapper (bare list kept) +
+   new `extract_tables_detailed` → `{"tables", "anomalies"}`. In-grid
+   continuation flag wired into BOTH skip branches (balance no-movement +
+   card amt-None; card iso/desc computation moved BEFORE the amt skip —
+   pure move, behavior preserved). Read back post-edit: file intact.
+2. `tests/test_row_extractor_wrapped_refno.py` written (17 tests, ALL
+   synthetic fixtures — zero-padded digit runs + EXAMPLE-* merchants).
+3. `verify_wrapped_refno.py` written per harness spec + `--all-tier-a`
+   flag (only 16/53 Tier-A rows live in the 19-artifact corpus — 14 of 19
+   corpus artifacts carry Tier-A rows; corpus uuids verified joinable;
+   all 4 negative-control uuids ARE in the corpus). UNTESTED — see below.
+
+BLOCKER — do this first next session:
+- Bash died mid-session (host memory thrash): every command now exits 1
+  with no output, even `/bin/echo`, sandboxed and unsandboxed. Do NOT
+  retry-storm; if the shell works again, proceed.
+
+First actions next session:
+1. Run ONLY the new test file:
+   `PYTHONPATH=/home/kureshii/memogarden-wt-wrapped-refno/providers/
+   docling-extractor /home/kureshii/memogarden/memogarden-api/.venv/bin/
+   python -m pytest /home/kureshii/memogarden-wt-wrapped-refno/providers/
+   docling-extractor/tests/test_row_extractor_wrapped_refno.py -q`
+2. DEBUG BEFORE ANYTHING ELSE: last observed run (mid-thrash, treat with
+   suspicion but verify) reported `7 failed, 10 passed`: failed = happy,
+   payment, rebate+fee, duplicate-nodes, two-nodes, in-grid,
+   api-shape; passed = all guard/negative tests (which pass trivially if
+   tables/anomalies come back empty). Two observed sites:
+   `test_...wrapped_refno.py:308 IndexError` (in-grid test, `out["tables"][0]`
+   — suggests tables EMPTY for that fixture) and `:420 assert
+   detailed["anomalies"]` empty. BUT static re-read of the intact
+   row_extractor.py says the CC fixtures classify as card_ledger (header
+   ["Transaction Date","Post Date","Description","Amount (S$)"] → Path 2:
+   date_idx 0, desc_cols [2], amt_idx 3 — no _NON_LEDGER_HEADER_MARKERS
+   hit) and the happy path SHOULD fold. First probe (3 lines):
+   extract_tables_detailed(_cc_doc(HAPPY_ROWS, nodes=[_loose_ref(
+   REF_NODE_A)]), period="2026-07") → print len(tables), rows, anomalies;
+   then classify_ledger_table verdict for the fixture grid. Suspects
+   ranked: (a) environmental/stale state in that run — the run happened
+   as the thrash began, and exit-120-style weirdness followed it; (b) a
+   real logic bug my re-read missed. Decide from live output, do not
+   assume either.
+3. After green: full provider suite (287+ tests + these 17) with the
+   PYTHONPATH invocation in §Tests; then run the harness (§ below) with
+   default corpus AND `--all-tier-a`; record fold counts here; commit
+   incrementally; heartbeat/deregister awt.
+
+Deviations from pinned spec (intentional, recorded): (1) `claimed_digits`
+fold-dedup is DOC-level across tables, not per-table — prevents one node
+folding into two same-page ledger tables; consistent with "a node whose
+number duplicates an earlier fold is skipped". (2) `wrapped_refno_folded`
+anomaly carries `row_key` (the NEW post-fold key) alongside kind/table_ord/
+row_ord/raw_cells — repair-pass convenience. (3) non-BOTTOMLEFT coord
+origins are treated as non-associable (silent) rather than inverted.
+(4) `wrapped_refno_unmatched` carries `node_text` (doc content, allowed).
 
 ## Verified drop mechanism (from scan, report.md §1)
 
