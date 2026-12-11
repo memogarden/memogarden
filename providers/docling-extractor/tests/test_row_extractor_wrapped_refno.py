@@ -75,7 +75,9 @@ CC_BBOX = {
 
 
 def _cc_table(body_rows: list[list[str]], *, page: int = 1, bbox: dict | None = CC_BBOX) -> dict:
-    return _table(CC_HEADER, body_rows, page=page, bbox=bbox)
+    # NOTE: `_table` takes header_rows as a list of ROWS (list of lists),
+    # mirroring test_row_extractor.py — CC_HEADER is a single row.
+    return _table([CC_HEADER], body_rows, page=page, bbox=bbox)
 
 
 def _loose_ref(
