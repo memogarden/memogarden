@@ -151,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--wet", action="store_true",
                     help="write the requests (default: dry run)")
-    args = ap.parse_args([] if argv is None else argv)
+    args = ap.parse_args(argv)
 
     with get_core() as core:
         groups = vacuous_groups(load_live_artifacts(core))
