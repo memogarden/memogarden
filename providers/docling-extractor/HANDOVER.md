@@ -36,6 +36,20 @@ incident (2026-11-26-memogarden-docling-documents-ingest.md).
      data.scopes = same inheritance as the Document (2026-11-30),
      data.doc_class + data.classification (rules-v1, evidence-carrying),
      category="unknown" (categorisation deferred — stage-3 decides)
+  7. OCR AUTOFILE (issue #29, 2026-12-11): a mint whose extracted
+     content carries ZERO alphanumeric characters (image-only scan, no
+     text layer — the exact vacuous_content_no_alnum predicate of the
+     api scripts/dedupe_artifacts.py, hand-copied in
+     remediation_requests.is_vacuous_content) files a
+     remediation.request.v1 Message + `triggers` edge right at the
+     artifact mint (make_artifact → mint_ocr_request_guarded) — a
+     conversion-process gap, not a dedupe edge case (operator ruling
+     2026-12-10); the GLM-OCR dispatch lane re-extracts it, and once
+     real text exists content-identity dedupe resumes normally (no
+     dedupe special-casing anywhere). DOCLING_OCR_AUTOFILE=0 disables
+     (kill switch, read at seam time). The document-mint backfill
+     (phase 4) does NOT auto-file — the existing vacuous corpus is
+     backfill_vacuous_ocr.py's job (--dry default, --wet writes).
 ```
 
 Scope note on the gate: a File-fact amend (operator scope edit via the
@@ -92,10 +106,30 @@ pdftoppm 150 DPI renders, 240 s/page timeout, one retry per page;
   nested get_soil() breaks the context flag (reuse the tick's handle);
   superseded_by lives on the PREDECESSOR; provider lane never imports
   api code (SG-9 copied by hand).
+- `remediation_requests.py` — the provider-side remediation.request.v1
+  MINT (issue #29): the api flag route's fact shape hand-copied (SG-9) —
+  Message (protocol/lane/from/derived_from/scopes, body.action=
+  "remediate", body pointers soil-/core-prefixed) + the `triggers`
+  causation edge. Home of `is_vacuous_content` (the shared no-alnum
+  predicate — do not fork it) and the one-live-request-per-artifact
+  guard (`find_live_request`, —triggers→ graph, both uuid forms
+  in-SQL). Consumers: the drain seam (mint_ocr_request_guarded) and
+  backfill_vacuous_ocr.py.
+- `backfill_vacuous_ocr.py` — one-shot filing for the EXISTING vacuous
+  corpus (issue #29): live Artifacts grouped by content sha256 (>1
+  member, ALL zero-alnum = the dedupe script's vacuous_content_no_alnum
+  class); one request per member, idempotent (live-request guard +
+  PDF-provenance/dangling-File skips). --dry default, --wet writes.
+  NOT yet wet-run (parent runs it after review; 2 groups/28 members
+  expected per the 12-10 ruling).
 - `tests/test_doc_class.py`, `tests/test_dispatch_remediation.py`,
   `tests/test_scope_inheritance.py`,
   `tests/test_ingest_dedupe.py` (issue #21 invariant: double ingest →
-  one live chain per sha, second pass a no-op) —
+  one live chain per sha, second pass a no-op),
+  `tests/test_ocr_autofile.py` + `tests/test_backfill_vacuous_ocr.py`
+  (issue #29: the seam files one dispatcher-shaped request per vacuous
+  scan mint, SG-9 ladder, kill switch, best-effort contract; the
+  backfill's group/provenance/SG-9/idempotency pins) —
   run with the api venv:
   `PYTHONPATH=providers/docling-extractor <api-venv>/bin/python -m pytest
   providers/docling-extractor/tests -q`
