@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://schemas.memogarden.net/items/systemevent.schema.json",
   "title": "SystemEvent",
-  "description": "System-generated notifications and state changes",
+  "description": "System-generated events and state changes",
   "allOf": [
     {
       "$ref": "item.schema.json"

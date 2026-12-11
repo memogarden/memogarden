@@ -294,7 +294,7 @@ Audit trail for Entity mutations. Records what changed, when, and in what contex
 
 ### SystemEvent
 
-System-generated notifications and state changes.
+System-generated events and state changes.
 
 **Key fields:** `event_type`, `payload`
 
