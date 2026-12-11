@@ -19,6 +19,32 @@ Two caveats to read the properties with:
   soil `item.uuid` or core `entity.uuid` (see schemas/README.md). Endpoint
   types are an open vocabulary, extended by registry ruling.
 
+## Principles (ruling 2026-12-10)
+
+- **Backward-looking SVO.** Relations exist to trace provenance — "where did
+  this item come from?" Verbs read subject-verb-object and point backward,
+  toward the origin (`file originated_from session`).
+- **Kinds are operators, not nouns.** Keep the table small; each kind carries
+  one specific semantic meaning and is overloadable across endpoint types —
+  the same kind may join File→Session today and File→PageView later; the
+  meaning is the operator, the operands vary. Endpoint types stay an open
+  vocabulary.
+- **`ref` vs relation.** An item's `ref` means "directly follows from": the
+  two items are incontrovertibly linked with no context-passing between apps
+  — a PageView reached by clicking a link in a prior PageView refs it; a Tada
+  task created as another task's follow-on refs it. Refs may carry app-local
+  meaning within an item type or a related-item set. Use a relation when the
+  link needs more specific semantics than plain sequence, or when
+  establishing it requires context-passing between apps.
+- **Causal distance in the provenance family.** Containment (`contained_by`)
+  is the strongest tie: contained items always display with their container
+  (a WhatsApp-shared File and an email attachment can be `duplicate_of` the
+  same blob while `contained_by` different facts). `originated_from` records
+  direct-action distance (obtained through actions that originated directly
+  from the target); `with_context` records context-mediated distance
+  (obtained through activity that merely occurred while the target was in
+  context).
+
 ## Storage split
 
 - **Core `user_relation`** holds exactly one kind: `explicit_link`. It is the
@@ -47,6 +73,8 @@ classification decisions through the edge.
 | 8 | `explained_by` | statement row is explained by this note (the "explained" half of linked-or-explained) | passive-by | none | inert | entity → stmt_row |
 | 9 | `superseded_by` | source statement row is superseded by the target row (row-level supersession — e.g. the 29-Jul card-migration manifest's rows re-presented on the replacement card's statement) | passive-by | none | inert | stmt_row → stmt_row |
 | 10 | `duplicate_of` | source artifact is a duplicate of the target artifact (byte-identical or content-identical document); the target is canonical | passive-by | none | inert | entity → entity |
+| 11 | `originated_from` | source originated from target (obtained through actions that originated directly from it) | passive-by | none | inert | open (item/entity → item/entity) |
+| 12 | `with_context` | source was obtained through activity that occurred while the target was in context | passive-by | none | inert | open (item/entity → item/entity) |
 
 ## Kind notes
 
@@ -284,6 +312,60 @@ retro-documented from live data rather than alongside its first run:
 - **Provenance** — 2026-12-09 corpus dedupe maintenance runs: 35
   relations, 12 byte-identical + 23 content-identity losers → 26 kept
   winners.
+
+### `originated_from`
+
+Origin provenance for items obtained THROUGH a source context rather than
+contained by it (operator ruling 2026-12-10: name + semantics; the fifth kind
+designed against the registry, and the first registered under the
+kind-as-operator principle with a generalization mandate).
+
+- **Semantics** — answers "where did this come from?" at direct-action
+  distance: the source came into existence through actions that originated
+  directly from the target, but is not part of the target's content. The
+  containment test (attachment-in-email) deliberately fails — a downloaded
+  file is not contained by the session it was downloaded through; it
+  inherits nothing from it but its scope stamp.
+- **Endpoints** — open by design (the operator overload). First live
+  pairing: File item → core Session entity (browser-session downloads — the
+  sessions-importer writes `originated_from` where it previously wrote
+  `contained_by`; 42 edges migrated in place 2026-12-10; screenshots and
+  SessionEvent/PageVisit facts stay `contained_by` as the session's own
+  content — the attachment-in-email test holds for a session's diary).
+  Anticipated pairings: File → PageView (clicked into existence from a
+  page), File → Email (obtained by following a link in an email) — and the
+  contrast the hierarchy makes visible: two `duplicate_of` files can be
+  `contained_by` a Message while another traces through an
+  `originated_from` chain from an Email.
+- **Stored** in soil `system_relation`; idempotent on
+  `UNIQUE(kind, source, target)`.
+- **Family: passive-by. Transitivity: none. Inheritance: inert** — scoping
+  is stamped at mint (SG-7 `metadata.scopes` from the originating session's
+  manifest) and never flows through the edge; the migration probe found all
+  43 session Files stamped (the last 9 smoke-session files were stamped by a
+  later manifest rescope) before inheritance was ruled inert; all 42 migrated
+  download edges carry stamps.
+- **Provenance-tree note** — the tree builder composes hierarchy from
+  `contained_by` + `result_of` only; `originated_from` deliberately does
+  NOT parent nodes (a Session must not appear as a downloaded File's
+  container). Session-origin visibility in tree surfaces is a display
+  decision, not a graph edge.
+
+### `with_context`
+
+Context-mediated provenance (defined alongside `originated_from`, operator
+ruling 2026-12-10). **DORMANT — zero edges, no minter; the registry leads
+the data** (the `superseded_by` precedent).
+
+- **Semantics** — the source was obtained through activity that occurred
+  while the target was in context: e.g. a file downloaded after a sequence
+  of PageViews inspired by an email sitting open — the email shaped the
+  context but no single action originating from it produced the file.
+  Weaker causal distance than `originated_from`; the pairing exists so
+  consumers never improvise a kind for the in-between case.
+- **Endpoints** — open (item/entity → item/entity), same operator framing.
+- **Family: passive-by. Transitivity: none. Inheritance: inert** (same
+  reasoning as `originated_from`).
 
 ## Registry maintenance
 
