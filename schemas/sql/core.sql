@@ -4,7 +4,7 @@
 --
 -- DESIGN:
 -- - entity: Global registry with JSON data field
---   - Entity types: Artifact, Calendar, ContextFrame, ConversationLog, Label, Scope, Transaction, User, View, ViewMerge
+--   - Entity types: Artifact, Calendar, ContextFrame, ConversationLog, Label, Notification, Scope, Transaction, User, View, ViewMerge
 -- - user_relation: Engagement signals with a time horizon
 -- - change_log: Trigger-maintained write feed (monotonic seq per DB)
 -- - context_frame: Attention tracking (LRU containers)

@@ -1,0 +1,73 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.memogarden.net/entities/notification.schema.json",
+  "title": "Notification",
+  "description": "An attention object with a lifecycle (operator ruling 2026-12-12): notifications exist to demand a principal's attention or notice, unlike SystemEvent facts, which are deterministically emitted for audit and hook purposes. Unlike facts, notifications are WITHDRAWN when attention is no longer needed (resolved, expired, dismissed) — withdrawal is not a correction of prior state — so notifications are mutable Core entities, never Soil facts: every state change records an EntityDelta, never a fact supersession (supersession models propositions that were wrong; a notification is a thing with identity that persists through state change). Two origins share the type (Message two-profile precedent), documented in mirroredProfile / derivedProfile: mirrored = a capture of a device notification-shelf rendering (Android NotificationListenerService lane; the shelf carried the SOURCE APP's judgment, often poor); derived = minted by a MemoGarden service or agent from a trigger ('user should be notified of this'). Mirrored deltas are OBSERVATIONS, not a message log: coverage is never complete (missed intermediate states, MessagingStyle display window, EXTRA_TEXT may be summary-only), content is non-monotone under aggregation (a later observation may carry LESS than an earlier one — each observation records its own content_state), and platform keys can fork (apps re-id notifications; tolerate duplication, normalize via stable_key when a stable conversation id is extractable; an un-attributable group summary becomes its own entity at content_state summary_only — never guessed onto an existing entity). Meaning is time-sensitive: an active entity serves attention; after withdrawal its residual value is the delta history (provenance of what-was-shown-when, e.g. dispute evidence); culling is referent-relative (stub once the target is captured elsewhere or withdrawal has aged), never type-intrinsic. Timeless assertions belong downstream: a derived record (e.g. a Transaction candidate) carries the durable claim with derived_from pointing here; the entity records renderings and urgency judgment only. Withdrawal is a terminal STATE (status/status_reason/withdrawn_at via upsert-merge), not deletion and not superseded_by (reclassification ≠ resolution). The upsert no-op rule rides a SYNTHESIZED etag — Android provides none, so the provider must hash the observed state (e.g. sha256 over package|tag|id|title|text|messages|postTime) or every listener rebind churns deltas.",
+  "allOf": [
+    { "$ref": "entity.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "_type": { "const": "Notification" },
+        "data": {
+          "type": "object",
+          "properties": {
+            "origin": {
+              "type": "string",
+              "enum": ["mirrored", "derived"],
+              "description": "How this notification came to exist; natural-key component. mirrored = captured from a device notification shelf; derived = minted by a MemoGarden service/agent. Storage model identical; natural key and profile differ."
+            },
+            "audience": {
+              "type": ["string", "null"],
+              "enum": ["operator", "agent", null],
+              "description": "Principal the attention object is directed at; absent/null reads as operator. Machine coordination lanes with request/response semantics stay Message facts (remediation.request.v1 precedent) — Notification is for attention objects, not conversational envelopes."
+            },
+            "device_id": { "type": ["string", "null"], "description": "mirrored only: stable source-device id (multi-device future); natural-key component for mirrored." },
+            "package": { "type": ["string", "null"], "description": "mirrored only: source app package name (e.g. com.whatsapp); natural-key component for mirrored." },
+            "notification_id": { "type": ["integer", "string", "null"], "description": "mirrored only: platform notification id; natural-key component for mirrored; can fork across app updates/reboots (see stable_key)." },
+            "notification_tag": { "type": ["string", "null"], "description": "mirrored only: platform notification tag (usually null); natural-key component for mirrored." },
+            "emitter": { "type": ["string", "null"], "description": "derived only: service/agent that minted this notification (RFC-010 attribution style); natural-key component for derived." },
+            "source_key": { "type": ["string", "null"], "description": "derived only: emitter-chosen stable key making re-mints idempotent (e.g. '<rule-id>:<trigger-uuid>'); natural-key component for derived." },
+            "stable_key": { "type": ["string", "null"], "description": "Provider-normalized identity when the platform key is flaky (e.g. conversation JID): two entities sharing a stable_key denote the same logical notification (fork-repair input); absent when no stable identity is extractable." },
+            "category": { "type": ["string", "null"], "description": "Source category hint (Android notification category where present — note Android has no CATEGORY_FINANCE; free-form for derived)." },
+            "priority": { "type": ["string", "null"], "description": "Urgency judgment. mirrored: the SOURCE APP's importance (often poor signal); derived: MG's judgment. Free-form; consumers must not compare priorities across origins." },
+            "title": { "type": ["string", "null"], "description": "Observed or generated title (may be a stub app label when the platform redacted content)." },
+            "text": { "type": ["string", "null"], "description": "Observed or generated main text (Android EXTRA_TEXT or equivalent); may be a summary line — see content_state." },
+            "messages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sender": { "type": ["string", "null"], "description": "Message sender (null = user's own outgoing message or unknown)." },
+                  "text": { "type": "string" },
+                  "timestamp_ms": { "type": ["integer", "null"], "description": "App-provided message timestamp (milliseconds)." }
+                },
+                "required": ["text"]
+              },
+              "description": "mirrored MessagingStyle extraction (EXTRA_MESSAGES). NOT a complete conversation record: bounded display window, gaps legal, later observations may DROP items under aggregation. Conversation truth belongs to importer lanes; downstream consumers read per-delta history instead of treating this as complete."
+            },
+            "content_state": {
+              "type": ["string", "null"],
+              "enum": ["full", "partial", "summary_only", "placeholder", null],
+              "description": "Completeness of the CURRENT observed rendering: full (all rendered fields extracted), partial (aggregation/collapse dropped some detail), summary_only (a summary line replaced item detail), placeholder (the platform REDACTED the content — Android 15 sensitive-content classifier; stored text is a platform placeholder and must NEVER be treated as the real content), null (unknown/legacy). Also recorded per-observation via delta diffs — completeness is non-monotone."
+            },
+            "etag": { "type": ["string", "null"], "description": "Synthesized content hash driving the upsert no-op rule (stored etag AND source_status unchanged → skip). Android provides no etag; the provider hashes the observed state (e.g. sha256 over package|tag|id|title|text|messages|postTime). source_status is deliberately unused by this type (absent on both sides compares equal)." },
+            "status": { "type": "string", "enum": ["active", "withdrawn"], "description": "Attention lifecycle; absent on legacy rows reads as active. withdrawn = attention ended, a TERMINAL STATE (entity and delta history persist). Transitions ride upsert-merge — never retire_entity, never superseded_by (reclassification ≠ resolution)." },
+            "status_reason": { "type": ["string", "null"], "enum": ["dismissed", "app_cancelled", "resolved", "expired", "handled", null], "description": "Why attention ended (set with status=withdrawn; null while active): dismissed (user dismissed the shelf item), app_cancelled (source app retracted it), resolved/expired/handled (the condition passed, aged out, or was acted on)." },
+            "posted_at": { "type": ["string", "null"], "format": "date-time", "description": "mirrored: Android postTime of the first observation (approximates shelf arrival); derived: mint time." },
+            "source_when": { "type": ["string", "null"], "format": "date-time", "description": "mirrored: the app-set user-visible timestamp (notification.when) — the moment the notification claims to be about; apps may set it arbitrarily (often an event time). The user-meaningful moment, as opposed to posted_at." },
+            "last_observed_at": { "type": ["string", "null"], "format": "date-time", "description": "Capture time of the latest observation (mirrored) or last state touch (derived)." },
+            "last_observation_kind": { "type": ["string", "null"], "enum": ["live", "bind_replay", "mint", null], "description": "How the current state arrived: live (shelf event), bind_replay (shelf replay on listener (re)bind), mint (derived mint/refresh). Its appearance in a delta diff marks the observation event; null on legacy rows." },
+            "withdrawn_at": { "type": ["string", "null"], "format": "date-time", "description": "When attention ended; set with status=withdrawn." },
+            "target_uuid": { "type": ["string", "null"], "pattern": "^(core|soil)_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "description": "The thing needing attention, when it exists in MemoGarden (derived: the trigger fact/entity; mirrored: usually null — the referent may never exist here). A field, not a relation, until a consumer needs graph traversal (relations are operator-named through the registry)." },
+            "scopes": { "type": "array", "items": { "type": "string" }, "description": "Runtime-applied scope labels (bare scope uuids; entity analogue of fact metadata.scopes; entities have no metadata column) — same semantics as Calendar.scopes: present-but-empty [] is a real sticky decision (= unscoped/public); the fail-closed Triage stamp is not a decision. Mirrored lane expectation: fail-closed Triage default with the operator allowlist of packages as provider config." }
+          },
+          "required": ["origin"]
+        },
+        "mirroredProfile": { "type": "object", "description": "Documentation profile (not data): the mirrored origin. Natural key = {origin, device_id, package, notification_id, notification_tag} — key fields must be present and non-null in the create payload (runtime-enforced by the upsert contract, not by this schema). The provider (MG Android NotificationListenerService) emits upsert_entity ops: identical re-observation no-ops via the synthesized etag (bind-replay dedup); withdrawal = upsert-merge of status/status_reason/withdrawn_at, never retire_entity. Edge curation: the mirror allowlist is provider config (bank/alert packages first); apps with their own importer lanes (WhatsApp/Gmail/Calendar) are EXCLUDED or signal-only — their content has a better capture path and the mirror's unique value there is the attention signal (when pinged, when dismissed). Sensitive content: without the RECEIVE_SENSITIVE_NOTIFICATIONS appop on Android 15+, the platform delivers placeholders — recorded as content_state=placeholder, never as content. metadata extensions (never validated): listener grant state at capture, raw StatusBarNotification dump (debug), OEM quirks." },
+        "derivedProfile": { "type": "object", "description": "Documentation profile (not data): the derived origin. Natural key = {origin, emitter, source_key}. The emitter (a MemoGarden service/agent) mints via upsert_entity with derived_from pointing at the trigger fact/entity; target_uuid names the attention referent when it exists in MemoGarden. The entity carries the rendering and urgency judgment; the TIMELESS assertion about the underlying condition belongs to a downstream derived record (e.g. a Transaction candidate) that cites this entity via derived_from. Text is MG-authored — make it self-contained enough to judge urgency (the context-free ideal is achievable here, unlike mirrored)." },
+        "deltaOpsVocabulary": { "type": "object", "description": "Documentation (not data): how this type's delta stream reads. The runtime generates deltas on the upsert path as generic field diffs — ops = {changed: {field: {from, to}}} (provider_runtime upsert machinery, RFC-014 §3) — so the per-type convention is carried by DATA fields, not custom ops: an observation event reads as a changed-set of {messages?/text?/title?, content_state, etag, last_observed_at, last_observation_kind}; a withdrawal reads as {status → withdrawn, status_reason, withdrawn_at}. OBSERVATION-shaped, never interpretation-shaped: no field ever claims 'message_added' (missed states and aggregation make that unknowable at capture — interpretation is downstream derivation). Identical re-observation no-ops via the etag rule before any delta exists; etag churn with converged content also no-ops (empty diffs are suppressed)." }
+      }
+    }
+  ]
+}
