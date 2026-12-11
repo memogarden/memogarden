@@ -3,8 +3,10 @@
 Branch: `fix/row-extractor-wrapped-refno` · worktree
 `/home/kureshii/memogarden-wt-wrapped-refno` · awt-registered (zcode).
 Scope: detection in `row_extractor.py` + tests + read-only verification
-harness ONLY. No repair execution, no HANDOVER.md, no doc_class/dispatch
-edits, no real ref numbers/amounts committed anywhere (public repo).
+harness + the Tier-A repair tool (`repair_wrapped_refno.py`, --dry
+default; the --wet run itself stays gated to the parent). No HANDOVER.md,
+no doc_class/dispatch edits, no real ref numbers/amounts committed
+anywhere (public repo).
 
 ## STATE (2026-12-11, third session — IMPLEMENTED + VERIFIED ✅)
 
@@ -201,18 +203,84 @@ style, merchants like `EXAMPLE MART SINGAPORE`). Cover:
    (backfill_tables compatibility), `extract_tables_detailed` returns
    both keys.
 
-## Proposed Tier-A repair pass (LATER, gated — 1 paragraph)
+## REPAIR-PASS (2026-12-11, fourth session — TOOL LANDED, wet run GATED)
 
-After the extractor lands green: a `repair_wrapped_refnos.py` mirroring
-`repair_statement_rows.py` exactly — hard-coded plan generated from the
-53 Tier-A rows, per-artifact ops `op = fold_refno(table_fp, row_key,
-ref_digits)` each guarded by `verify_pdf_contains` needles
-(`Ref No. : <digits>` + merchant prefix) run through
-`pdftotext -layout` (reuse `repair_statement_rows.verify_pdf`), applied
-only on needle success, stamping `classification.tables_review`
-(method `agent-pdf-reference-fold`, by zcode, repairs summaries + old→new
-row_key mapping for glossary remap), committing per artifact, idempotent
-on identical stamps. Desc repair changes content-addressed row_key — the
-stamp MUST record old→new (scan report §5.3: meaning travels on the row
-dict; stmt_row pointers live only in the Q&A ConversationLog). Tier B (26
-rows) stays untouched pending per-row PDF verification.
+`repair_wrapped_refno.py` implemented on this branch (commits `ee3bc35`,
+`6f963d7`, `23a1bd5`); tests `tests/test_repair_wrapped_refno.py` (31).
+FULL provider suite: **335 passed** (304 pre-existing + 31 new), 4.7s.
+The wet run is NOT executed here — the parent runs it after review.
+Wet usage (mirrors `repair_statement_rows.py --apply`):
+`PYTHONPATH=providers/docling-extractor <api-venv>/bin/python \
+    providers/docling-extractor/repair_wrapped_refno.py --wet
+    [--plan PATH | --samples PATH] [--data-dir PATH]`
+
+Mechanism (per artifact): load plan join keys (uuid/table_fp/row_key —
+from samples.json tierA or `--plan`) → resolve docling JSON read-only →
+`extract_tables_detailed` fresh → match each stored suspect row to the
+freshly folded row → PDF-verify needles via
+`repair_statement_rows.verify_pdf` → fold the tail into the STORED row
+(desc + strip-equal raw_cells cell + content-addressed new row_key) →
+stamp `classification.tables_review` → `core.entity.update_data` +
+`core._get_conn().commit()` PER ARTIFACT. ConversationLogs and everything
+outside the artifact content update are untouched.
+
+Live dry verification (read-only, 2026-12-11): **53/53 suspects derived,
+51/51 artifacts would_apply**; new row_keys reproduce the harness ground
+truth (1497e9cd rko→ctj + not→3d6, 1ba8010b bbd→m4u, 5d37b6bc 0vf→l1b,
+9fd2935a 990→9f5 + rs0→li5). Output leak-checked: only uuid hex segments
+contain digit runs — no ref values/amounts/labels printed anywhere.
+
+Deviations from the sketch above (intentional, recorded):
+
+1. **Detector-endorsed matching, not the harness's first-match scan.**
+   Live dry exposed a wrong-twin hazard `_match_suspect` misses: artifact
+   `61e90827` table `dmr` has a sibling row legitimately carrying its OWN
+   in-grid `Ref No. :` tail on an IDENTICAL desc base as the suspect
+   (stored `93i` vs suspect `9gd`, both "same merchant + same
+   date/amount/direction"). First-match pairs the suspect with the wrong
+   twin → would duplicate 93i's ref into it and re-key TWO rows to the
+   SAME new row_key. The repair therefore requires the target fresh row
+   to be endorsed by an actual `wrapped_refno_folded` anomaly: same-ord
+   preferred (folds mutate descs in place, ords stable), unclaimed-
+   endorsed fallback (one anomaly each for identical-base twins); a tail
+   without endorsement is refused as `fold_unconfirmed`. The harness stays
+   untouched (its fold-DETECTION job was correct; only repair routing
+   needs the stricter pairing).
+2. **Needle = digit run + merchant prefix**, not the full
+   `Ref No. : <digits>` tail — pdftotext spacing/punctuation of the label
+   varies across corpus families; the ~23-digit run and merchant prefix
+   are invariant. Both needles must hit or the artifact is `verify_failed`
+   (never touched).
+3. **Stamp shape**: `classification.tables_review` =
+   `{method: "agent-pdf-reference-fold", at, by: "zcode", tool, repairs:
+   [{op: fold_refno, anomaly_kind, table_fp, old_row_key, new_row_key,
+   ref_digits_len, raw_cells_matched, summary}, ...]}` — structured
+   entries (not strings) so the old→new mapping is machine-readable for
+   glossary/`stmt_row:` remap; `ref_digits_len` carries the LENGTH only
+   (no digits/desc/merchant/amount — public repo). An existing stamp of a
+   DIFFERENT family is preserved verbatim under `prior` (live artifact
+   `1ba8010b` carries an `agent-pdf-reference` stamp from
+   repair_statement_rows.py — verified in the DB); same-family stamps
+   union-merge by (table_fp, old_row_key).
+4. **CLI**: `--dry` is the DEFAULT (explicit flag accepted), `--wet`
+   writes — differs from repair_statement_rows' `--apply` per task spec.
+   Idempotency is per-row: the stamp gate runs BEFORE the stored-row
+   lookup (post-repair the old row_key no longer exists in stored
+   tables); an unstamped row already carrying a tail reports
+   `already_folded` and never writes.
+5. **Privacy**: plan entries keep ONLY the three join keys (samples.json
+   desc/label/amount dropped at load); needles/digits live in memory only.
+
+Test coverage (synthetic fixtures only): plan join-keys-only privacy,
+fold re-derivation (incl. the twin-sibling regression for the dmr
+hazard), fold op desc/raw_cells/row_key consistency, stamp
+shape/prior-preservation/union-merge + privacy of the persisted stamp,
+PDF-needle gating, idempotency, and FULL tmp-DB CLI runs — dry (keys-only
+output + zero writes) and wet (real `system.core` `init_db` +
+`entity.create` + per-artifact commit, second run skips, prior-stamp
+preservation). Zero live data in tests.
+
+Remaining (parent, after review): run `--wet` against the live corpus
+(one commit per artifact; expect the entity_fts catch-up note), then
+spot-check a couple of repaired artifacts against their PDFs. Tier B (26
+rows) stays out of scope pending per-row PDF verification.
