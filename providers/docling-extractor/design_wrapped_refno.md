@@ -6,73 +6,44 @@ Scope: detection in `row_extractor.py` + tests + read-only verification
 harness ONLY. No repair execution, no HANDOVER.md, no doc_class/dispatch
 edits, no real ref numbers/amounts committed anywhere (public repo).
 
-## STATE (2026-12-11, second session — implementation written, shell bricked by host memory thrash mid-verification — handoff)
+## STATE (2026-12-11, third session — IMPLEMENTED + VERIFIED ✅)
 
 Branch: `fix/row-extractor-wrapped-refno`, worktree
-`/home/kureshii/memogarden-wt-wrapped-refno`, awt claim LIVE (heartbeat
-done at session start). `git merge main --no-edit` DONE clean (brought in
-enrollment docs, doc_class fix, #29 remediation merge; NO conflicts).
+`/home/kureshii/memogarden-wt-wrapped-refno`. Session history: (1) design
+pinned → host thrash; (2) implementation written, shell bricked mid-
+verification (work rescued by operator as commit `749862d`); (3) this
+session: debugged, verified, all green.
 
-Done (all on disk, NOT YET COMMITTED — `git status` shows:
-modified row_extractor.py; untracked tests/test_row_extractor_wrapped_refno.py,
-verify_wrapped_refno.py; modified this design note):
-1. `row_extractor.py` implemented per pinned spec below: wrap constants
-   (`_WRAP_REF_VALUE_RE`, `_WRAP_SLACK_PT=8.0`, `_REFLESS_ROW_EXCLUDE_RE`
-   covering paymt/payment/thank-you/rebate/fee(s) with word boundaries),
-   `_bbox_edges` (dict shape + docling 4-list [l,t,r,b]; non-BOTTOMLEFT
-   origin → None → silent skip), `_apply_wrapped_refno_folds` (H6
-   association rule, sibling-convention gate from drafts, eligible =
-   ref-less + not excluded-kind, reading-order nodes descending t each
-   claiming the bottom-most remaining eligible row, claimed/grid/dup/doc-
-   level `claimed_digits` skips, `wrapped_refno_unmatched` only when node
-   adjacent+unclaimed but no eligible target; rule-3 no-convention skip is
-   SILENT), and the 3-phase `_extract_tables_impl` (draft rows → fold →
-   row_key derivation) + thin `extract_tables` wrapper (bare list kept) +
-   new `extract_tables_detailed` → `{"tables", "anomalies"}`. In-grid
-   continuation flag wired into BOTH skip branches (balance no-movement +
-   card amt-None; card iso/desc computation moved BEFORE the amt skip —
-   pure move, behavior preserved). Read back post-edit: file intact.
-2. `tests/test_row_extractor_wrapped_refno.py` written (17 tests, ALL
-   synthetic fixtures — zero-padded digit runs + EXAMPLE-* merchants).
-3. `verify_wrapped_refno.py` written per harness spec + `--all-tier-a`
-   flag (only 16/53 Tier-A rows live in the 19-artifact corpus — 14 of 19
-   corpus artifacts carry Tier-A rows; corpus uuids verified joinable;
-   all 4 negative-control uuids ARE in the corpus). UNTESTED — see below.
+Root cause of the 7 red tests: FIXTURE bug only — `_cc_table` passed
+`CC_HEADER` (a bare row) to `_table`, whose `header_rows` parameter takes
+a list of ROWS; each header string iterated per-character into junk
+single-char "header rows" and `classify_ledger_table` correctly returned
+None → 0 tables for every CC fixture. Fixed by wrapping `[CC_HEADER]`
+(commit `33a5503`). Extractor logic needed NO changes.
 
-BLOCKER — do this first next session:
-- Bash died mid-session (host memory thrash): every command now exits 1
-  with no output, even `/bin/echo`, sandboxed and unsandboxed. Do NOT
-  retry-storm; if the shell works again, proceed.
+Verification results (2026-12-11):
+- New file: 17/17 wrapped-Ref-No tests pass.
+- FULL provider suite: `304 passed` (287 pre-existing + 17 new), 4.26s.
+- Harness (read-only, `verify_wrapped_refno.py`), corpus mode:
+  `tier_a_suspects_seen=16 folded=16 unfolded=0 row_not_found=0;
+  negative_controls=4 pass=4 fail=0; anomalies_total:
+  wrapped_refno_folded=16 wrapped_refno_unmatched=0
+  ingrid_continuation_suspect=0` over 19 artifacts, 0 docling missing.
+- Harness `--all-tier-a`: **53/53 Tier-A rows FOLD** (51 artifacts +
+  corpus overlap = 56 artifacts processed, 0 docling missing),
+  `negative_controls=4 pass=4 fail=0`, and ZERO
+  `wrapped_refno_unmatched` / ZERO `ingrid_continuation_suspect` across
+  the whole sweep — no false-positive noise anywhere. Known-bad ground
+  truth confirmed: `1ba8010b` u6c:bbd → new row_key m4u (matching the
+  202608 twin's shape), `5d37b6bc` u6c:0vf → l1b, `1497e9cd` both nodes
+  fold (rko→ctj, not→3d6), `9fd2935a` both nodes fold (990→9f5,
+  rs0→li5) — the bottom-most-remaining reading-order assignment resolves
+  multi-node tables correctly.
+- Old→new row_key pairs for all 53 folds are printed by the harness run
+  (`--all-tier-a` output) — that listing is the repair pass's input.
 
-First actions next session:
-1. Run ONLY the new test file:
-   `PYTHONPATH=/home/kureshii/memogarden-wt-wrapped-refno/providers/
-   docling-extractor /home/kureshii/memogarden/memogarden-api/.venv/bin/
-   python -m pytest /home/kureshii/memogarden-wt-wrapped-refno/providers/
-   docling-extractor/tests/test_row_extractor_wrapped_refno.py -q`
-2. DEBUG BEFORE ANYTHING ELSE: last observed run (mid-thrash, treat with
-   suspicion but verify) reported `7 failed, 10 passed`: failed = happy,
-   payment, rebate+fee, duplicate-nodes, two-nodes, in-grid,
-   api-shape; passed = all guard/negative tests (which pass trivially if
-   tables/anomalies come back empty). Two observed sites:
-   `test_...wrapped_refno.py:308 IndexError` (in-grid test, `out["tables"][0]`
-   — suggests tables EMPTY for that fixture) and `:420 assert
-   detailed["anomalies"]` empty. BUT static re-read of the intact
-   row_extractor.py says the CC fixtures classify as card_ledger (header
-   ["Transaction Date","Post Date","Description","Amount (S$)"] → Path 2:
-   date_idx 0, desc_cols [2], amt_idx 3 — no _NON_LEDGER_HEADER_MARKERS
-   hit) and the happy path SHOULD fold. First probe (3 lines):
-   extract_tables_detailed(_cc_doc(HAPPY_ROWS, nodes=[_loose_ref(
-   REF_NODE_A)]), period="2026-07") → print len(tables), rows, anomalies;
-   then classify_ledger_table verdict for the fixture grid. Suspects
-   ranked: (a) environmental/stale state in that run — the run happened
-   as the thrash began, and exit-120-style weirdness followed it; (b) a
-   real logic bug my re-read missed. Decide from live output, do not
-   assume either.
-3. After green: full provider suite (287+ tests + these 17) with the
-   PYTHONPATH invocation in §Tests; then run the harness (§ below) with
-   default corpus AND `--all-tier-a`; record fold counts here; commit
-   incrementally; heartbeat/deregister awt.
+Extract-half scope COMPLETE. Next (gated, separate pass): Tier-A repair
+execution per the sketch below + Tier B per-row PDF verification.
 
 Deviations from pinned spec (intentional, recorded): (1) `claimed_digits`
 fold-dedup is DOC-level across tables, not per-table — prevents one node
