@@ -599,7 +599,8 @@ def build_parser() -> argparse.ArgumentParser:
 def _fetch_entity_data_ro(core_conn, artifact_uuid: str) -> dict[str, Any] | None:
     row = core_conn.execute(
         """SELECT data FROM entity
-           WHERE uuid = ? AND type = 'Artifact' AND superseded_by IS NULL""",
+           WHERE uuid IN (?, ?)
+             AND type = 'Artifact' AND superseded_by IS NULL""",
         bt.uid_pair(artifact_uuid),
     ).fetchone()
     return bt._parse_json_obj(row["data"]) if row is not None else None
