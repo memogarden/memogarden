@@ -108,6 +108,21 @@ ISSUERS = (
     ("UOB", re.compile(r"\bUOB\b|United Overseas Bank", re.I)),
     ("OCBC", re.compile(r"\bOCBC\b", re.I)),
     ("SP Group", re.compile(r"\bSP\s+(Services|Group)\b", re.I)),
+    # SP consolidated utility bills (water + gas + electricity sections
+    # in one document): the City Energy string is a SECTION brand inside
+    # the bill ("Gas Services by City Energy Pte. Ltd. (as Trustee of
+    # City Energy Trust)"), never the issuer. The SP bill's own identity
+    # markers — the PUB water section, or the account block whose Total
+    # Amount Payable summary follows — sit at/near the bill head, BEFORE
+    # the gas section, so they win _institution's earliest-match rule
+    # (2026-12-11 corpus: SP bills stamped City Energy off the gas
+    # brand). A document carrying ONLY the City Energy phrase (a genuine
+    # standalone City Energy document) matches neither marker and keeps
+    # City Energy.
+    ("SP Services", re.compile(
+        r"water\s+services\s+by\s+public\s+utilities\s+board"
+        r"|account\s+no\.\s*:?\s*\d{9,}"
+        r"(?=[\s\S]{0,6000}\btotal\s+amount\s+payable\b)", re.I)),
     ("Senoko", re.compile(r"\bSenoko\b", re.I)),
     ("Singtel", re.compile(r"\bSingtel\b", re.I)),
     ("StarHub", re.compile(r"\bStarHub\b", re.I)),
@@ -128,18 +143,34 @@ ISSUERS = (
 # Content-only period extraction, normalized to YYYY-MM (the month the
 # document attests to). "as at" anchors statements; range forms take the
 # END month (the bill's closing month). Named groups: _MONTH_RE carries
-# its own capture, so patterns address months/years BY NAME.
+# its own capture, so patterns address months/years BY NAME. Entries are
+# (name, gates, pattern) and run in priority order; a gates tuple holds
+# lowercase substrings (the RULES idiom) of which ANY must be present or
+# the rule is skipped — document-gated patterns can never fire outside
+# their content family.
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun",
            "jul", "aug", "sep", "oct", "nov", "dec")
 _MONTH_RE = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+# Full English month names: the Senoko bill heading spells months out
+# ("BILL NOVEMBER 2026"); _month_num's prefix mapping consumes them.
+_FULL_MONTHS = (r"january|february|march|april|may|june|july|august"
+                r"|september|october|november|december")
+# Gate markers for the Senoko bill-heading period patterns: a Senoko
+# electricity bill always names its species (ELECTRICITY TAX INVOICE)
+# or its issuer account (Senoko Account No / Senoko Energy letterhead).
+# With none present the heading words must not anchor a period — a bank
+# statement can carry "bill <month> <year>" in payment-reminder prose.
+_SENOKO_BILL_GATES = (
+    "electricity tax invoice", "senoko account no", "senoko energy",
+)
 PERIOD_PATTERNS = (
     # "as at 30 Nov 2026" / "as at 30 November 2026"
-    ("as-at", re.compile(
+    ("as-at", None, re.compile(
         r"as at\s+(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE
         + r")\.?\s+(?P<year>\d{4})", re.I)),
     # "Statement Date ... 12 NOV 2021" / "STATEMENT PRINTED ON 20 Mar 2020"
     # (card/credit-line closing stamps — the closing month is the period).
-    ("statement-date", re.compile(
+    ("statement-date", None, re.compile(
         r"(?:statement\s+date|statement\s+printed\s+on)\b[^0-9\n]{0,40}"
         r"(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE + r")\.?\s+(?P<year>\d{4})",
         re.I)),
@@ -149,13 +180,29 @@ PERIOD_PATTERNS = (
     # semantics are bill-specific and would take the coverage END
     # month (SMX2788S 2026-12-08: the renewal letter classified
     # 2027-01, a year past its renewal).
-    ("insurance-start", re.compile(
+    ("insurance-start", None, re.compile(
         r"period\s+of\s+insurance[^\n\d]{0,40}"
         r"(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE
         + r")\.?\s+(?P<year>\d{4})", re.I)),
+    # "## BILL NOVEMBER 2026" (Senoko bill heading, forward word order,
+    # full month names) — the bill month is the month the bill attests
+    # to. Sits ABOVE the generic range-end rule, whose closing-month
+    # semantics otherwise grab the bill's "Contract Period: 28 Oct 2025
+    # - 27 Oct 2027" (LifePower24) line: the 2026-12-11 Senoko corpus
+    # stamped 2027-10 off the contract END (evidence literally
+    # "[range-end: 28 oct 2025 - 27 oct 2027]") — the true anchor is
+    # the heading (the 530564 batch). Gated to Senoko-bill content.
+    ("senoko-bill-heading", _SENOKO_BILL_GATES, re.compile(
+        r"\bbill\s+(?P<mon>" + _FULL_MONTHS
+        + r")\s+(?P<year>20\d{2})\b", re.I)),
+    # Reversed heading word order: "## OCTOBER 2026 BILL" (the 828809
+    # batch). Same gate, same precedence slot as senoko-bill-heading.
+    ("senoko-bill-heading-rev", _SENOKO_BILL_GATES, re.compile(
+        r"\b(?P<mon>" + _FULL_MONTHS
+        + r")\s+(?P<year>20\d{2})\s+bill\b", re.I)),
     # "01 Nov 2026 to 30 Nov 2026" (statement/billing period ranges) —
     # the END month wins.
-    ("range-end", re.compile(
+    ("range-end", None, re.compile(
         r"\d{1,2}\s+(?:" + _MONTH_RE + r")\.?\s+\d{4}\s*(?:to|-|–|—)\s*"
         r"(?P<day>\d{1,2})\s+(?P<mon>" + _MONTH_RE
         + r")\.?\s+(?P<year>\d{4})", re.I)),
@@ -163,7 +210,7 @@ PERIOD_PATTERNS = (
     # periods) — LAST so every statement/bill pattern keeps winning;
     # unlabeled month stamps ("INCOME STATEMENT NOVEMBER 2020") are not
     # clean enough and stay None (honest fallback).
-    ("pay-period", re.compile(
+    ("pay-period", None, re.compile(
         r"pay\s+(?:period|month)\b[^0-9\n]{0,20}(?P<mon>" + _MONTH_RE
         + r")\.?\s+(?P<year>\d{4})", re.I)),
 )
@@ -257,11 +304,16 @@ def _period(text: str) -> tuple:
     """Issue period YYYY-MM from content; returns (period, evidence).
 
     PERIOD_PATTERNS run in priority order (as-at, one-line
-    statement-date, range-end; evidence names which matched). When all
-    three miss, a markdown fallback reassembles statement dates whose
-    label and value the MARKDOWN rendering split across table rows.
+    statement-date, insurance-start, the gated Senoko bill-heading
+    pair, range-end; evidence names which matched) — gated entries
+    require their content markers before they may fire. When every
+    pattern misses, a markdown fallback reassembles statement dates
+    whose label and value the MARKDOWN rendering split across table
+    rows.
     """
-    for name, pat in PERIOD_PATTERNS:
+    for name, gates, pat in PERIOD_PATTERNS:
+        if gates and not any(g in text for g in gates):
+            continue  # gated rule: content markers absent — never fires
         m = pat.search(text)
         if m:
             mm = _month_num(m.group("mon"))

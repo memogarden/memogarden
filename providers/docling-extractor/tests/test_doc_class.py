@@ -99,9 +99,14 @@ class TestConfirmedSample:
         assert r["doc_class"] == "bill"
         assert r["confidence"] == "high"
         assert r["institution"] == "Senoko"
-        assert r["period"] == "2026-10"    # range-end month wins
+        assert r["period"] == "2026-10"    # heading month wins (2026-12-11: gated senoko-bill-heading, above range-end)
 
     def test_sp_services_utility_bill_is_bill_high(self):
+        """2026-12-11 issuer update: an SP bill (Account No. + Total
+        Amount Payable block) classifies institution `SP Services` —
+        the old `SP Group` stamp came from the 'SP Services Ltd'
+        literal, which the SP Services entry now captures at the
+        earlier account-block position."""
         r = classify(
             "MR NG JUN SIANG\n\n## September 2026 Bill\n\n"
             "Account No. 8957965646\n\nTotal Amount Payable: $150.43\n\n"
@@ -109,7 +114,7 @@ class TestConfirmedSample:
         )
         assert r["doc_class"] == "bill"
         assert r["confidence"] == "high"
-        assert r["institution"] == "SP Group"
+        assert r["institution"] == "SP Services"
 
     def test_uob_cashline_is_statement(self):
         """Was confirmed `overview` — its literal 'Statement of Account'
@@ -667,3 +672,127 @@ class TestIncomeIssuerAndInsurancePeriod:
             "| Post Date | Description of Transaction |\n"
         )
         assert r["institution"] == "UOB"
+
+
+class TestSenokoBillHeadingPeriod:
+    """Senoko bill-heading period (2026-12-11 corpus): the range-end
+    rule grabbed the bill's 'Contract Period: 28 Oct 2025 - 27 Oct 2027'
+    line (the LifePower24 contract) and stamped 2027-10 — evidence
+    literally 'period: 2027-10 [range-end: 28 oct 2025 - 27 oct 2027]'.
+    The TRUE anchor is the bill heading month: 'BILL NOVEMBER 2026'
+    (the 530564 batch) or the reversed 'OCTOBER 2026 BILL' (the 828809
+    batch). The heading patterns are gated to Senoko-bill content and
+    sit ABOVE range-end in PERIOD_PATTERNS — bank statements can never
+    fire them."""
+
+    def _senoko_bill(self, heading: str) -> str:
+        return (
+            "Senoko Energy\n\n## ELECTRICITY TAX INVOICE\n\n"
+            "MR NG JUN SIANG 37 PUNGGOL FIELD SINGAPORE\n\n"
+            f"{heading}\n\n"
+            "Senoko Account No 5305641234\n\n"
+            "Contract Period: 28 Oct 2025 - 27 Oct 2027\n\n"
+            "Billing Period 14 Oct 2026 to 13 Nov 2026\n\n"
+            "TOTAL DUE (SGD) $82.02\n\nInvoice No. INV0005305641\n\n"
+            "Summary of Charges\n\nTax Invoice Grand Total $82.02\n"
+        )
+
+    def test_forward_heading_beats_contract_and_billing_period(self):
+        """'BILL NOVEMBER 2026' wins over BOTH ranges present — the
+        contract-period decoy (the old 2027-10 stamp) and the billing
+        period range."""
+        r = classify(self._senoko_bill("## BILL NOVEMBER 2026"))
+        assert r["doc_class"] == "bill"
+        assert r["institution"] == "Senoko"
+        assert r["period"] == "2026-11"
+        assert "senoko-bill-heading: bill november 2026" in r["evidence"][-1]
+
+    def test_reversed_heading_beats_contract_period(self):
+        """Reversed word order ('OCTOBER 2026 BILL', the 828809 shape) —
+        same precedence slot, same decoy ignored."""
+        r = classify(self._senoko_bill("## OCTOBER 2026 BILL"))
+        assert r["period"] == "2026-10"
+        assert "senoko-bill-heading-rev" in r["evidence"][-1]
+
+    def test_gate_required_heading_words_in_statement_never_fire(self):
+        """The gates are load-bearing: a UOB statement that merely
+        carries the heading words in payment prose (no Senoko markers)
+        keeps its honest period — the bill-heading patterns may never
+        fire on bank statements."""
+        r = classify(
+            "UOB\n\nMR NG JUN SIANG\n\n## Credit Card(s) Statement\n\n"
+            "| Post Date | Trans Date | Description of Transaction "
+            "| Transaction Amount SGD |\n"
+            "| 15 OCT | 15 OCT | PREVIOUS BALANCE | 1,635.06 |\n\n"
+            "settle your bill december 2026 by the due date\n"
+        )
+        assert r["doc_class"] == "statement"
+        assert r["period"] is None
+
+    def test_range_end_still_owns_headingless_senoko_bills(self):
+        """Without a bill heading, the Senoko bill keeps the range-end
+        month (the billing period's closing month) — the chain below
+        the heading slot is untouched."""
+        r = classify(
+            "Senoko Energy\n\n## ELECTRICITY TAX INVOICE\n\n"
+            "Billing Period 14 Sep 2026 to 1 Oct 2026\n\n"
+            "Total Amount Due $82.02\n\nInvoice No. INV0006714982\n"
+        )
+        assert r["period"] == "2026-10"
+        assert "range-end" in r["evidence"][-1]
+
+
+class TestSPServicesIssuer:
+    """SP consolidated utility bills (2026-12-11 corpus): one SP bill
+    carries water (PUB) + gas + electricity sections; the gas section is
+    branded 'Gas Services by City Energy Pte. Ltd. (as Trustee of City
+    Energy Trust)'. The City Energy match must never win the issuer of
+    an SP bill — the bill's own markers (PUB water section, or the
+    account block whose Total Amount Payable summary follows) sit at/
+    near the bill head and win _institution's earliest-match rule. A
+    standalone City Energy document keeps City Energy."""
+
+    def _sp_bill(self, *, with_water: bool = True) -> str:
+        head = (
+            "## December 2026 Bill\n\nAccount No. 8957965646\n\n"
+            "Billing Period 14 Nov 2026 to 13 Dec 2026\n\n"
+        )
+        water = (
+            "Water Services by Public Utilities Board\n\n"
+            "Water Charges 42.10\n\n"
+        ) if with_water else ""
+        gas = (
+            "Gas Services by City Energy Pte. Ltd. "
+            "(as Trustee of City Energy Trust)\n\n"
+            "Gas Charges 18.90\n\n"
+        )
+        return head + water + gas + "Total Amount Payable: $61.00\n"
+
+    def test_sp_consolidated_bill_institution_is_sp_services(self):
+        """The corpus shape: PUB water + City-Energy-branded gas in one
+        SP bill — institution SP Services; City Energy stays a section
+        brand; the period keeps the billing-period range-end month."""
+        r = classify(self._sp_bill())
+        assert r["doc_class"] == "bill"
+        assert r["institution"] == "SP Services"
+        assert r["period"] == "2026-12"
+
+    def test_sp_bill_without_water_section_still_sp_services(self):
+        """An SP bill whose water section is absent (electricity+gas
+        month) — the account block + Total Amount Payable combo
+        identifies it before the gas section's City Energy brand."""
+        r = classify(self._sp_bill(with_water=False))
+        assert r["institution"] == "SP Services"
+
+    def test_city_energy_phrase_alone_keeps_city_energy(self):
+        """A standalone City Energy document (only the phrase — no PUB
+        water section, no SP account+payable block) keeps City Energy:
+        neither SP marker fires there."""
+        r = classify(
+            "City Energy Pte. Ltd.\n\n## Gas Bill\n\n"
+            "Customer: NG JUN SIANG\n\nInvoice No. CE20261201\n\n"
+            "Gas supply for December 2026\n\nTotal Amount Due: $25.40\n\n"
+            "Payment Due: 28 Dec 2026\n"
+        )
+        assert r["doc_class"] == "bill"
+        assert r["institution"] == "City Energy"
