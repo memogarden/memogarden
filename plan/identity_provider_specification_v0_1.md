@@ -2,7 +2,7 @@
 
 **Version:** 0.1
 **Status:** RATIFIED 2026-12-09 — all v1 decisions ruled via operator review rounds; Phase 1 unblocked (v1.1 items retain provisional markers)
-**Last Updated:** 2026-12-09
+**Last Updated:** 2026-12-12
 **Classification:** Design-of-record specification (no RFC number consumed -- per 2026-12-08 ruling: "processes ride RFCs as specs; RFC numbers only for genuine designs")
 **Related:** RFC-010 (Agent Identity & Attribution), RFC-011 (Scopes, Grants & Access -- explicitly out of IdP v1 token scope), RFC-015 (Operator Console & CLI -- Core password path retires last)
 **Implementation Repo:** `memogarden/memogarden-idp` (`~/memogarden/memogarden-idp/`, scaffold on `main`, typecheck green)
@@ -46,6 +46,7 @@ agent and provider architecture intact.
 | 10 | Email collection (12-08 review round) | Contact email collected at registration, stored unverified; verification/sending deferred (see §13 #9). |
 | 11 | Password KDF (2026-12-09) | v1 = native PBKDF2-SHA256 600k; Argon2id deferred to v1.1 via PHC lazy rehash (see §13 #5). |
 | 12 | Managed subdomains (2026-12-09) | `<username>.memogarden.net` is the DEFAULT per-user trust anchor — pre-verified by construction, auto-claimed at registration, no TXT / no expiry; custom domains (§9.1 TXT + 90d re-verify) become opt-in. Operator = first user: managed `ngjunsiang.memogarden.net` + custom `ngjunsiang.me`. See §9.3. |
+| 13 | KDF amendment (2026-12-12) | Edge runtime caps PBKDF2 at 100k iterations (600k throws — captured verbatim in prod). **Ruling A: PBKDF2-SHA256-100k + SESSION_PEPPER password pepper** (`$pbkdf2-sha256-pep1$` PHC) — the pepper defeats leaked-DB cracking, stronger than bare-600k against the stated threat. Supersedes the 600k part of ruling #11; Argon2id v1.1 path unchanged. See §5.2. |
 
 All v1 decisions were ruled via 2026-12-08/09 operator review rounds; this
 document is the design of record. Remaining `provisional(...)` markers denote
@@ -142,12 +143,20 @@ signing keys and peppers stay in Wrangler secrets, never in D1 or git.
 
 ### 5.2 Password hashing and policy
 
-- **Default KDF (ratified 2026-12-09, simplicity ruling):** WebCrypto-native
-  **PBKDF2-SHA256, 600,000 iterations** (OWASP's listed setting; matches the
-  shipping defaults of large IdPs — authentik runs PBKDF2 at ~1M iterations,
-  Auth0/Supabase run non-memory-hard bcrypt). Zero dependencies, no WASM
-  loading risk in the Workers sandbox, ~100–300 ms CPU per check on Workers
-  Paid. Stored in PHC format (`$pbkdf2$...`).
+- **Default KDF (amended 2026-12-12, ruling A — supersedes the 600k part of
+  the 2026-12-09 ruling):** WebCrypto-native **PBKDF2-SHA256, 100,000
+  iterations + password PEPPER**. Discovery during the production flip: the
+  deployed edge runtime hard-caps PBKDF2 at 100,000 iterations (throws
+  `Pbkdf2 failed: iteration counts above 100000 are not supported` above it —
+  captured verbatim via `wrangler tail`; local miniflare workerd allows 600k,
+  which is why the test suite never caught it). Ruling A: the password is
+  first HMAC-SHA256'd with SESSION_PEPPER (a CF secret never stored in D1)
+  before hashing — against leaked-DB offline cracking (the threat the bare
+  600k posture targeted) the pepper DEFEATS the attack rather than slowing
+  it, since the attacker needs the secret too. PHC tag
+  `$pbkdf2-sha256-pep1`; the bare `$pbkdf2-sha256` tag remains verify-only
+  and upgrades via the lazy-rehash seam. Zero dependencies, no WASM, well
+  within Workers Paid CPU. Stored in PHC format (`$pbkdf2$...`).
 - **Argon2id upgrade path (v1.1, `provisional(2026-12-09):`):** memory-hard
   KDFs resist GPU/ASIC offline cracking ~1–2 orders of magnitude better than
   PBKDF2; Keycloak 25/26 made Argon2id (7 MB) their non-FIPS default. When
@@ -522,7 +531,7 @@ is not blocked; ratify or amend during operator review.
 | 2 | Recovery-code count & format | **RATIFIED 12-09 (AUQ):** 10 single-use codes, 64-bit entropy each (`XXXX-XXXX-XXXX-XXXX` Crockford Base32). |
 | 3 | Invite code expiry | **RATIFIED 12-09 (AUQ):** 14d default at mint time (max 30d). |
 | 4 | Audit / security log retention | **RATIFIED 12-09 (AUQ):** 90d in D1 `audit_events` (daily Cron prune); Workers Logs per CF Paid default. |
-| 5 | Password KDF parameters | **RATIFIED 12-09 (operator, simplicity ruling):** v1 = native WebCrypto PBKDF2-SHA256 `600,000` iterations (PHC-stored). Argon2id WASM (`m=19456 KiB, t=2, p=1`, Workers-adapted package) deferred to v1.1 hardening via transparent lazy rehash on next login — `provisional(2026-12-09):` v1.1 acceptance = Phase 1 live accounts exist + benchmark <150 ms CPU. |
+| 5 | Password KDF parameters | **RATIFIED 12-09; AMENDED 2026-12-12 (ruling A):** v1 = native WebCrypto PBKDF2-SHA256 **`100,000` iterations + SESSION_PEPPER password pepper** (`$pbkdf2-sha256-pep1$` PHC-stored) — the edge runtime caps PBKDF2 at 100k (600k throws, captured verbatim in prod; see §5.2). Argon2id WASM (`m=19456 KiB, t=2, p=1`, Workers-adapted package) deferred to v1.1 hardening via transparent lazy rehash on next login — `provisional(2026-12-09):` v1.1 acceptance = Phase 1 live accounts exist + benchmark <150 ms CPU. |
 | 6 | Password policy floor | **RATIFIED 12-09 (AUQ):** min 12 / max 128 UTF-8 chars, no composition rules. |
 | 7 | Step-up re-auth freshness window | **RATIFIED 12-09 (AUQ):** 10 minutes after fresh password or TOTP verification. |
 | 8 | App refresh-token lifetime ceiling | **RATIFIED 12-09 (AUQ):** 30d rolling / 90d absolute (matching IdP session; device refresh tokens remain strictly 90d absolute). |
