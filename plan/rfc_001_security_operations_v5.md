@@ -6,6 +6,16 @@
 **Created:** 2025-01-09
 **Last Updated:** 2026-11-21
 
+> **Amendment (2026-12-13, RFC-019).** `provisional(2026-12-13):` The
+> "JWT-gated" gate language on identity/authority writes (§4.1 `grants`
+> field, §4.3, and the grants issuance references) re-anchors to
+> "operator-role credential, any format" — RFC-019 revokes the
+> operator-via-JWT-only / agent-via-API-key-only split; credential
+> format ⊥ actor type, attribution follows the binding. The invariant
+> substance (operator-issued grants, never minted at auth time;
+> credentials cannot manage credentials) is unchanged; today's endpoints
+> remain JWT-implemented. See `plan/rfc_019_authn_authz_v0_1.md` §2, §14.
+
 ## Abstract
 
 This RFC specifies the security architecture and operational design for MemoGarden across three deployment profiles: device (dedicated hardware), system (shared server), and personal (desktop/laptop). The **system profile is the default target**; device profile adds a watchdog layer for always-on operation. Each profile makes different assumptions about hardware access, resource priority, and security requirements while sharing a common core architecture.
@@ -262,7 +272,7 @@ RESERVED HEADROOM for future resource-level capability needs. The v4 use of
 
 ### 4.3 Time-Limited Grants
 
-Grants authorize entering scopes and may carry expiration; they are linked to the key (and its bound Agent per RFC-010), surviving key rotation. Specification of record: RFC-011 §4.3/§6 — operator-issued, JWT-gated, never minted at auth time.
+Grants authorize entering scopes and may carry expiration; they are linked to the key (and its bound Agent per RFC-010), surviving key rotation. Specification of record: RFC-011 §4.3/§6 — operator-issued, JWT-gated *(gate language re-anchored 2026-12-13 by RFC-019 to "operator-role credential, any format" — see the amendment note at the top of this document; `provisional(2026-12-13):`)*, never minted at auth time.
 
 ### 4.4 Multi-Operator Authorization (System Profile)
 

@@ -7,6 +7,17 @@
 
 ---
 
+> **Amendment (2026-12-13, RFC-019).** `provisional(2026-12-13):` G4
+> ("agents authenticate exactly as today; no new credential formats")
+> retires — RFC-019 revokes the operator-via-JWT-only /
+> agent-via-API-key-only split; credential format ⊥ actor type, and
+> attribution follows the binding. INV-1/INV-2's "JWT-gated" gate
+> language re-anchors to "operator-role credential, any format"
+> (today's endpoints remain JWT-implemented; the format is not the
+> rule). The §2 issuance principle ("identity is issued, never assumed")
+> and INV-2 through INV-7 are explicitly preserved unchanged. See
+> `plan/rfc_019_authn_authz_v0_1.md` §1.2, §2, §14.
+
 ## Abstract
 
 This RFC specifies **Agent Identity** for MemoGarden: how AI agents obtain
@@ -100,6 +111,8 @@ created only by explicit operator action — never as a side effect of
 authentication or any other operation
 **G4. Zero new transport:** agents authenticate exactly as today
 (`X-API-Key`); no login flows, no new credential formats
+*(retired 2026-12-13 by RFC-019 — see the amendment note at the top of
+this document; `provisional(2026-12-13):`)*
 **G5. Honest unbound state:** keys without agents are a first-class,
 queryable condition — not an error to be silently auto-fixed
 **G6. Attribution, not authorization:** agent identity partitions the audit
@@ -483,7 +496,10 @@ ground truth. Provenance stops being a self-report.
 
 ## 8. Behavioral Invariants
 
-Implementation may vary; these must not.
+Implementation may vary; these must not. *(Gate language note,
+2026-12-13: INV-1/INV-2's "JWT-gated" re-anchors to "operator-role
+credential, any format" per RFC-019 — see the amendment note at the top
+of this document; `provisional(2026-12-13):` INV-2–7 unchanged.)*
 
 **INV-1. Read-only authentication.** No request, authenticated or not,
 ever creates or modifies an identity row (`entity` type Agent/ApiKey,

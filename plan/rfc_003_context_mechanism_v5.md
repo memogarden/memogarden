@@ -5,6 +5,13 @@
 **Date:** 2026-11-21 (status line; design 2026-11-09)  
 **Supersedes:** RFC-003 v4
 
+> **Amendment (2026-12-13, RFC-019).** `provisional(2026-12-13):` The
+> INV-11b parenthetical "(operator-issued, JWT-gated; RFC-011 §4.3)"
+> re-anchors to "(operator-issued; operator-role credential, any format;
+> RFC-011 §4.3)" — RFC-019 revokes the credential-format/actor split;
+> grant issuance remains operator-gated and never minted at auth time.
+> See `plan/rfc_019_authn_authz_v0_1.md` §2, §14.
+
 > **Implementation status (2026-11-21).** The v5 invariants are the
 > operative spec — migrations and handlers cite them by number. Shipped:
 > ContextFrame with singular `active_scope` (INV-11a atomic switch),
@@ -220,7 +227,7 @@ Scope activation is EXPLICIT via `enter` and `leave` verbs:
 A principal is in AT MOST ONE scope at any moment. Scopes do NOT co-activate. `enter` while already inside a scope is an ATOMIC SWITCH: implicit `leave` of the current scope followed by `enter` of the target, logged as a single `scope_switch` action. (The v4 `focus` verb is retired: with one active scope, primary = active. Implementations keep `focus` as a deprecated no-op alias during the migration window.)
 
 **INV-11b: Grant-Gated Entry**  
-`enter` requires the principal to hold a GRANT on the target scope (operator-issued, JWT-gated; RFC-011 §4.3). Denied entries are audited (Action fact, result = failure). Access to a scope's items requires ACTIVE membership — holding a grant without entering authorizes nothing (RFC-011 §4.5). Every transition (enter, leave, switch, denial) emits an Action fact: transitions are security-relevant, not advisory.
+`enter` requires the principal to hold a GRANT on the target scope (operator-issued, JWT-gated *(gate language re-anchored 2026-12-13 by RFC-019 to "operator-role credential, any format" — see the amendment note at the top of this document; `provisional(2026-12-13):`)*; RFC-011 §4.3). Denied entries are audited (Action fact, result = failure). Access to a scope's items requires ACTIVE membership — holding a grant without entering authorizes nothing (RFC-011 §4.5). Every transition (enter, leave, switch, denial) emits an Action fact: transitions are security-relevant, not advisory.
 
 **INV-11c: Implied Activation**  
 Initial active scope is implied when the principal has exactly one available:

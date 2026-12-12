@@ -5,6 +5,20 @@
 
 ---
 
+> **Amendment (2026-12-13, RFC-019).** `provisional(2026-12-13):` The
+> operator password is the DAILY operator path in localhost mode only
+> (`identity = none`). In IdP mode (`identity = accounts.memogarden.net`)
+> the password is the offline-pairing + break-glass path only — box-console
+> pairing (RFC-019 §3.4) and `memogarden auth reset-password` (RFC-019
+> §6.5); daily IdP-mode authentication rides the IdP (RFC 8628 device flow
+> / authorization code + PKCE, RFC-019 §5). This revises the IdP spec's
+> "Core password path retires last" sequencing — otherwise IdP-mode
+> instances would have no offline bootstrap. The RFC's "JWT-only" gating
+> language (§2.1, §3.1, §3.3, §5.2, §6 #4) re-anchors to
+> "operator-role credential, any format" per RFC-019 §2 (format ⊥ actor
+> type; today's endpoints remain JWT-implemented). See
+> `plan/rfc_019_authn_authz_v0_1.md` §14.
+
 ## 1. Problem
 
 Every operator-governed surface is JWT-only by design — identity issuance (RFC-010 INV-1), grants (RFC-011 SG-4), scope minting (D1 `scope_mint_denied`), provider scope-policy ("boundary configuration is operator-governed") — while the only human transports are raw `curl` with a hand-minted JWT and three pre-RFC-010 Flask pages (login, api-keys, agents). The CLI is structurally API-key-only (`AuthManager` hard-codes `api_key`; keys as Bearer are rejected by design), so it cannot carry the operator role at all. Grants have no UI anywhere; providers, accounts, run history, occurrence review, and the Action audit have no human surface; the admin password cannot be changed (no endpoint exists); run history has no read endpoint (`provider_runs` is internal).
@@ -100,6 +114,11 @@ mark-occurred sets `occurred_at` (RFC-014 §6.1); there is no dismissal path for
 Verb-first `memogarden <verb> <noun>` per the accepted grammar. `register` stays the shared mint verb; `list/show/verify/run/remove` extend their account usage; `edit` is added for PATCH semantics; bare verbs are reserved for the session/auth family (consistent with install-cli.sh routing: bare verb → server lifecycle, verb+noun → client — `run providers` cannot collide with bare `run`).
 
 ### 5.1 Tier 0 — session path (the unblocker)
+
+*(Amended 2026-12-13 by RFC-019: the password session path below is the
+DAILY path in localhost mode only; in IdP mode daily authn rides the
+IdP device flow — see the amendment note at the top of this document.
+`provisional(2026-12-13):`)*
 
 `AuthManager` gains `"jwt"` transport (`Authorization: Bearer`, RFC-001-aligned: keys stay X-API-Key-only). Session custody follows issuance: JWT stored 0600 at `~/.config/memogarden/operator-session.json` (`{url, access_token, expires_at}`), `MEMOGARDEN_JWT` env override. Each verb declares its required credential class; governed verbs fail fast with "requires `memogarden login`" — no lazy minting (RFC-010 invariant).
 

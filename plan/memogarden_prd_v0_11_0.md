@@ -6,6 +6,15 @@
 
 ---
 
+> **Amendment (2026-12-13, RFC-019).** `provisional(2026-12-13):` The
+> Access Control section's "Grants are operator-issued, JWT-gated"
+> re-anchors to "operator-issued via an operator-role credential, any
+> format" — RFC-019 revokes the operator-via-JWT-only /
+> agent-via-API-key-only split (credential format ⊥ actor type;
+> attribution follows the binding). Grant substance (operator-issued,
+> never minted at auth time, optionally time-limited) is unchanged. See
+> `plan/rfc_019_authn_authz_v0_1.md` §2, §14.
+
 ## Overview
 
 MemoGarden is a personal information management system designed as a data substrate for human-AI collaboration. It provides an "immortal" system that can run indefinitely on resource-constrained hardware while maintaining usefulness over decades.
@@ -642,7 +651,10 @@ class EncryptionConfig:
 
 - Scopes are access boundaries: entering a scope requires a grant, and
   access to a scope's items requires active membership (attention-gated)
-- Grants are operator-issued, JWT-gated, optionally time-limited
+- Grants are operator-issued, JWT-gated *(gate language re-anchored
+  2026-12-13 by RFC-019 to "operator-role credential, any format" — see
+  the amendment note at the top of this document;
+  `provisional(2026-12-13):`)*, optionally time-limited
 - Unscoped items are the global space, accessible to every authenticated
   principal; the operator's own keys always see everything
 - Full specification in RFC-011 (Scopes, Grants, and Attention-Gated Access)

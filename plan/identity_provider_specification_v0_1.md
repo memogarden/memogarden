@@ -9,6 +9,32 @@
 
 ---
 
+> **Amendment (2026-12-13, RFC-019).** `provisional(2026-12-13):` Four
+> pins and one revision from `plan/rfc_019_authn_authz_v0_1.md`
+> (pointers at the pinned sections below):
+>
+> 1. **§8.3** — the device→Agent binding is THE app-enrollment path in
+>    IdP mode (RFC-019 §6): the shared builtin device client runs the
+>    flow, the operator's step-up-protected approval at `/link` is the
+>    consent gesture, and Core's JWT-gated `enroll-app` atomically mints
+>    Agent + capability-scoped key + binding.
+> 2. **§9.2** — the cookie `Domain` invariant (RFC-019 §8, **Ruled**)
+>    pins here: the `Domain` attribute may reach only up to the user's
+>    own registrable domain; **NEVER `Domain=memogarden.net`** (the zone
+>    is multi-user); host-only cookies on managed subdomains
+>    (`<user>.memogarden.net`) and `*.localhost` / `*.memogarden.localhost`.
+> 3. **§9.3** — the reserved-subdomain list gains RFC-019's additions
+>    (extended in the list below, attributed to RFC-019).
+> 4. **§5.4** — "Core `Agent` and `ApiKey` issuance remain strictly
+>    operator-JWT-gated" re-anchors to "operator-role credential, any
+>    format, or operator-approved enrollment" per RFC-019 §2/§6 (RFC-010
+>    INV-1's purpose — issuance never happens silently — stands).
+>
+> Also revised: "RFC-015 Core password path retires last" (the Related
+> header line above and §1.2 ruling #5) — under RFC-019 the password is
+> the DAILY path in localhost mode only; in IdP mode it is the
+> offline-pairing + break-glass path only (RFC-019 §14).
+
 ## 1. Goals
 
 This document specifies MemoGarden's self-hosted OpenID Connect (OIDC) identity
@@ -38,7 +64,7 @@ agent and provider architecture intact.
 | 2 | Product model | Own-memogarden identity layer for <=100 friends/family; not cross-user instance access (no sharing model exists). |
 | 3 | Client trust | Private clients only in v1: each OIDC client belongs to one account; only its owner may authenticate to it. |
 | 4 | CF Access end state | Migrate all 5 apps one at a time, then retire Cloudflare Access entirely. |
-| 5 | Credentials | IdP is authoritative (single credential store). Core `users` rows become resource-side records (`sub <-> users.id`). RFC-015 Core password path retires last. |
+| 5 | Credentials | IdP is authoritative (single credential store). Core `users` rows become resource-side records (`sub <-> users.id`). RFC-015 Core password path retires last. *(Revised 2026-12-13 by RFC-019: password = DAILY path in localhost mode only; IdP mode = offline-pairing + break-glass only — see the amendment note at the top of this document; `provisional(2026-12-13):`)* |
 | 6 | Registration | Single-use invite codes + break-glass recovery codes. Zero email infrastructure in v1 (CF Email Service deferred). |
 | 7 | Lifetimes & step-up | IdP session 30d rolling / 90d absolute; access token 15m; ID token ~5m; rotating refresh tokens with reuse detection (family revocation); device refresh tokens 90d absolute; step-up re-auth on 5 privileged actions. |
 | 8 | MFA & abuse control | Optional per-account TOTP at launch + Cloudflare Turnstile on signup/login/invite-redeem; schema passkey-ready, passkeys deferred; recovery codes as break-glass. |
@@ -325,6 +351,13 @@ All five high-privilege operations require a fresh password or TOTP check
   a pre-minted Core `Agent` entity (`core_<uuid>`) owned by the same user, so
   device-token requests carry RFC-010 `actor_type: "agent"` attribution. The
   IdP never mints Core entities (preserving RFC-010 INV-1).
+- **Enrollment path (RFC-019 §6; `provisional(2026-12-13):`):** in IdP mode
+  this device→Agent binding IS the app-enrollment path — the shared builtin
+  device client runs the flow, the step-up-protected approval at `/link` is
+  the operator's consent gesture, and Core's JWT-gated `enroll-app`
+  atomically mints the app's Agent entity + capability-scoped api key +
+  binding (RFC-019 §6.1). See the amendment note at the top of this
+  document.
 
 ## 9. Custom domains & clients
 
@@ -357,6 +390,14 @@ All five high-privilege operations require a fresh password or TOTP check
   `session.account_id === client.owner_account_id`. No other IdP account can
   obtain a code or token for another user's client. Revisit only when
   MemoGarden introduces cross-user sharing.
+- **Cookie `Domain` invariant (RFC-019 §8; Ruled 2026-12-13):** every cookie
+  the platform or an app sets keeps the `Domain` attribute within the user's
+  OWN registrable domain (custom domains may share one cookie across that
+  user's apps); **NEVER `Domain=memogarden.net`** — the zone is multi-user and
+  an apex cookie leaks across every user's managed subdomain; host-only
+  cookies on managed subdomains (`<user>.memogarden.net`) and on `*.localhost`
+  / `*.memogarden.localhost`. See the amendment note at the top of this
+  document.
 
 ### 9.3 Managed subdomains (default trust anchor, ratified 2026-12-09)
 
@@ -386,7 +427,11 @@ convention until the feature slice lands):
   `admin`, `accounts`, `api`, `mail`, `mx`, `smtp`, `imap`, `pop3`, `ns1`,
   `ns2`, `cdn`, `status`, `blog`, `docs`, `help`, `support`, `app`, `apps`,
   `auth`, `id`, `sso`, `login`, `staging`, `dev`, `vpn`, `git`, `test`,
-  `autodiscover`, `autoconfig`, `schemas` — plus any name matching an explicit
+  `autodiscover`, `autoconfig`, `schemas` — plus the RFC-019 additions
+  (`provisional(2026-12-13):`): `wpad`, `webmail`, `ftp`, `sftp`, `ssh`,
+  `ntp`, `time`, `oauth`, `oidc`, `token`, `static`, `assets`, `cache`,
+  `db`, `sql`, `ci`, `build`, `gw`, `gateway`, `home`, `lan`, `cloud`,
+  `remote`, `monitor`, `ns`, `rss`, `feed` — plus any name matching an explicit
   DNS record on the zone (explicit records shadow the wildcard).
 - Handle charset = DNS labels (RFC 1035): `[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?`,
   ≤63 chars, no dots.

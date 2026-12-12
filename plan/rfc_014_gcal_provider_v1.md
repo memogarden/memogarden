@@ -5,6 +5,13 @@
 
 ---
 
+> **Amendment (2026-12-13, RFC-019).** `provisional(2026-12-13):` §6.2's
+> "Operator JWT" authz row re-anchors to "operator-role credential, any
+> format" — RFC-019 revokes the credential-format/actor split; the
+> policy itself (operator + agent-bound keys may mark occurred, unbound
+> keys 403; belief revision never automatic) is unchanged. See
+> `plan/rfc_019_authn_authz_v0_1.md` §2.
+
 ## 1. Summary
 
 A Google Calendar read-only ingestion provider (`gcal`) that mirrors each concrete calendar event into a **Core Event entity** (mutable belief — the schedule as the user believes it), and creates Soil facts only when a review action marks an event as occurred. The provider extends the runtime contract so providers can yield **entity upserts** — gcal is the first Core-writing provider, and the contract extension is designed so future Core-writing providers inherit it.
@@ -135,7 +142,9 @@ The belief-revision action. Never automatic; date passage does nothing (D3).
 
 ### 6.2 Authz
 
-- **Operator JWT** — always allowed (belief revision is a human-judgment action by default).
+- **Operator JWT** *(row label re-anchored 2026-12-13 by RFC-019 to
+  "operator-role credential, any format" — see the amendment note at the
+  top of this document; `provisional(2026-12-13):`)* — always allowed (belief revision is a human-judgment action by default).
 - **Agent-bound API key** (RFC-010: key with `agent_entity_id` set) — allowed; marking is attributable.
 - **Unbound API key** — 403 (unbound keys share the username frame, not separate principals — RFC-010 invariant).
 - Every marking writes an **Action fact** (actor = operator or agent entity, target event, `occurred_at`) — full audit.

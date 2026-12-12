@@ -11,6 +11,22 @@ review vocabulary), RFC-012 (provider accounts), memogarden-idp
 
 ---
 
+> **Amendment (2026-12-13, RFC-019).** `provisional(2026-12-13):` The
+> consent surface is split by identity mode. In IdP mode
+> (`identity = accounts.memogarden.net`), RFC-019 §6 makes the JWT-gated
+> enrollment call the protocol's interface there: the operator's consent
+> gesture IS the IdP device-flow approval (step-up protected), the app
+> never ferries manual credentials, and the manual-credential friction
+> R6's break-glass framing guarded against is dissolved in that mode.
+> This RFC's console-registration-approval flow (§6 review card) remains
+> the enrollment surface for localhost mode (`identity = none`). The
+> principles carry forward unchanged: R1 (consent required), R3
+> (approval mints the key, grants-scoped), R4 (URL-addressed instance);
+> R6's break-glass role is recast accordingly. See
+> `plan/rfc_019_authn_authz_v0_1.md` §6.0 and §14. Body text below is
+> preserved as drafted (§11's break-glass framing reads as the
+> localhost-mode path under this amendment).
+
 ## 1. Summary
 
 Linking an app to a MemoGarden instance becomes an **operator-consented

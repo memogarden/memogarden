@@ -7,6 +7,14 @@ all §6 items settled (item 1 settled 2026-11-26 — INHERIT, see footer).
 **Amends:** RFC-011 v1.3 (Scopes, Grants, and Attention-Gated Access)
 **Related:** `rfc_011_implementation.md` (progress tracker), RFC-010 v1.2 (Agent Identity), RFC-001 v5 §4.4 (multi-operator, orthogonal)
 
+> **Amendment (2026-12-13, RFC-019).** `provisional(2026-12-13):` SG-11
+> sovereignty statements phrased as "JWT sees/bypasses everything" (§2
+> predicate comment, §6 item 5's "non-sovereign JWT", §6 item 6 "JWT
+> sees everything") re-anchor to "operator-role credential (any
+> format)" — RFC-019 revokes the credential-format/actor split; the
+> sovereignty scope itself is unchanged. See
+> `plan/rfc_019_authn_authz_v0_1.md` §2.
+
 ## 1. Purpose
 
 RFC-011 §10 deferred scope visibility ("no public/secret levels"). This

@@ -5,6 +5,15 @@
 **Author:** JS  
 **Date:** 2026-11-21
 
+> **Amendment (2026-12-13, RFC-019).** `provisional(2026-12-13):` The
+> Grants Management auth line ("JWT only — API keys cannot mint, modify,
+> or revoke grants") re-anchors to "operator-role credential, any
+> format" — RFC-019 revokes the credential-format/actor split; the
+> invariant substance (agent-bound keys cannot manage credentials or
+> grants; issuance is operator-gated, never implicit) is unchanged, and
+> today's endpoints remain JWT-implemented. See
+> `plan/rfc_019_authn_authz_v0_1.md` §2, §14.
+
 > **v9 coherence alignment.** The three-interface schematic stands as
 > **roadmap**. Interface 3 (Semantic API) is **shipped and canonical** —
 > `POST /mg`, the verb grammar, envelope, audit facts, and grants are the
@@ -960,7 +969,10 @@ GET    /capabilities
 
 **Purpose:** Operator-issued authorization for principals to enter scopes.
 
-**Auth:** JWT only — API keys cannot mint, modify, or revoke grants, including
+**Auth:** JWT only *(gate language re-anchored 2026-12-13 by RFC-019 to
+"operator-role credential, any format" — see the amendment note at the
+top of this document; `provisional(2026-12-13):`)* — API keys cannot mint,
+modify, or revoke grants, including
 their own (RFC-010 issuance invariant).
 
 ```

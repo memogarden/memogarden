@@ -6,6 +6,17 @@
 **Created:** 2026-11-09
 **Depends on:** RFC-003 v5 (Context Mechanism), RFC-001 v5 §4 (Auth), RFC-010 v1.2 (Agent Identity)
 
+> **Amendment (2026-12-13, RFC-019).** `provisional(2026-12-13):` The
+> "JWT-gated" gate language on grant issuance (§4.3, §6, and the SG-4
+> phrasing) re-anchors to "operator-role credential, any format" —
+> RFC-019 revokes the operator-via-JWT-only / agent-via-API-key-only
+> split; credential format ⊥ actor type. The invariant substance
+> (grants operator-issued only, never minted at auth time; agent-bound
+> keys manage nothing) is unchanged; today's endpoints remain
+> JWT-implemented. SG-11's "JWT sees/bypasses" wording re-anchors the
+> same way (as does the visibility addendum's). See
+> `plan/rfc_019_authn_authz_v0_1.md` §2, §14.
+
 ## Abstract
 
 MemoGarden unifies its security model with its attention model. A **Scope** — the
@@ -175,7 +186,10 @@ time is the single source of enforcement truth for v1:
 api_keys.grants  JSON  -- [{scope_uuid, granted_at, expires_at|null}, ...]
 ```
 
-- Grants are **operator-issued only**, via JWT-gated endpoints (§6), honoring the
+- Grants are **operator-issued only**, via JWT-gated endpoints (§6) *(gate
+  language re-anchored 2026-12-13 by RFC-019 to "operator-role credential,
+  any format" — see the amendment note at the top of this document;
+  `provisional(2026-12-13):`)*, honoring the
   RFC-010 user-set invariant: identity and authority changes are never implicit
   in the auth hot path. Request-time validation reads the stored grants; it
   never mints them.
