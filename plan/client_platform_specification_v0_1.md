@@ -740,7 +740,11 @@ an app end-to-end offline-first, zero IdP dependencies).
   credential in this mode = password-derived JWT or BFF session) → approval
   mints → single-show completion. This is the identity=none shape AND the
   break-glass shape for IdP-mode instances; RFC-018 §11's byte-identical
-  break-glass guarantee holds.
+  break-glass guarantee holds. The verbs are served at `/auth/enrollments`
+  on the platform surface (RFC-019 §11.1's served `/auth` lane; §7.3/§10.2's
+  drafted `/api/v1/apps/*` spellings adjusted per P11 — the defensive
+  reservation of `/api` wins), with the legacy `/api/v1/enrollments`
+  blueprint as the byte-identical break-glass twin.
 - Which RFC-018 §6 steps survive per mode: IdP-mode client apps skip the
   pending queue entirely (nothing unauthenticated reaches a mint —
   `enroll-app` is operator-credential-gated); the review moment is the
@@ -825,7 +829,7 @@ paths are flat and reserved; app surfaces live under one reserved prefix.
 | Path | Purpose |
 |---|---|
 | `/mg` | Semantic verb surface (RFC-005) + SSE event stream. Unchanged. |
-| `/auth` | BFF authn: login (password lane in identity=none), IdP callback, logout, `bootstrap` (§11.4). |
+| `/auth` | BFF authn: login (password lane in identity=none), IdP callback, logout, `bootstrap` (§11.4) + `/auth/enrollments` (client-app enrollment: RFC-018 native flow + operator review — §10.3). |
 | `/mcp` | MCP surface (streamable HTTP). OAuth resource server in IdP-mode; api-key lane in identity=none. |
 | `/operator` | Operator console (RFC-015 surface, re-homed; §10.6). |
 | `/-/health` | Instance advertisement (§8.2). |
