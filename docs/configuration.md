@@ -207,6 +207,37 @@ api_v1_prefix = "/api/v1"
 cors_origins = ["http://localhost:3000"]
 ```
 
+#### `[platform]` Section
+
+The unified platform surface (client-platform specification v0.1 §3.1/§8/§11;
+RFC-019 §11) — one origin (:7400 class) serving hosted apps under
+`/apps/<slug>/`, BFF auth (`/auth/session`, `mg_app_session` cookie), and
+instance plumbing (`/-/health`). Guards apply only to the platform listener;
+the legacy lane is unaffected.
+
+```toml
+[platform]
+# Instance identity flag (RFC-019 §3.1): "none" = local password lane only;
+# "accounts.memogarden.net" = IdP lanes (advertised via /-/health; endpoints
+# land with the IdP phase). Advertised by GET /-/health — clients MUST learn
+# it from there rather than assuming.
+identity_mode = "none"
+# Port of the platform listener; requests with this SERVER_PORT get
+# platform-surface treatment (Host allowlist, reserved-path router).
+port = 7400
+# Extra public hostnames the Host allowlist accepts (webapp mode over the
+# tunnel); loopback set {127.0.0.1, localhost, *.memogarden.localhost} is
+# always allowed. Any other Host fails closed (spec §11.3).
+hostnames = []
+# Display name in the /-/health advertisement (default: hostname).
+instance_name = "my-memogarden"
+# Installed-app root: each immediate subdirectory containing
+# memogarden.app.yaml is a hosted app (spec §4).
+apps_dir = "~/.local/share/memogarden/apps"
+```
+
+Environment overrides: `MEMOGARDEN_IDENTITY_MODE`, `MEMOGARDEN_APPS_DIR`.
+
 ---
 
 ## Environment Variable Examples
