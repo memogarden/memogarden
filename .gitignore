@@ -114,6 +114,7 @@ package.json
 test-results/
 mg-project-studio/
 wt/
+.wt/
 
 # Agent/session artifacts
 .playwright-mcp/
