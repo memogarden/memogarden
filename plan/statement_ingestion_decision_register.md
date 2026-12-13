@@ -419,7 +419,7 @@ comments in `soil.sql` corrected in the same slice.
 
 ## Addendum — 2026-12-07 (doc_class v2; issue memogarden#25)
 
-### C1 — doc_class composition tags (amends A2) — PROVISIONAL
+### C1 — doc_class composition tags (amends A2) — RATIFIED 2026-12-13
 
 `mixed` is retired as a stored class value; a consolidated/multi-section
 document is a **composition, not a type**. Planes stay separated: scopes
@@ -466,3 +466,13 @@ inheritance).
   wet), idempotent on `classification.method == "rules-v2"`,
   PRESERVES `classification.review` human verdicts (content unchanged
   → prior review valid). `category` key removed corpus-wide.
+
+**RATIFIED by operator ruling, 2026-12-13 Sunday reconciliation** (automation
+run). Embedded judgment calls affirmed: statement = product-family semantics
+(a month with no movements is still a statement); `category` retirement
+(task-plane intent lives in scopes; item-plane type in doc_class +
+classification tags); rules-v2-only for type classification (kNN rejected
+for type, retained for scope). Evidence at ratification: 391/391 migrated
+2026-12-08 with 0 statement regressions; 5 days in production without
+regression. This register entry is settled — future doc_class changes take
+a NEW entry.
