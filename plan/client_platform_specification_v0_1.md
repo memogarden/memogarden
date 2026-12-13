@@ -184,7 +184,7 @@ Diagram in words:
                          tunnel-forwarded) ]
                           ├─ /apps/<slug>/   static webapp assets
                           ├─ /mg             semantic verbs (RFC-005) + SSE
-                          ├─ /api/v1/apps/*  enroll-app, drain (§10, §7)
+                          │     + /mg/drain  drain protocol (§7)
                           ├─ /mcp            MCP surface
                           ├─ /operator       operator console
                           ├─ /auth           BFF authn
@@ -443,7 +443,7 @@ an open question, owner: operator (§15).
 ### 7.3 Endpoint shape
 
 ```
-POST /api/v1/apps/drain        # api-key gated (X-API-Key); capability: app_drain
+POST /mg/drain                 # api-key gated (X-API-Key); capability: app_drain
 {
   "app_id": "readly",
   "device_label": "framework-laptop",
@@ -494,6 +494,52 @@ Normative:
   Core-side deferral handling beyond the `deferred` status is a non-goal.
 - **provisional(2026-12-13)** — the drain mechanics (batches, remap, resume,
   read-only rule) are accepted-provisional; ratification criteria in §14.
+
+Landed implementation (phase 3, 2026-12-13 — api `semantic.drain`, system
+`EntityOperations.find_by_ref`), the v0.1 semantics of record:
+
+- **Path**: the drafted `/api/v1/apps/*` spelling is adjusted per P11 like
+  §10.3's (the defensive `/api` reservation wins); the endpoint serves at
+  `POST /mg/drain` — the `/mg` path family hosts all three client-app
+  data-plane capabilities (`mg_api` → POST /mg, `sse` → GET /mg/events,
+  `app_drain` → POST /mg/drain), all on the X-API-Key lane. Additive on
+  BOTH surfaces (:7400 and legacy :8600) — the key is the discriminator,
+  not the port.
+- **App-key-only**: the handler rejects JWT/cookie sessions (they skip the
+  capability gate by operator sovereignty) and keys whose
+  `agent_entity_id` binding is missing or not a client-app Agent;
+  `app_id` must match the bound Agent's `data.app_id`.
+- **Mapping of record**: the internal uuid persists as
+  `data.refs.<app_id>` on the minted entity — the `refs.<system>` pattern
+  (`idx_entity_refs_billy` is the in-repo precedent; check-then-insert, no
+  new index, expression index when scale demands). Lookups ride the new
+  type-agnostic `EntityOperations.find_by_ref` (None on absent, loud
+  ValueError on ambiguity = double-mint contract violation, superseded
+  excluded) — type-agnostic because relation-target resolution does not
+  know the target's type. "Core records the mapping" (above) = this
+  refs key; no separate table.
+- **Provenance**: a `data.drain` block (device label, client_created_at,
+  client_updated_at) rides the entity; payload collisions with the
+  drain-owned namespaces (`drain` key, `refs.<app_id>` key) are per-record
+  rejected. Entity row timestamps stay server-side (hash-chain discipline);
+  client timestamps live in the block. No per-batch soil Action facts in
+  v1 — attribution = entity provenance + hash chain + the app's own
+  drain_log.
+- **Amend** = Core edit semantics: payload keys are set-merged onto the
+  current data (absent keys survive; explicit empty `relations` clears);
+  type mismatch vs the minted entity is a protective reject;
+  amend-before-create is a reject (a correct SDK drains in dependency
+  order, so it cannot arise).
+- **Relations** ride in data, remapped (global targets pass through with
+  an existence check; internal targets resolve in-batch-overlay-then-
+  persisted; unresolvable internal target ⇒ the whole record defers and
+  is NOT applied). v1 mints NO `user_relation`/`system_relation` edges —
+  edge minting rides the item-type-handler mechanism (§15 open question /
+  RFC-019 §13) when it lands.
+- **Batch bounds**: ≤1000 records per request (SDK chunks); a non-object
+  record is a wire-shape 400 (per-record statuses cover field/semantic
+  problems); `batch_id` is echoed, not persisted — idempotency keys on
+  internal uuids alone.
 
 ### 7.4 Remap persistence
 
@@ -828,7 +874,7 @@ paths are flat and reserved; app surfaces live under one reserved prefix.
 
 | Path | Purpose |
 |---|---|
-| `/mg` | Semantic verb surface (RFC-005) + SSE event stream. Unchanged. |
+| `/mg` | Semantic verb surface (RFC-005) + SSE event stream + `POST /mg/drain` (drain protocol, §7.3 — landed phase 3; RFC-005 verb semantics untouched). |
 | `/auth` | BFF authn: login (password lane in identity=none), IdP callback, logout, `bootstrap` (§11.4) + `/auth/enrollments` (client-app enrollment: RFC-018 native flow + operator review — §10.3). |
 | `/mcp` | MCP surface (streamable HTTP). OAuth resource server in IdP-mode; api-key lane in identity=none. |
 | `/operator` | Operator console (RFC-015 surface, re-homed; §10.6). |
@@ -982,7 +1028,11 @@ Normative:
 - Landed-code touchpoints this spec amends: `api/enrollments.py` (mint
   branches on `target_class`, §10.5), `api/middleware/console.py`
   (enrollments docstring; console routes gain `/operator` aliases),
-  `api/templates/console_enrollments.html` (class-aware review card).
+  `api/templates/console_enrollments.html` (class-aware review card);
+  phase 3 adds `api/handlers/drain.py` + `api/semantic.py` (POST /mg/drain,
+  §7.3), `api/schemas/drain.py`, `api/middleware/capabilities.py`
+  (`app_drain` route set), and system `EntityOperations.find_by_ref`
+  (type-agnostic external-ref lookup, §7.3 mapping of record).
 
 ### 13.2 What migrates vs what retires, per data class
 
@@ -1138,6 +1188,12 @@ not RSS** — RSS double-counts shared code pages and hides the real picture.
   naming ruling (R13); accepted-provisional defaults carried as
   `provisional(2026-12-13)` with criteria (§14); RFC-019 referenced by name
   pending its merge (§1.4).
+- v0.1 DRAFT, phase-3 landed deltas — 2026-12-13. Drain endpoint landed:
+  §7.3 path adjusted per P11 (POST /mg/drain; the /mg path family hosts
+  the api-key data-plane trio), landed-implementation semantics of record
+  (refs.<app_id> mapping via find_by_ref, amend = set-merge, relations in
+  data remapped — no edge minting v1, batch bounds ≤1000, app-key-only
+  binding checks); §11.1 /mg row + §13 touchpoints annotated.
 - v0.1.1 DRAFT — 2026-12-13. RFC-019 landed; §-references wired (§1.4),
   reserved-path registry reconciled with RFC-019 §11.1, ratification
   registers cross-linked (§14), mDNS advertiser aligned to RFC-019 §10.1.
