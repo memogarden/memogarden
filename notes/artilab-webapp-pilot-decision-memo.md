@@ -99,6 +99,8 @@ amendment should ride the next §13/§11 revision.
   not human engineering norms (operator directive 2026-12-07).
 - The landed client keeps every gated call site in place with
   `GATED(<family>)` markers — no option requires client rework except B
-  (prefix re-point).
+  (prefix re-point). Per-call-site detail (9 sites over the 7 families,
+  with the exact landed degradation behavior of each):
+  `notes/artilab-webapp-pilot-slice-b2.md` §"GATED call-site inventory".
 - memogarden-api/memogarden-system were NOT modified in the pilot; options
   A/B/C all begin with an api-repo session needing your sign-off.
