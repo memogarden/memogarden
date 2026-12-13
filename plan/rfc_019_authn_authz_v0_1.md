@@ -354,6 +354,12 @@ flag); storage details belong to the IdP spec.
   browser themselves); device-code URL fallback when headless. TOTP
   rejected — it is a factor, not a credential.
 
+`provisional(2026-12-13):` MCP serves third-party harnesses; MemoGarden's
+own agents ride the `/mg` CLI surface — context-compact tool formats
+preferred, MCP is the boundary protocol for third-party platforms only.
+The AUI concept (RFC-009 §Core Principle) remains future work, gated on
+the MCP + CLI foundations.
+
 ### 9.4 Bootstrap wizard (round-6 #3, tentatively accepted)
 
 `provisional(2026-12-13):` Try it to know. The wizard is an IdP-mode setup
@@ -478,7 +484,10 @@ Every memogarden app is the same four pieces:
 
 1. **Static bundle** — any UI framework; served by the platform under
    `/apps/<slug>/`.
-2. **App manifest** — slug, name, grant profile, schema version.
+2. **App manifest** — slug, name, grant profile, schema version;
+   item-type handles (launch-from-MG: a MemoGarden item opening in its
+   appropriate app) are a candidate field, mechanism explicitly open —
+   §13.
 3. **Shared platform SDK** — the SDK is expected to expose roughly these
    seams (*suggested*; naming and packaging are the client-platform
    proposal's):
@@ -548,6 +557,7 @@ ratifies it. Nothing in this document is ratified until its row says so.
 | 10 | Break-glass reset | Offline CLI + optional PAM ceremony, no web endpoint (§6.5) — `provisional(2026-12-13):` | First real password reset performed via the CLI path |
 | 11 | LAN outage posture | mDNS + TOFU; plain HTTP + scoped key while the internet is interrupted (§10.4) — `provisional(2026-12-13):` | Phase 9 live-verifies a full offline reconnect |
 | 12 | Whole document | All of the above — `provisional(2026-12-13):` | Implementation lands + ~1–2 months of baked use (status line) |
+| 13 | Item-type handler mechanism | Open (operator 2026-12-13): launching the appropriate app from a MemoGarden item — default item-type handler config (DE filetype-handler pattern) vs manifest-declared handles vs registry; owned by the client-platform proposal. — `provisional(2026-12-13):` | Ruled when: a handler mechanism is chosen and one launch flow works end-to-end. |
 
 ---
 
@@ -560,6 +570,7 @@ ratifies it. Nothing in this document is ratified until its row says so.
 | IdP spec §8.3 | Folds in: Core Agent binding on device approval becomes the enrollment path (§6). |
 | IdP spec §9.2 | The cookie Domain rule (§8) pins there. |
 | RFC-018 | Amended: consent surface split by mode (§6.0) — IdP mode consents through the step-up-protected device-flow approval and the JWT-gated call is the protocol interface there; RFC-018's console-approval flow remains the localhost-mode surface. R6 break-glass recast; principles R1/R3/R4 preserved. |
+| RFC-009 | F1 amendment (2026-12-13): supervised-IPC mechanism superseded by §12 + the client-platform proposal (rationale: process isolation — apps must survive MemoGarden); AUI preserved as future work gated on MCP + CLI foundations; manifest carried (item-type handles open, §13). |
 | Client-platform work | Proceeds as an architecture + implementation proposal (not an RFC); RFC-019 §12 defines the shape it must fit. |
 
 ---

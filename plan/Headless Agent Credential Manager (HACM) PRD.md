@@ -1,5 +1,7 @@
 # Product Requirements Document (PRD)
 
+**Scope note (2026-12-13, RFC-019 §6.3).** `provisional(2026-12-13):` RFC-019 mandates HACM as credential custody for ALL agents on every platform — OS keyring unlock prompts are unacceptable for non-interactive agent loops, desktop included. This PRD's headless Linux framing remains the primary target; the custody role is now platform-general. Humans' interactive clients use the OS keyring (RFC-019 §6.3).
+
 ## Product Name
 
 Headless Agent Credential Manager (HACM)

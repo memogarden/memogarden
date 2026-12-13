@@ -17,6 +17,27 @@
 > `/apps` REST compatibility surface and `/capabilities` discovery it
 > implies are tracked in RFC-005 (v9).
 
+> **Amendment (2026-12-13, RFC-019 F1 ruling).** `provisional(2026-12-13):`
+> The supervised-app roadmap's MECHANISM is superseded by RFC-019 §12 + the
+> client-platform proposal (`plan/client_platform_specification_v0_1.md`):
+> apps are NOT MemoGarden-managed child processes. Ruling rationale: **apps
+> must survive a MemoGarden crash and keep working offline until the
+> connection re-establishes, so process isolation is kept — nothing about
+> an app's transport or lifecycle is owned by MemoGarden** (MG-managed
+> stdin/stdout IPC couples both). Superseded mechanisms: §IPC Mechanism
+> (stdin/stdout), §Standalone Mode (two-port + local SQLite → local JSON
+> store + one-way drain), entry-point/profile fields (client-platform
+> proposal §4), and toolcall routing over the IPC channel (agents ride the
+> `/mg` CLI surface — context-compact tool formats preferred; MCP reserved
+> as the boundary protocol for third-party platforms). **The AUI concept is
+> NOT retired** — it is future work: MCP + CLI are what can be built in a
+> few days; AUI exploration requires these foundations in place first.
+> **Carried forward:** the manifest concept (→ client-platform proposal
+> §4, extended with item-type handles — mechanism explicitly open, RFC-019
+> §13) and "MemoGarden as Hub" (coordination via shared state). This
+> amendment retires the IPC mechanism, not the application-model goals.
+> See RFC-019 §12/§14.
+
 ## Summary
 
 This RFC specifies the MemoGarden Application Model: how apps are defined, how they communicate with MemoGarden, how they support both human and agent interaction, and how they can operate in standalone mode without MemoGarden supervision.
