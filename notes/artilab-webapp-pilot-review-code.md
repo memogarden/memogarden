@@ -191,3 +191,32 @@ wraps every markdown render (`markdown.ts` untouched), no `dangerously
 SetInnerHTML` added outside the existing sanitized path, REST helper has no
 auth header to leak, and the retired JWT keys exist only as boot-time
 removal targets.
+
+## Parent dispositions (2026-12-14, fix round `86a1d55`)
+
+- **P2 #1** → FIXED (F1): distinct truthful notices — offline search states
+  its cached-pages cap; online `limited` keeps the server-ceiling wording.
+- **P3 #2 + #3** → FIXED together (F2): `start_index` advances by the
+  REQUESTED page size (server index is pre-visibility — exact), Prev walks a
+  per-page offset history, 0-row page = end.
+- **P3 #4** → FIXED (F3): `TimeoutError`/`AbortError` DOMExceptions classify
+  by name as outage (cached reads + offline pause, no session probe).
+- **P3 #5** → FIXED (F4): `degraded` is per-fetch, in-memory only — never
+  persisted; online degraded views render no strip; offline views render
+  cached provenance blocks; never-cached provenance rows compute degraded
+  in-memory offline so the strip never mislabels them "none".
+- **P3 #6** → FIXED (F5): contract_violation rethrown on the scopes lane,
+  surfaced visibly across list/detail/edit.
+- **P3 #7** → NOT REPRODUCED: `DebugInspector.tsx:500/530` already guard
+  `!= null` (reviewer's evidence was stale); null-balance regression test
+  added for both tooltip paths. No code change, ISSUES.md untouched.
+- **P3 #8** → FIXED (F6): banner copy distinguishes online / offline /
+  queued-change states.
+- **Watch-items** → noted, no action (pre-existing, self-healing).
+- **Spec-review advisories**: A1 → FIXED (F8, sw-register unit tests
+  ported); A2 → FIXED (F9, post-install deep-link E2E step + README
+  cold-link limitation + workaround); A3 → FIXED (F10, auth-death wrap
+  parity).
+
+Post-fix verification: typecheck 0; web 235/235 (22 files); server 16/16;
+E2E 34/34 ×2 consecutive green (deep-link step included).
