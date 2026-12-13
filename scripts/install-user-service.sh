@@ -28,6 +28,7 @@ COMMAND="${1:-install}"
 shift || true
 
 BIND="127.0.0.1:8600"
+PLATFORM_BIND="127.0.0.1:7400"
 WITH_INGEST_TIMER=0
 INGEST_ACCOUNT=""
 INGEST_LIMIT=10
@@ -43,6 +44,8 @@ DATA_DIR="$HOME/.local/share/memogarden"
 while [ $# -gt 0 ]; do
     case "$1" in
         --bind) BIND="$2"; shift 2 ;;
+        --platform-bind) PLATFORM_BIND="$2"; shift 2 ;;
+        --no-platform-bind) PLATFORM_BIND=""; shift ;;
         --with-ingest-timer) WITH_INGEST_TIMER=1; shift ;;
         --ingest-account) INGEST_ACCOUNT="$2"; shift 2 ;;
         --ingest-limit) INGEST_LIMIT="$2"; shift 2 ;;
@@ -75,6 +78,11 @@ After=network.target
 Type=simple
 ExecStart=$API_VENV/bin/gunicorn --config $API_DIR/gunicorn.conf.py --chdir $API_DIR api.main:app
 Environment=MEMOGARDEN_VERB=run
+# Both binds ride the conf via MEMOGARDEN_BINDS (comma-separated; falls back
+# to MEMOGARDEN_BIND, then the default). Do NOT add CLI --bind flags here —
+# gunicorn's CLI -b REPLACES the conf-file bind (observed 2026-12-13: a CLI
+# platform bind silently removed the legacy 8600 bind).
+Environment=MEMOGARDEN_BINDS=$BIND,$PLATFORM_BIND
 Environment=MEMOGARDEN_BIND=$BIND
 Environment=MEMOGARDEN_PID_FILE=%t/memogarden/memogarden.pid
 Environment=MEMOGARDEN_ACCESS_LOG=$STATE_DIR/access.log
