@@ -164,8 +164,9 @@ One app, two runtimes, one codebase:
   reachable? The app still works, entirely offline.
 - **Webapp mode (remote)** — memogarden serves the app's static assets at
   `/apps/<slug>/` (§11) and the browser talks to the same origin. Data lives
-  in Core; the browser keeps an IndexedDB read cache. No filesystem access,
-  no local store, no drain.
+  in Core; the browser keeps an IndexedDB cache + outbox (§5.2). No
+  filesystem access, no local store; writes replay to Core through the
+  session-drain lane (§7.3) — Core era (§7.2).
 
 Diagram in words:
 
@@ -314,7 +315,30 @@ or listeners beyond the app's own process tree (service minimalism).
 | `discovery` | mDNS browse for `_memogarden._tcp.local.` (Electron only — §9.2) with typed-IP fallback; emits candidate instances (§8). |
 | `connection` | Reads/writes the shared instance registry with per-app overrides (§8); resolves the effective instance for the running app. |
 | `drain` | Batch assembly, dependency ordering, remap persistence, resume (§7). |
-| `session` (webapp) | Cookie-aware fetch wrapper against the same origin; IndexedDB cache management (§3, §11). |
+| `session` (webapp) | Cookie-aware fetch wrapper against the same origin; IndexedDB replica cache + outbox management (§3, §11); the replica/outbox/write-lane contract (normative below, `provisional(2026-12-14)`). |
+
+The `session` adapter's replica/outbox/write-lane contract —
+`provisional(2026-12-14)`, rulings 2026-12-14 (operator; webapp write-lane
+design memo, `notes/webapp-write-lane-design.md` §3). App-agnostic — shared
+by the tada and billy webapps through `@memogarden/appkit`:
+
+- **Replica (`CoreReplicaClient`)**: hydrates from `/mg` queries (entities
+  for the app's types; facts for the event/note journal), keyed on global
+  uuids from birth — the webapp never sees internal uuids or the desktop's
+  remap. Liveness is refresh-on-focus/visibility in v1 (no entity-change
+  SSE event exists — the `/mg/events` vocabulary is a closed frozenset);
+  adding one is a small platform follow-up.
+- **Outbox**: offline writes queue as TRANSLATED EFFECTS — an entity create
+  carrying the client ref `refs.<slug>` (client-minted internal uuid), an
+  edit on a global-uuid record, an Event/Note fact pair (e.g. a completed
+  occurrence) — replayed through the session-drain lane (§7.3);
+  client-minted internal uuids are the idempotency keys (idempotent
+  replay). Domain engines (recurrence expansion, rollover, FX derivation —
+  the apps' own computed views) stay client-side over the replica; Core
+  holds state, never engines.
+- Conflict posture: Core truth + set-merge edits = field-level
+  last-write-wins — acceptable v1 for a single-operator instance (no
+  deletes: cancel is a status edit; soft-delete is a field edit).
 
 ### 5.3 Per-mode behavior table
 
@@ -323,14 +347,28 @@ or listeners beyond the app's own process tree (service minimalism).
 | Identity at runtime | none for local use; operator reviews enrollment via console | local identity lane on LAN; IdP remotely | memogarden BFF session cookie |
 | Enrollment | RFC-018 native flow directly against Core (provisional — §10.3, §14) | device flow → operator-role JWT → `enroll-app`; JWT discarded (§10.2) | n/a — rides the instance session |
 | Credential at rest | api key in OS keyring | api key in OS keyring | cookie jar |
-| Store | local JSON store + drain (§6–§7) | local JSON store + drain (§6–§7) | IndexedDB read cache; no filesystem |
-| Drain | yes | yes | no |
+| Store | local JSON store + drain (§6–§7) | local JSON store + drain (§6–§7) | IndexedDB cache + outbox (§5.2); no filesystem |
+| Drain | yes | yes | session-drain lane only — outbox replay (§7.3, Core era per §7.2); no §6 store |
 | Discovery | mDNS + typed IP (§9) | mDNS + typed IP (§9) | typed URL/IP only |
 | Transport | loopback/LAN; https+TOFU preferred, plain HTTP accepted (§9.4) | https+TOFU on LAN; real TLS via tunnel remotely | real TLS via tunnel; token bootstrap on localhost (§11.4) |
+
+**Ruling 2026-12-14 (operator, webapp write-lane design memo)**: the webapp
+write lane (§5.2, §7.2, §7.3) replaces the cache-only-viewer wording above;
+the viewer state is the transient drain era (§13.1's cutover ordering).
 
 ---
 
 ## 6. Local JSON store
+
+`provisional(2026-12-14)` — disposition annotation, rulings 2026-12-14
+(operator; webapp write-lane design memo, §8 ruling 3 + §9 desktop ruling).
+The store doubles as the **migration vehicle** (§13.2) and, once linked, an
+**optional desktop cache**: its write-role is NOT normative post-flip — at
+the Core-era flip (§7.2) it becomes a cache + outbox (optimistic local
+apply, Core as truth, queued redrain via the drain `amend` op, §7.3, cache
+refreshed from Core reads). Pre-linkage, the store remains the standalone
+authority (full offline writer — §7.2's standalone mode untouched); the
+demotion to cache is a one-way gate at enroll+flip (§13.1).
 
 ### 6.1 Layout
 
@@ -439,6 +477,31 @@ an open question, owner: operator (§15).
   implementation's choice), and manual ("sync now" gesture). All three MUST
   be supported; the app SHOULD NOT drain on a faster cadence than its
   periodic setting without user action.
+- **The Core-era flip** — `provisional(2026-12-14)`, rulings 2026-12-14
+  (operator; webapp write-lane design memo,
+  `notes/webapp-write-lane-design.md` §2, §8 ruling 1, §9). Per app, after
+  a **verified full drain** — pending == 0, deferred == 0, snapshot facts
+  complete (the **flip gate**) — Core becomes the write truth and the
+  drained-record read-only rule above converts; the v1 offline-edit
+  non-goal dissolves with it. The drain era this migration passes through
+  (backend retired, §6 store write-truth, webapp viewer) is transient — it
+  exists to run the migration, not as a daily state. Post-flip:
+  - **§6 desktop cache** — "local write + queued redrain": writes apply
+    optimistically to the local copy and queue a drain `amend` op on the
+    already-drained record (§7.3); Core is the truth and the cache
+    converges.
+  - **Webapp** — "outbox replay": translated effects replay to Core
+    through the session-drain lane (§7.3; adapter contract §5.2).
+  - **One-way client→Core STANDS** — nothing is pulled from store to
+    store. What changes relative to the no-re-pull text above is stated
+    explicitly: the **post-flip cache-refresh re-pull** is AUTHORIZED at
+    the flip — Core reads refresh local cached copies on launch/periodic
+    cadence. The cache refreshes from reads; the write path never
+    reverses.
+  - Pre-flip semantics are unchanged — the bullets above govern until the
+    flip. The flip is per-app, operator-gated, one-way (no dual-write step
+    exists to undo it; reversal means re-running a backend era, §15), and
+    lands as ONE cutover moment with backend retirement (§13.1).
 
 ### 7.3 Endpoint shape
 
@@ -508,7 +571,9 @@ Landed implementation (phase 3, 2026-12-13 — api `semantic.drain`, system
 - **App-key-only**: the handler rejects JWT/cookie sessions (they skip the
   capability gate by operator sovereignty) and keys whose
   `agent_entity_id` binding is missing or not a client-app Agent;
-  `app_id` must match the bound Agent's `data.app_id`.
+  `app_id` must match the bound Agent's `data.app_id`. (Amended
+  2026-12-14 on the platform surface only — the session-drain lane below;
+  this bullet governs the app-key lane and stands unchanged there.)
 - **Mapping of record**: the internal uuid persists as
   `data.refs.<app_id>` on the minted entity — the `refs.<system>` pattern
   (`idx_entity_refs_billy` is the in-repo precedent; check-then-insert, no
@@ -540,6 +605,27 @@ Landed implementation (phase 3, 2026-12-13 — api `semantic.drain`, system
   record is a wire-shape 400 (per-record statuses cover field/semantic
   problems); `batch_id` is echoed, not persisted — idempotency keys on
   internal uuids alone.
+
+Session-drain lane on the platform surface — `provisional(2026-12-14)`.
+**Ruling 2026-12-14 (operator, webapp write-lane design memo
+`notes/webapp-write-lane-design.md` §3, §8 ruling 2)**: this amends the
+app-key-only reading above FOR THE PLATFORM SURFACE ONLY.
+
+- A cookie+CSRF session-authenticated caller (the BFF session, §11.4;
+  actor = operator — operator sovereignty) MAY drain. `app_id` is bound to
+  the requesting `/apps/<slug>/` origin (slug = `app_id` — the origin IS
+  the binding; zero new credentials in JS, ever). The `app_drain`
+  capability check does not apply (the session rides operator identity,
+  not a key) — origin binding + the authenticated operator ARE the
+  authority.
+- The app-key lane (X-API-Key, `app_drain` capability, `app_id` matched
+  against the bound Agent) remains byte-identical and untouched.
+- Everything the drain handler does is identical across lanes: the
+  drain-owned namespaces (`data.drain`, `refs.<app_id>`), internal-uuid
+  idempotency (the `refs.<app_id>` mapping), cross-lane adopt (an internal
+  uuid already drained via either lane adopts instead of double-minting —
+  the 5.1b slice's semantics), relation remap, provenance block, batch
+  cap. Only the authn lane differs.
 
 ### 7.4 Remap persistence
 
@@ -1007,7 +1093,7 @@ Baseline: the seven live surfaces (notes §B; tada/billy live at
 
 | Surface | Today (port) | Becomes | Notes |
 |---|---|---|---|
-| tada | own backend :7427 (`serve` + unauth `POST /cmd` behind CF Access; drain trigger → `providers/tada-importer`) | Electron app + webapp mode; local JSON store (migrates from `~/.local/share/tada/`) + drain; `POST /cmd` bridge and its importer retire | SW + web-push reminders rework: reminders become Electron notifications (webapp mode: cache-only) |
+| tada | own backend :7427 (`serve` + unauth `POST /cmd` behind CF Access; drain trigger → `providers/tada-importer`) | Electron app + webapp mode; local JSON store (migrates from `~/.local/share/tada/`) + drain; `POST /cmd` bridge and its importer retire | SW + web-push reminders rework — amended 2026-12-14: Electron notifications remain the desktop disposition; phone reminders are gated on a live replacement lane before `tada.service` retires (§15); the webapp gains the write lane (§7.3), not cache-only |
 | billy | own backend :7430 (Tada-mirror; drain trigger → `providers/billy-importer`) | same as tada | live at `billy.ngjunsiang.me` since 2026-12-03 |
 | readly | thin backend :7428 (`POST /mg` → Core with loopback `X-API-Key`; read state app-local) | webapp mode first (thin consumer — no local store needed v1: `store: false`), Electron optional | IdP §11.2a pilot vocabulary; read state rides Core once drained |
 | artilab | dumb-pipe proxy :7429 (operator JWT localStorage) | webapp mode (`store: false`); proxy + console-style login retire | rides the memogarden session cookie |
@@ -1030,6 +1116,24 @@ Normative:
   CF Access teardown
   (per-app policies on the Access team; KEEP the tunnel `ed2e1782`) follows
   IdP §11.2 step 3.
+- **Write-capable companion gate + cutover ordering** —
+  `provisional(2026-12-14)` (rulings 2026-12-14; webapp write-lane design
+  memo, §8 rulings 1+4 + §9). The live-verification gate above extends to
+  writer apps: a **write-capable companion** (the webapp with its write
+  lane live, §7.2/§7.3) MUST be **live-verified before backend
+  retirement** (the readly/artilab precedent extended to writer apps).
+  Per-app cutover order is thereby fixed: reminder lane live (tada only —
+  below) → new PWA installed on devices → **the flip** (Core becomes write
+  truth; webapp write lane ON; §6 store demoted to desktop cache; old
+  backend store FROZEN; the provider importer retires; the old PWA goes
+  read-from-frozen) → backend + Access + tunnel retirement. **The flip and
+  backend retirement are ONE cutover moment** — flipping while the old
+  backend still lives would leave three write-truths (§7.2).
+  `tada.service` retirement additionally gates on a live phone-reminder
+  replacement (web-push dies with the backend; the reminder lane is its
+  own design slice, §15) — until it lands, `tada.service` and the old PWA
+  stay live (writer era continues; no gate is violated, the migration
+  waits). billy has no reminders and is unaffected by that gate.
 - The unauthenticated `POST /cmd` surfaces on tada/billy are load-bearing
   behind CF Access today; their replacement MUST gate them (or retire them)
   before Access leaves either app — the IdP §11.2 2c hard pre-gate carries.
@@ -1079,9 +1183,16 @@ mechanics, cross-referenced where they overlap.
 | P9 | MCP harness defaults (read-only default; write tools scope-consented; tool families → RFC-011 grant profiles) + DCR controls (redirect-URI allowlist, first-party scope cap, per-user ownership, rate limit + audit) | §2.1 | First real harness (ChatGPT or Claude Code) connected with the controls on; operator reviews the audit trail |
 | P10 | Identity modes config (`identity = none | accounts.memogarden.net`) semantics as specced | §10.1 | Both modes exercised in live use; no authorization path found branching on locality |
 | P11 | Drain endpoint shape (`/api/v1/apps/drain`) and enroll shape (`/api/v1/apps/enroll`) as drafted | §7.3, §10.2 | Implementation review confirms fit with the existing `/api/v1` conventions; adjust freely at implementation before first bake |
+| P12 | Core-era flip: per-app verified-drain flip gate; §6 → desktop cache + outbox (optimistic apply, queued redrain, post-flip cache-refresh re-pull); webapp outbox replay; flip + backend retirement = one cutover moment | §7.2, §6, §13.1 | First writer app (tada) runs the full sequence in live use — verified drain → flip → post-flip writes converge via redrain/outbox with zero divergence over a bake window; operator confirms the cutover-day runbook |
+| P13 | Session-drain lane on the platform surface (cookie+CSRF BFF session; `app_id` bound to the `/apps/<slug>/` origin; app-key lane untouched) | §7.3 | A webapp replays outbox effects through the session lane in live use; no cross-app drain in the audit trail (origin binding holds); operator attribution visible |
+| P14 | `session`-adapter replica/outbox contract (`CoreReplicaClient`, refresh-on-focus v1, translated-effect outbox) | §5.2 | Two webapps (tada, billy) share the appkit module in live use; replay idempotent (no double-mints); refresh-on-focus liveness accepted in operator use |
+| P15 | §6 store disposition: migration vehicle + optional desktop cache; write-role not normative post-flip | §6 | Covered by P12's cutover runbook on the desktop build: optimistic apply + redrain converge; re-pull refresh observed in live use |
 
 Non-provisional rulings (R1–R13, §1.4) are ratified and carry the session of
-record noted there.
+record noted there. P12–P15 (`provisional(2026-12-14)`) carry the 2026-12-14
+webapp write-lane rulings (design memo of record:
+`notes/webapp-write-lane-design.md` §8–§9) — the rulings are ratified as
+direction; the mechanics above are not.
 
 ---
 
@@ -1110,11 +1221,15 @@ Owner: operator. Each carries a recommendation.
 5. **Offline edits of drained records** — v1 makes drained records read-only
    locally (§7.2); an offline-edit lane would need Core-side amend batching.
    Recommendation: keep the non-goal until a real offline-editing use case
-   appears in live use.
+   appears in live use. (Amended 2026-12-14: the Core-era flip dissolves
+   this for flipped apps — the outbox/redrain lane IS offline editing,
+   §7.2; the non-goal survives pre-flip only.)
 6. **Webapp-mode offline writes** — v1 webapp IndexedDB is a read cache;
    writes require connectivity. Recommendation: keep read-cache-only in v1;
    revisit only if webapp users hit offline-write friction that Electron
-   mode does not already cover.
+   mode does not already cover. (Amended 2026-12-14: superseded for
+   flipped apps — webapp IndexedDB becomes cache + outbox with outbox
+   replay, §5.2/§7.2; open only pre-flip.)
 7. **Missy re-point timing** — keep the dumb-pipe proxy until the `/operator`
    cookie lane has baked (P5), or re-point immediately after Phase 1.
    Recommendation: after P5 ratifies; missy is read-only and urgent for
@@ -1127,6 +1242,26 @@ Owner: operator. Each carries a recommendation.
    filetype-handler pattern) / manifest-declared handles / registry.
    `provisional(2026-12-13):` Owned here; resolved when one launch flow
    works end-to-end.
+10. **Core-era flip execution** — the flip itself is RULED (per-app,
+   operator-gated, one-way; no dual-write step; reversible only by
+   re-running a backend era — §7.2, §13.1). Open: the flip-day tooling and
+   runbook — gate verification (pending == 0, deferred == 0, snapshot
+   facts complete), old-store freeze, importer retirement, post-flip
+   verification. Recommendation: build it with the owning app's flip slice
+   (tada 5.1c) rather than platform-generic tooling first.
+11. **Reminder lane for phone reminders post-retirement** — web-push dies
+   with the app backend and the platform has no reminder sweep. Design
+   direction (own design+build slice; ruling 2026-12-14): platform VAPID
+   web-push + subscription entities + a systemd-user-timer sweep over Core
+   due items (porting the retired `notify.ts` sweep logic to Core queries;
+   systemd user units as memogarden lanes have precedent —
+   `documents_watch`, docling). Gates `tada.service` retirement ONLY, not
+   the write lane (§13.1). Recommendation: design before tada's cutover;
+   do not fold into the write-lane slices.
+12. **Shared settings home** — parked with a default (2026-12-14): shared
+   settings (e.g. billy's baseCurrency) stay per-device `app_local` v1
+   (§6.2); no Core home yet. Recommendation: revisit when a second device
+   actually diverges on a setting that matters.
 
 ---
 
@@ -1205,3 +1340,16 @@ not RSS** — RSS double-counts shared code pages and hides the real picture.
 - v0.1.1 DRAFT — 2026-12-13. RFC-019 landed; §-references wired (§1.4),
   reserved-path registry reconciled with RFC-019 §11.1, ratification
   registers cross-linked (§14), mDNS advertiser aligned to RFC-019 §10.1.
+- v0.1.2 DRAFT — 2026-12-14. Webapp write lane + Core-era flip amendments
+  (rulings 2026-12-14; design memo of record
+  `notes/webapp-write-lane-design.md`): §3/§5.3 webapp mode gains the IDB
+  cache + outbox write lane (cache-only-viewer wording retired); §7.2
+  appends the Core-era flip (verified-drain flip gate, desktop
+  local-write + queued redrain, webapp outbox replay, post-flip
+  cache-refresh re-pull authorized); §7.3 gains the platform-surface
+  session-drain lane (cookie+CSRF, origin-bound `app_id`; app-key lane
+  untouched); §5.2 session adapter gains the replica/outbox contract;
+  §6 annotated as migration vehicle + optional desktop cache; §13.1 gains
+  the write-capable-companion gate + one-cutover-moment ordering (tada
+  reminder gate); §14 P12–P15; §15 flip/reminder-lane/shared-settings
+  entries. All new mechanics `provisional(2026-12-14)`.
