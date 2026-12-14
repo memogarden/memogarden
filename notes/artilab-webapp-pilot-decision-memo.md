@@ -1,7 +1,13 @@
 # Operator decision memo — artilab's seven gated route families (webapp-mode pilot)
 
-**From**: the artilab webapp-mode pilot session (2026-12-14) · **Decision needed
-before cutover** · Status: memo delivered with the merged pilot branch.
+**From**: the artilab webapp-mode pilot session (2026-12-14) · **RULING
+LANDED 2026-12-14 (operator, post-cutover AUQ)**: Option A NOW — the `/api`
+reservation protects the API's own surface, not a wall against first-party
+apps; the platform surface serves the gated reads + flag under the BFF
+cookie lane. Option C tracked as the long-term direction (`/mg` verb
+extensions absorb the families "as long as they're still required") —
+filed in memogarden-api (see the issue link in the implementation notes
+once landed). Spec §11.1 annotated accordingly.
 Companion artifacts: `notes/artilab-webapp-survey.md` (call-by-call census),
 `notes/artilab-webapp-pilot-spec.md` (decision gate), slice reports.
 

@@ -891,6 +891,14 @@ Normative:
   unserved: `/api /admin /settings /account /help`. Any unreserved top-level
   path MUST 404. The table above annotates the platform-relevant subset with
   purposes; the registry's authority is RFC-019 §11.1.
+  **Ruling 2026-12-14 (operator, artilab webapp-mode decision memo)**: the
+  `/api` reservation protects the API's OWN surface — it is not a wall
+  against first-party apps. The platform surface MAY serve session-gated
+  `/api/v1` subsets (BFF cookie lane, CSRF on unsafe methods) where `/mg`
+  has no equivalent verb — landed first for artilab's artifact/document/
+  chain reads + flag. Long-term direction: `/mg` verb extensions absorb
+  these families (tracked in memogarden-api#33); the REST lane retires
+  when the verbs land.
 - Platform path names MUST NOT be registrable as slugs (§4.2). The reserved
   prefix is self-documenting and leaves room for future user-created apps.
 - Reconciliation with RFC-005: this is a **namespace addition**, not a verb
