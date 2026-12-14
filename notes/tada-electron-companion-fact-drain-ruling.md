@@ -93,6 +93,33 @@ lives only in the desktop store; sync-back is the §15 open question) and
 **no phone reminders** (the sweep lives in the Electron main). Capture
 happens on the desktop Electron app.
 
+## Addendum (2026-12-14, operator): phone-first usage reshapes the sequence
+
+- **Operator fact**: they are seldom on desktop — the phone is the primary
+  tada surface. The desktop Electron live-verify (checklist step 1) is
+  **deferred, not cancelled**; nothing gates on it until cutover.
+- The **new companion webapp becomes the near-term daily surface** to
+  daily-drive — 5.1b should treat **mobile-first as the target** (the React
+  UI is already the phone PWA's UI, so responsive rendering is mostly free;
+  spend on login flow, scoped SW, manifest/install polish per the
+  readly/artilab precedent).
+- **Honest caveat (stated to operator)**: the companion is viewer-only v1 —
+  during the overlap the OLD PWA (tada.ngjunsiang.me) remains the capture +
+  reminder surface; do not uninstall it until the capture question is
+  solved.
+- **THE pre-cutover decision this surfaces**: post-cutover, a phone-first
+  operator has no capture home for tada — Electron is desktop-only, and a
+  webapp cannot write (§5.3 no drain; §7.2 forbids re-pull). The §15
+  open question (drained-record edits / sync-back / a webapp write lane
+  with Core-side records the desktop ingests) becomes LOAD-BEARING and
+  needs a design + spec amendment before tada cutover. Billy 5.2 hits the
+  same wall harder (offline expense capture is the operator's primary billy
+  use). Owner: operator ruling + design session; NOT silently baked into
+  5.1b.
+- First companion logs in via the platform BFF password lane
+  (`identity=none`); IdP SSO is the separate keystone slice and lands later
+  without app changes.
+
 ## Slice 5.1b scope (fresh session)
 
 1. Platform fact-drain lane (api schema + handler + system
