@@ -1,5 +1,9 @@
 # Operator decision memo — phase 5 decomposition (billy + tada, post-survey)
 
+**RULING 2026-12-14 (operator AUQ): slice 5.1 — the tada Electron vertical.**
+Implementation handed to a fresh session (the established pattern); billy =
+slice 5.2 after the template + SDK exist.
+
 **From**: the artilab/pilot session · 2026-12-14 · Survey of record:
 `notes/billy-tada-webapp-survey.md` (root `a94611e`, read-only, tada `2f276b9`
 + billy `c664c0e`). Companion: client-platform spec §6/§7/§12/§13.1/§13.2.
