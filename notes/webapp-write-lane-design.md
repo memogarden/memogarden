@@ -187,8 +187,41 @@ reminder-sweep open question.
    old PWA stay live (Phase W continues; no §13.1 gate is violated — the
    migration simply waits).
 
-Consequence for sequencing: tada's cutover set is now
-**5.1b (fact-drain+viewer) → 5.1c (write lane + flip tooling) → reminder
-lane (design + build) → flip → backend retirement**. Billy 5.2 is
-unaffected by the reminder gate and folds the write lane + flip into its
-own phase.
+## 9. Use-case rulings (operator, 2026-12-14) + ordering consequence
+
+- **Mobile**: no per-utility Android apps until the MemoGarden Android
+  provider is up. Mobile stays **PWA: browser IDB cache, draining via the
+  mg endpoint** (the session-auth drain lane, ruling 2). Confirms the
+  transport and closes the "native client" branch for now.
+- **Desktop**: Electron apps are **first-class standalone apps**, designed
+  to work seamlessly with MemoGarden once **authenticated and registered**
+  (RFC-018 enrollment; key in keyring). Hence the **MG-compatible §6 JSON
+  store is demoted to cache once linked** to MemoGarden. Pre-linkage, the
+  §6 store remains the standalone authority (full offline writer — §7.2
+  standalone mode unchanged); the demotion is a one-way gate at
+  enroll+flip. "Cache" semantics pinned (design default): local applies
+  are **optimistic** (the record updates locally for UX, exactly the old
+  PWAs' offline-store behavior), Core is the truth, and the cache refreshes
+  from Core reads (launch/periodic re-pull, now authorized post-flip) —
+  not the literal reading where writes never touch cached records.
+- **Ordering consequence (follows from rulings 1+4, made explicit)**: the
+  **flip and `tada.service` retirement are ONE cutover moment**. While the
+  old backend is alive it is a write-truth (Phase W), so a flip executed
+  before retirement would create three truths and instantly diverge the
+  old store. Correct order: reminder lane live → new PWA installed on
+  devices → **flip** (Core becomes write truth; webapp write lane ON;
+  desktop §6 demoted to cache; old backend store FROZEN; importer
+  retires) → backend + Access + tunnel retirement. The old PWA goes
+  read-from-frozen/dead at the flip — the new PWA replaces it at that
+  moment (the overlap install already happened earlier).
+- **Parked with defaults (no ruling needed)**: shared settings (e.g. billy
+  baseCurrency) stay per-device app_local v1 (Core home = future);
+  live-updates via refresh-on-focus v1, entity-change SSE event as a small
+  platform follow-up; the reminder lane is a separate design+build slice
+  (gates retirement only, not the write lane).
+
+Slice sequence of record: tada = **5.1b (fact-drain + viewer, in flight) →
+5.1c (write lane + session-drain amendment + flip tooling + spec
+amendments) → reminder lane (separate design+build) → flip + retirement
+(one cutover moment)**. Billy 5.2 folds the write lane + flip into its own
+phase and is unaffected by the reminder gate.
