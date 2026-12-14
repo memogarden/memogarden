@@ -157,3 +157,38 @@ remains needed.
 All amendments carry `provisional(<date>)` markers with ratification
 criteria per the spec's own convention; §14/§15 gain the flip and the
 reminder-sweep open question.
+
+## 8. RULINGS (operator AUQ, 2026-12-14 — these supersede §4/§5 recommendations)
+
+1. **Flip model: one-time per-app flip** — ratified as recommended (§2).
+   Verified full drain (pending == 0, deferred == 0, snapshot facts
+   complete) gates the flip; no dual-write era ever exists.
+2. **Transport: session-auth drain lane** — ratified as recommended (§3).
+   `POST /mg/drain` gains a cookie+CSRF session lane on the platform
+   surface with `app_id` bound to the `/apps/<slug>/` origin.
+3. **§6 endgame: KEEP §6 as the desktop cache** — supersedes §4's
+   converge-to-IDB recommendation. Post-flip the desktop Electron app
+   keeps its §6 store as cache + outbox: writes land locally and converge
+   to Core via drain (`amend` on already-drained records — the §7.2
+   read-only rule converts to "local write + queued redrain" for the
+   desktop, while the webapp uses IDB + session-drain). This ALSO requires
+   authorizing what §7.2 forbids today: a **post-flip cache-refresh
+   re-pull** (Core reads refresh local copies on launch/periodic). Two
+   cache implementations (§6 desktop, IDB webapp) are accepted cost.
+4. **Phone reminders: keep `tada.service` until reminders are solved** —
+   supersedes §5's interim acceptance. A live phone-reminder replacement
+   is now a **REQUIRED pre-cutover gate for tada** (joins the checklist;
+   billy has no reminders and is unaffected). Design direction for the
+   reminder lane (its own design slice, not folded here): platform VAPID
+   web-push + subscription entities + a systemd-user-timer sweep over Core
+   due items — porting the retired `notify.ts` sweep logic to Core
+   queries; systemd user units as memogarden lanes have precedent
+   (`documents_watch`, docling). Until that lands, `tada.service` and the
+   old PWA stay live (Phase W continues; no §13.1 gate is violated — the
+   migration simply waits).
+
+Consequence for sequencing: tada's cutover set is now
+**5.1b (fact-drain+viewer) → 5.1c (write lane + flip tooling) → reminder
+lane (design + build) → flip → backend retirement**. Billy 5.2 is
+unaffected by the reminder gate and folds the write lane + flip into its
+own phase.
