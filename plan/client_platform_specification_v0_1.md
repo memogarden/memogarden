@@ -897,8 +897,8 @@ Normative:
   `/api/v1` subsets (BFF cookie lane, CSRF on unsafe methods) where `/mg`
   has no equivalent verb — landed first for artilab's artifact/document/
   chain reads + flag. Long-term direction: `/mg` verb extensions absorb
-  these families (tracked in memogarden-api#33); the REST lane retires
-  when the verbs land.
+  these families (tracked in memogarden-api#110); the transitional REST
+  lane retires when the verbs land.
 - Platform path names MUST NOT be registrable as slugs (§4.2). The reserved
   prefix is self-documenting and leaves room for future user-created apps.
 - Reconciliation with RFC-005: this is a **namespace addition**, not a verb

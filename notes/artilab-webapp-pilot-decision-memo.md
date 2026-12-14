@@ -6,8 +6,7 @@ reservation protects the API's own surface, not a wall against first-party
 apps; the platform surface serves the gated reads + flag under the BFF
 cookie lane. Option C tracked as the long-term direction (`/mg` verb
 extensions absorb the families "as long as they're still required") —
-filed in memogarden-api (see the issue link in the implementation notes
-once landed). Spec §11.1 annotated accordingly.
+filed as **memogarden-api#110**. Spec §11.1 annotated accordingly.
 Companion artifacts: `notes/artilab-webapp-survey.md` (call-by-call census),
 `notes/artilab-webapp-pilot-spec.md` (decision gate), slice reports.
 
