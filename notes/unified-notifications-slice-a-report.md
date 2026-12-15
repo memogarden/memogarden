@@ -1,0 +1,224 @@
+# Slice A report — unified notification layer, platform half (S0 + N1–N3)
+
+`provisional(2026-12-15)` — implementation session of record for
+`notes/unified-notifications-slice-a-spec.md` (memo
+`notes/unified-notifications-design-memo.md` authoritative). Everything
+below was executed by the Slice A implementation session working
+autonomously per the spec; all unratified choices are marked
+`provisional(2026-12-15)` and listed under Decisions-of-record for
+operator lookover — ratify-by-diff.
+
+## What landed (commits per repo, all pushed)
+
+| Repo | Commits | Head after slice |
+|---|---|---|
+| root (`~/memogarden`) | `51389ab` S0 syntax doc · `c990356` schemas mirror sync + `.gitignore` += `memogarden-control/` · `9b545eb` platform-spec amendments (memo §12: §13.1 gate wording, §15.11 superseded, runbook precondition reword) | `9b545eb` |
+| schemas (`memogarden/schemas.git`) | `da83e60` N1: Notification v2 (emitter→creator, +open_path, status_reason+=superseded; mirroredProfile UNTOUCHED) · NEW trigger.schema.json · NEW facts/notification-event.schema.json · SystemEvent change-feed note (W3) · core.sql entity-type register +Trigger (comment-only, NO DDL, NO version bump) | `da83e60` |
+| system (`~/memogarden/memogarden-system`) | `46f8a97` submodule pin bump → schemas `da83e60` (branch `feat/trigger-register`, FF-merged) | `46f8a97` (was `78c41ae`) |
+| api (`~/memogarden/memogarden-api`) | `c743959` N2 verb family (branch `feat/notify-verbs`, FF-merged) | `c743959` (was `6d5bdec`) |
+| memogarden-control (NEW sibling, private `github.com/memogarden/memogarden-control`) | `d849594` v0.1 evaluator · `ccda7d2` uuid-boundary fix (caught live in E2E) | `ccda7d2` |
+
+Merge discipline honored: pre-merge head re-check matched the spec pins
+exactly (`6d5bdec` / `78c41ae` — unchanged, no foreign commits); FF-only
+merges; byte-identical spot-checks (cmp) on the five largest moved files
+primary↔worktree; primary system submodule working tree materialized to
+`da83e60` post-merge.
+
+## Test counts (exact)
+
+| Suite | Baseline | After slice |
+|---|---|---|
+| api (joint run, `PYTHONPATH=.wt/sys-trigger`) | 1282 | **1351 passed** (1282 + 69 new verb tests) — worktree pre-merge AND post-merge re-run |
+| system | 397 | **397 passed** — worktree pre-merge AND post-merge re-run |
+| memogarden-control | — | **28 passed** (real-HTTP fake api, no transport mocks), ruff clean |
+
+New test files: `tests/test_trigger_verbs.py` (lanes, fail-closed
+syntax w/ distinct reserved codes, idempotency, writer partition,
+terminal 409s, deltas), `tests/test_notification_verbs.py` (direct
+mints, etag no-op rule, withdrawn-never-resurrect, mirrored read-only,
+retire stamps). Run IDs of record: api `20261215-161007` (pre-merge),
+`20261215-161410` (post-merge); system `20261215-155306` (pre-merge),
+`20261215-161725` (post-merge).
+
+## E2E transcript (scratch instance, port 17400 ONLY — summary)
+
+Instance: fresh `MEMOGARDEN_DATA_DIR=~/control-e2e-scratch/data`,
+`MEMOGARDEN_BIND=127.0.0.1:17400`, gunicorn from the main repo venv,
+`--chdir .wt/api-notify` (byte-identical to merged main). Booted healthy
+(`/-/health` ok, instance_id `7f121a89…`), torn down by explicit pid at
+the end (kill verified separately; prod `memogarden.service` untouched
+and active throughout).
+
+1. **Bootstrap**: `POST /admin/register` (operator) → `/auth/login` →
+   JWT. Minted the control lane identity: Agent `control` + key
+   `control-lane` (agent-bound → creator binds to the reserved
+   principal `control`).
+2. **Synthetic target**: `POST /mg op=create` Task
+   `e2e-garden-task`, `start_at` = now−5 min (due within GRACE),
+   `notify: true`.
+3. **Trigger create** `POST /api/v1/triggers` (operator lane, explicit
+   creator `tada`): target_field condition on `start_at`, `while
+   notify=true`, `on_miss drop`, notify action with `{target.*}`
+   templates → `201 armed`.
+4. **Control pass 1** (`python -m control once`, lane key): FIRED —
+   Notification minted: `creator=control`,
+   `source_key=e2e-garden:start|2026-12-15T08:26:49Z` (slot-keyed),
+   title/text/open_path substituted against live target state
+   (`tada — Water the garden`, `…/items/e2e-garden-task`), trigger
+   stamped `fired` (one-shot).
+5. **Reschedule**: `/mg op=edit` target `start_at` → now+10 min.
+   **Control pass 2**: old notification withdrawn reason **superseded**
+   (watched time moved); future slot → no new mint.
+6. **Successor due**: slot moved to now−2 min. **Control pass 3**: new
+   notification minted for the new slot; the superseded tombstone
+   intact.
+7. **Idempotency**: **Control pass 4** → `skipped_fired_before=1`, zero
+   new writes (the re-sync-must-not-refire rule).
+8. **Target resolved**: `/mg op=forget`. **Control pass 5** → active
+   notification withdrawn reason **resolved**; trigger auto-cancelled
+   (`cancelled` / `resolved`). Final state: 1 trigger
+   (cancelled/resolved), 2 notifications (withdrawn superseded +
+   withdrawn resolved).
+9. **Delta stream audit** (paginated /mg fact query): exactly 4
+   EntityDeltas — Notification withdrawals ×2
+   (`metadata.source=notifications_api`, `lane=control`, changed =
+   {status, status_reason, withdrawn_at}); Trigger stamps ×2
+   (`metadata.source=memogarden-control`, changed = {status} fired and
+   {status, status_reason} cancelled). Creates carry NO deltas
+   (provider_runtime precedent — the mints produced none), and the
+   audit Action facts landed per write.
+
+E2E-caused fix: commit `ccda7d2` — the trigger entity stores
+`target_uuid` PLAIN (the verb normalizes at its boundary) while the
+notification verb demands the `core_`-prefixed form; the evaluator now
+normalizes at both boundaries (mint payload; `/mg get` refs), and the
+test fake mirrors the real verb's storage + lane binding.
+
+## Decisions-of-record (`provisional(2026-12-15)` — ratify-by-diff)
+
+Unratified choices made per memo + house style without an operator
+ruling:
+
+1. **Operator-lane creator**: explicit `creator` honored (any name);
+   absent → defaults to the authenticated principal (username). The
+   "explicit creator" reading of memo §8 taken as "the operator
+   chooses", not "the payload must always carry it".
+2. **Retire ≡ withdraw** semantics (same terminal stamps, same 409
+   `already_withdrawn`), distinct Action operation
+   (`retire_notification`) + additive `lane` in the delta metadata; the
+   LANDED withdraw route is byte-identical (delta metadata unchanged:
+   `{"source": "notifications_api"}` only).
+3. **Capability scoping** (memo ruling 4 — "apps NEVER manage
+   notifications"): `mg_api` routes += notification create/update +
+   the three trigger verbs (creator-scoped in the verbs). Terminal
+   verbs (withdraw/retire) are NOT in any capability set — they ride
+   operator sessions and the control lane, whose key is an UNRESTRICTED
+   agent-bound key (first-party platform service; RFC-010 attribution
+   intact). Enrolled apps stay restricted (mg_api/sse/app_drain).
+4. **Writer partition enforcement**: creator lanes write intent fields
+   only; `status/status_reason` writes require the control lane;
+   mixing field classes in one PATCH → 400. **The operator lane is
+   exempt** (SG-11 sovereignty; the drain precedent — operator sessions
+   bypass capability gates). The control lane is identified by an Agent
+   labeled `control` (creator `control` is RESERVED — sessions and
+   enrollments cannot bind it).
+5. **Trigger re-create semantics**: converged re-create (same
+   synthesized intent etag) no-ops whatever the row's status — a
+   re-sync must never re-fire a fired one-shot. A CHANGED payload
+   merges intent + re-arms (status armed, reason cleared), including on
+   a cancelled row. Consequence: re-arming an identical cancelled
+   trigger requires a payload change (create-as-re-arm on converged
+   payloads was rejected as a re-fire hazard).
+6. **Mint onto a withdrawn notification → 409 `already_withdrawn`**
+   (terminal attention never resurrected; Control pre-checks via a
+   source_key query and skips — the withdrawn row IS the per-slot fire
+   mark).
+7. **Mirrored notifications are read-only** to the verb family
+   (409 `mirrored_read_only`) — they are the Android provider's
+   observation lane.
+8. **Action facts land on every verb write** including creates;
+   creates carry NO EntityDelta (provider_runtime precedent — the
+   change feed's entity_created row covers existence).
+9. **`content_state` is always `full`** on verb mints; the syntax doc's
+   `partial` marker for unresolved `{target.*}` slots is deferred
+   (v1's fail-visible signal is the empty-string resolution).
+10. **Trigger cancel verb refuses the control lane** — Control's
+    auto-cancels ride the evaluation write (reason `resolved`); the
+    cancel verb is creator-only (reason pinned `app_cancelled`).
+11. **Client SDK/CLI sugar for the new verbs is NOT in this slice**
+    (spec scope excludes memogarden-client); the E2E drove the verbs
+    with curl + the CLI's `/mg query` passthrough. A follow-up
+    memogarden-client slice can add `mg notifications create/update`
+    + a `mg triggers` group.
+12. **Recurrence expansion detail**: `utils.recurrence.generate_occurrences`
+    `between()` excludes its bounds (dateutil inc=False default), which
+    would silently drop the dtstart occurrence and any slot landing
+    exactly on `now` — the evaluator unions the dtstart occurrence back
+    in (count=1 path). Slots never look forward (current series slot =
+    latest occurrence ≤ now).
+13. **Materialized-slot suppression** needs the target's TYPE (type-less
+    /mg queries don't exist); when unknown, suppression is skipped with
+    a log line (never guessed). The target itself is EXCLUDED from its
+    own series set (it carries `recurrence_of` too — it is not its own
+    materialized child).
+14. **Control dependencies**: memogarden-utils (path dep — recurrence,
+    python-dateutil confined there) + `requests` (justified in
+    pyproject.toml; confined to `control/client.py`). Everything else
+    stdlib (flock, argparse, tomllib-free env config).
+15. **Control default API URL = `http://127.0.0.1:8600`** (the legacy
+    gunicorn bind — live in prod today); the api-key lane works on both
+    surfaces. Flip to `:7400` when the operator's platform bind lands.
+16. **State dir**: `$XDG_STATE_HOME/memogarden-control` (lock +
+    observability `state.json` ONLY — no recovery-critical state; fire
+    marks are entity-backed).
+17. Ruff: my touched files reformatted/cleaned only; a pre-existing
+    UP031 in `capabilities.py` (landed code, not touched semantically)
+    left as-is.
+
+## Fence status (exact)
+
+- **NOTHING deployed.** No `systemctl --user restart`, no
+  `memogarden.service` touch (verified active + untouched pids
+  156869/156899 after E2E teardown); prod serves pre-slice code from
+  memory — **N1/N2 go live at the operator's next restart** (the server
+  venv resolves `system` as an editable; the primary checkouts now
+  carry the merged code and the primary's schemas submodule working
+  tree was materialized to `da83e60`).
+- No trellis work, no web-push, no on_event evaluation, no DDL /
+  migrations / schema-version bump (register edit was comment-only),
+  no cutover steps.
+- No builds in primaries: all test runs rode worktrees (`PYTHONPATH`
+  joint recipe); the scratch instance ran from the worktree tree.
+- Push ranges: every commit above is this session's; pre-merge primary
+  heads matched the spec pins exactly.
+- **memogarden-control is NOT installed/enabled** (units are in-repo
+  reference under `deploy/`): installing `~/.config/systemd/user/`
+  copies, minting the prod control lane key, and the sysinfo-mirror
+  registration are the OPERATOR's deploy steps (sysinfo protocol owns
+  canonical registration — not edited by this session, per spec).
+
+## Caveats / open items
+
+1. **Prod restart pending** (above) — until then the verb family 404s
+   on :8600/:7400 prod and the evaluator has nothing prod-side to talk
+   to.
+2. **Operator actions to arm the layer**: (a) restart memogarden.service
+   (ships N1+N2); (b) mint the control lane key — `POST /agents
+   {"label": "control"}` + `POST /api-keys/ {"name": "control-lane",
+   "agent_id": …}` (JWT; unrestricted) — and carry it in
+   `~/.config/memogarden-control.env` (mode 600); (c) copy
+   `deploy/memogarden-control.{service,timer}` into
+   `~/.config/systemd/user/`, daemon-reload, enable the timer; (d)
+   sysinfo-mirror the units per protocol.
+3. **NotificationEvent fact**: schema landed; NO writer exists yet
+   (trellis slices N5/N4/N6 own emission journals).
+4. **on_event**: RESERVED end-to-end (schema enum admits the kind; the
+   verb validator rejects with `reserved_condition`; the evaluator
+   skips with a log line) — lands after at_time per memo §10.
+5. **Console surface** for triggers/notifications: deferred (memo §13.6;
+   fact-shaped-cards gap).
+6. **E2E scratch** `~/control-e2e-scratch/` was deleted after the
+   transcript was captured (its facts lived only in the scratch DB).
+7. This session's worktree/branch artifacts (`.wt/api-notify`,
+   `.wt/sys-trigger`, `feat/notify-verbs`, `feat/trigger-register`) are
+   deregistered and removed at slice end (merged; branches deleted).
