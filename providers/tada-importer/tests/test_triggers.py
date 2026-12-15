@@ -144,7 +144,9 @@ def test_arm_create_records_ledger():
     api = FakeTriggerApi(upserts=[{"uuid": "trg-1", "status": "armed", "created": True}])
     sync = TriggerSync(api, ledger())
     sync.arm("uid-1:start", "core-x", item_trigger_payload("x"))
-    assert api.upsert_calls == [item_trigger_payload("x")]
+    expected = item_trigger_payload("x")
+    expected["source_key"] = "uid-1:start"  # the natural key's other half
+    assert api.upsert_calls == [expected]
     assert sync.armed == 1 and sync.errors == []
 
 
@@ -297,10 +299,11 @@ def test_run_plan_arms_and_cancels():
         cancel_keys={"done-uid:start"},
         seen_uids={"uid-1", "tpl-1", "done-uid"},
     )
-    assert api.upsert_calls == [
-        item_trigger_payload("task-1"),
-        series_trigger_payload("rec-1"),
-    ]
+    expected_item = item_trigger_payload("task-1")
+    expected_item["source_key"] = "uid-1:start"
+    expected_series = series_trigger_payload("rec-1")
+    expected_series["source_key"] = "series-tpl-1:slot"
+    assert api.upsert_calls == [expected_item, expected_series]
     # explicit terminal first (sorted cancel keys), then the vanished sweep
     assert api.cancel_calls == ["trg-done", "trg-old"]
     assert led.source_keys() == ["uid-1:start", "series-tpl-1:slot"]
@@ -402,7 +405,9 @@ def test_provider_arms_notified_item(soil, state_path, trigger_env, monkeypatch)
     monkeypatch.setattr(system_core, "get_core", lambda: FakeCore(rows))
     list(provider.sync())
     (call,) = fake_api.upsert_calls
-    assert call == item_trigger_payload("core-task-1")
+    expected = item_trigger_payload("core-task-1")
+    expected["source_key"] = "uid-1:start"
+    assert call == expected
     state = json.loads(open(state_path).read())
     assert state["triggers"]["uid-1:start"]["uuid"] == "trg-1"
 

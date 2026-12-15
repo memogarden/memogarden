@@ -305,6 +305,7 @@ class TriggerSync:
             entry = self._ledger.get(source_key)
             rearm = int(entry.get("rearm") or 0)
             body = dict(payload)
+            body["source_key"] = source_key  # the natural key's other half
             if rearm:
                 # The generation rides the intent etag — keep sending it
                 # so post-re-arm syncs converge instead of flip-flopping.
