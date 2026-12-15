@@ -415,3 +415,23 @@ Absolute one-shot (no target):
   selectors) — shapes validated at create but REJECTED with distinct
   reserved codes until the on_event evaluator slice lands; `mode`
   (`once` | `every`) added to the record shape.
+
+## 9. Deferred design — boolean/negation extension (NOT pinned)
+
+**PROPOSED, provisional design to be discussed — operator, 2026-12-15:
+marking deferred; pinning happens during/after the next design session;
+nothing in this section is committed grammar.** Direction under
+consideration: predicate composition over state-predicate leaves
+(`all` / `any` / `not` inside `while`; `not` = negation of *current
+state* only), event-absence as a standing non-goal with the
+deadline+predicate escape hatch, and a `field_offset` time expression
+for exactly that pattern. Until pinned and implemented, the v0.2
+leaf-only `while` (`{field, equals}`) is the sole valid form — composed
+forms fail validation fail-closed (§6).
+
+Plain-language anchor for the discussion session: `while` is the
+trigger's mute switch — at every evaluation the named target field must
+still equal the given value, or the trigger stays silent (e.g.
+`while notify=true` stops the reminder the moment the task's notify
+flag goes off). The booleans are simply AND/OR/NOT over several such
+checks.
