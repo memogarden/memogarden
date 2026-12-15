@@ -111,10 +111,16 @@ queued for Sunday reconciliation.
 
 ## Open items (none retreat-gating)
 
-- **K3-lane live E2E**: fresh device approval (morning session) →
-  Bearer on an operator endpoint → 200, tamper → 401; then revoke the
-  E2E device. (The android E2E's own device was already revoked via the
-  app's logout arc — nothing left un-revoked.)
+- **K3-lane live E2E: DONE 12-16 night** (operator ran the approval
+  in-session): fresh device flow (`parent-api-lane-check`) → approve →
+  poll 200 → Bearer on `POST /mg` → **200 ok, 20 fact results**
+  (operator-grade) → tampered signature → **401** → revoke → family
+  verified dead (reuse-detection fired; D1 `devices.revoked_at` set).
+  **FINDING FILED: memogarden-idp#1** — `/revoke` with an ACCESS token
+  is a silent no-op (200 regardless, family stays live;
+  `revokeTokenByValue` hashes only the `"refresh"` domain); the android
+  app is unaffected (logout presents `tokens.refreshToken`
+  deliberately). Staged token material shredded after use.
 - **Tada cleanup record (12-16 night)**: store scanned — ZERO live
   test rows; all dev probes terminal (done/cancelled, frozen history
   by tada design). The operator's sighting = frozen history rendering;
