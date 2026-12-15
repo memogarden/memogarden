@@ -8,6 +8,15 @@ memo disagree. This doc pins the concrete condition/action grammar for
 memo §4's required vocabulary so that N1's `trigger.schema.json`, N2's
 fail-closed verb validation, and N3's evaluator all enforce ONE syntax.
 
+**v0.2 (2026-12-15, same day — operator syntax direction applied):**
+actions are VERB-GENERIC (§3 — `{verb, args}` on the `/mg` namespace;
+notify family = the v1 execution allowlist) and the event conditions are
+pinned as three first-class kinds (§2.2 `on_fact` / §2.3 `on_entity` /
+§2.4 `on_relation` — shapes VALIDATED, evaluation unimplemented,
+create-side rejected until the on_event slice lands). v0.1's
+`kind: "notify"` action shape RETIRES pre-deploy (nothing ever served —
+free change). Change-log §8.
+
 Scope: `at_time` conditions ONLY are implemented in Slice A.
 `on_event` is **documented and RESERVED** (memo §10: lands after
 `at_time`); `digest` on_miss, webhook / `/mg`-write actions are reserved
@@ -28,6 +37,7 @@ precedent).
   "creator": "tada",
   "source_key": "task-123:start",
   "target_uuid": "core_0f0e1d2c-3b4a-4c5d-8e9f-0a1b2c3d4e5f",
+  "mode": "once",
   "condition": {
     "kind": "at_time",
     "at_time":   { "kind": "target_field", "field": "start_at" },
@@ -35,11 +45,13 @@ precedent).
     "on_miss":   "drop"
   },
   "action": {
-    "kind": "notify",
-    "title": "Task due: {target.title}",
-    "body": "{target.title} — {target.start_at}",
-    "open_path": "/apps/tada/tasks/{target.source_id}",
-    "priority": null
+    "verb": "notify.create",
+    "args": {
+      "title": "Task due: {target.title}",
+      "body": "{target.title} — {target.start_at}",
+      "open_path": "/apps/tada/tasks/{target.source_id}",
+      "priority": null
+    }
   },
   "status": "armed",
   "status_reason": null
@@ -53,8 +65,9 @@ Field table (top-level `data` fields):
 | `creator` | string | yes, non-null | The acting principal (lane-bound: enrolled key → enrollment name, BFF session → `/apps/<slug>/` slug, agent-bound key → Agent label; operator lane → explicit). Natural-key half. The reserved principal `control` names memogarden-control's evaluation-state lane. |
 | `source_key` | string | yes, non-null | Creator-chosen stable id; makes re-creates idempotent. Natural-key half. SHOULD be stable across the app's own re-syncs. |
 | `target_uuid` | string (`core_`-prefixed) or null | required for `target_field` / `recurrence_slot` conditions; null-legal for `absolute` | The attention referent — the live entity the condition reads. |
-| `condition` | object | yes | Grammar §2. Fail-closed validation. |
-| `action` | object | yes | Grammar §3. v1: only `kind: "notify"`. |
+| `mode` | enum `once \| every` | no (default `once`) | `once` = one execution → `fired`; `every` = re-arms after each execution (repeating / class-level matches). `recurrence_slot` conditions ignore it (per-slot re-arm). |
+| `condition` | object | yes | Grammar §2 — kinds `at_time`, `on_fact`, `on_entity`, `on_relation` (the `on_*` kinds create-REJECTED until their evaluator lands, §2.2–§2.4). Fail-closed validation. |
+| `action` | object | yes | Grammar §3 — verb-generic `{verb, args}`; v1 execution allowlist = the notify family. |
 | `status` | enum `armed \| fired \| cancelled` | create always mints `armed` | Writer partition (memo §4): the creator owns intent + the cancel transition; Control owns evaluation stamps (`fired`, auto-cancel). |
 | `status_reason` | enum `app_cancelled \| resolved \| superseded` or null | no | Set with a terminal status. |
 | `refs` | object | no | Creator-local cross-references (free-form, `refs.<system>` house pattern). Never part of the key. |
@@ -67,8 +80,13 @@ recurrence field (memo §4).
 
 ## 2. Condition grammar
 
-`condition.kind` ∈ {`at_time`, `on_event`} — anything else is a
-validation failure (400, fail-closed).
+`condition.kind` ∈ {`at_time`, `on_fact`, `on_entity`, `on_relation`} —
+anything else is a validation failure (400, fail-closed). Slice A
+implements `at_time` EVALUATION; the three `on_*` kinds are shape-pinned
+below but create-REJECTED with distinct reserved codes
+(`reserved_on_fact` / `reserved_on_entity` / `reserved_on_relation`)
+until the on_event evaluator slice lands — never accept syntax no route
+can execute (the flip to accept-at-create lands WITH that slice).
 
 ### 2.1 `at_time`
 
@@ -128,45 +146,89 @@ RECENT due slot only (an outage never dumps a pile: notify.ts sweep
 posture port). `digest` is RESERVED future vocabulary — validators
 reject it fail-closed until the digest round lands.
 
-### 2.2 `on_event` — RESERVED, unimplemented
+### 2.2 `on_fact` — fact created/superseded (shape-pinned; evaluation unimplemented)
 
 ```json
-"condition": { "kind": "on_event", "match": { ... } }
-```
-
-Documented for vocabulary stability only; matches the SystemEvent
-filtered log (memo §3/§6 ruling: Fact creation/supersession +
-EntityDelta, ignoring SystemEvent creation). The match vocabulary is
-NOT pinned here — its syntax round (memo §13.4) owns it, landing after
-`at_time`. N2 validators reject `kind: "on_event"` with 400
-`reserved_condition` and N3 never evaluates it.
-
-## 3. Action grammar
-
-v1 has exactly one action kind; unknown kinds fail validation
-(400 `unknown_action`).
-
-```json
-"action": {
-  "kind": "notify",
-  "title": "Task due: {target.title}",
-  "body":  "{target.title} — {target.start_at}",
-  "open_path": "/apps/tada/tasks/{target.source_id}",
-  "priority": null,
-  "category": null,
-  "audience": null
+"condition": {
+  "kind": "on_fact",
+  "event": "created" | "superseded",
+  "id":   "<soil_ uuid>",
+  "type": "<fact _type>",
+  "match": { "<field>": <value>, ... }
 }
 ```
 
-| Field | Required | Notes |
-|---|---|---|
-| `kind` | yes | const `notify` in v1. `webhook`, `/mg` writes, agent-judged actions: reserved (memo §10 consolidation path). |
-| `title` | yes | Non-empty string after substitution. |
-| `body` | no | String after substitution. |
-| `open_path` | no | Click-routing hint under `/apps/<creator-or-app>/` (memo §5). Template (§3.1). Tada deep-link convention ports as `{target.<field>}` slots (`<uid>` / `<uid>@<start>` become `…/{target.source_id}` / `…/{target.source_id}@{target.start_at}`). |
-| `priority` | no | Free-form urgency judgment (notification schema semantics). |
-| `category` | no | Source category hint. |
-| `audience` | no | `operator` \| `agent` \| null (schema enum). |
+`event` required; at least one of `id` / `type` / `match` required. `id`
+pins the condition to ONE specific fact ("when THIS note is superseded");
+without `id` it is class-level ("when any Transaction fact matching
+`match` is created"). Consumes the SystemEvent filtered log's fact
+creation/supersession events (memo §3; the log ignores SystemEvent
+creation — recursion guard 1).
+
+### 2.3 `on_entity` — entity created/modified/retired (shape-pinned; evaluation unimplemented)
+
+```json
+"condition": {
+  "kind": "on_entity",
+  "event": "created" | "modified" | "retired",
+  "id":   "<core_ uuid>",
+  "type": "<entity _type>",
+  "match": { "<field>": <value>, ... }
+}
+```
+
+Same pin-or-class semantics as §2.2; consumes EntityDelta events. `id`
+names the watched entity itself (`{event.*}` substitution exposes it;
+`{target.*}` remains the trigger's `target_uuid` object).
+
+### 2.4 `on_relation` — relation created/modified (shape-pinned; evaluation unimplemented)
+
+```json
+"condition": {
+  "kind": "on_relation",
+  "event": "created" | "modified",
+  "relation_type": "<registry name>",
+  "subject": { "id": "...", "type": "...", "match": {...} },
+  "object":  { "id": "...", "type": "...", "match": {...} }
+}
+```
+
+`relation_type` required (relations-registry names); `subject` /
+`object` selector objects optional, each field within them optional, at
+least one selector constraint total. Matches the relation's endpoints —
+type and field matches inclusive (operator direction). `{event.subject.*}`
+/ `{event.object.*}` / `{event.relation.*}` feed action substitution.
+
+## 3. Action grammar — verb-query (v0.2)
+
+Actions are VERB-GENERIC (operator direction 2026-12-15: "anything that
+can be done with memogarden verb-query"): an action is ONE `/mg` verb
+call, executed by Control through the `/mg` dispatcher with its lane
+key, results read via the standard `{ok, result}` envelope. Verbs live
+in the `/mg` namespace — the api#110 end-state; the notify family lands
+dispatchable on `/mg` alongside its `/api/v1` app lanes (semantic
+dispatch precedent: `POST /mg/drain = semantic.drain`).
+
+```json
+"action": {
+  "verb": "notify.create",
+  "args": {
+    "title": "Task due: {target.title}",
+    "body":  "{target.title} — {target.start_at}",
+    "open_path": "/apps/tada/tasks/{target.source_id}",
+    "priority": null,
+    "category": null,
+    "audience": null
+  }
+}
+```
+
+| Rule | Notes |
+|---|---|
+| `verb` | required; dotted `/mg` verb name. Unknown verb → 400 `unknown_verb` (checked against the `/mg` verb registry at create). |
+| Execution allowlist | v1 = `notify.create`, `notify.update`, `notify.retire`. The GRAMMAR is verb-generic; the v1 executable set is a rollout guardrail — explicitly provisional, first candidate to widen at operator lookover. Known-but-not-allowlisted → 400 `verb_not_executable` (flips to accept when widened). |
+| `args` | required object. Notify-family payloads: `title` (required, non-empty post-substitution), `body`, `open_path` (click-routing hint under `/apps/<creator-or-app>/`, memo §5 — tada's `<uid>` / `<uid>@<start>` convention ports as `{target.source_id}` / `{target.source_id}@{slot}`), `priority`, `category`, `audience` (schema enum), optional `target_uuid` override (defaults to the trigger's). |
+| v0.1 `kind` field | RETIRED (pre-deploy, never served). |
 
 **`{target.<field>}` substitution** — every `{target.<field>}` token in
 `title`/`body`/`open_path` resolves against the target entity's LIVE
@@ -266,10 +328,14 @@ only non-operator writer of evaluation state (writer partition, memo §4).
 
 ## 6. Validation contract (N2, fail-closed)
 
-- Unknown `condition.kind` / `at_time.kind` / `action.kind` / `on_miss`
-  value → 400. RESERVED vocabulary (`on_event`, `digest`) → 400 with a
-  distinct code (`reserved_condition` / `reserved_on_miss`) — never a
-  silent accept.
+- Unknown `condition.kind` / `at_time.kind` / `on_miss` value → 400.
+  RESERVED vocabulary (`on_fact` / `on_entity` / `on_relation` until
+  their evaluator lands, `digest`) → 400 with the distinct codes of
+  §2 — never a silent accept.
+- Unknown `action.verb` → 400 `unknown_verb`; known-but-not-allowlisted
+  → 400 `verb_not_executable` (v1 allowlist = the notify family;
+  widens by operator ruling only).
+- `mode` ∈ {`once`, `every`} when present (default `once`).
 - `at_time.at` / target datetime fields must parse as timezone-aware
   ISO 8601; naive → 400.
 - `target_field` / `recurrence_slot` conditions require `target_uuid`
@@ -296,10 +362,10 @@ One-shot task reminder (the §13.1 gate shape):
                  "at_time": { "kind": "target_field", "field": "start_at" },
                  "while": { "field": "notify", "equals": true },
                  "on_miss": "drop" },
-  "action": { "kind": "notify",
-              "title": "tada — {target.title}",
-              "body": "{target.title} — {target.start_at}",
-              "open_path": "/apps/tada/items/{target.source_id}" } }
+  "action": { "verb": "notify.create",
+              "args": { "title": "tada — {target.title}",
+                        "body": "{target.title} — {target.start_at}",
+                        "open_path": "/apps/tada/items/{target.source_id}" } } }
 ```
 
 Series template (virtual occurrence, materialized-child suppression):
@@ -312,9 +378,9 @@ Series template (virtual occurrence, materialized-child suppression):
                               "anchor_field": "start_at",
                               "rrule_ref": "recurrence_of" },
                  "while": { "field": "notify", "equals": true } },
-  "action": { "kind": "notify",
-              "title": "tada — {target.title}",
-              "open_path": "/apps/tada/items/{target.source_id}@{slot}" } }
+  "action": { "verb": "notify.create",
+              "args": { "title": "tada — {target.title}",
+                        "open_path": "/apps/tada/items/{target.source_id}@{slot}" } } }
 ```
 
 (`{slot}` is the slot key under evaluation — substitution namespace:
@@ -328,5 +394,24 @@ Absolute one-shot (no target):
   "condition": { "kind": "at_time",
                  "at_time": { "kind": "absolute",
                               "at": "2026-12-20T08:00:00Z" } },
-  "action": { "kind": "notify", "title": "Pack for the trip" } }
+  "action": { "verb": "notify.create",
+              "args": { "title": "Pack for the trip" } } }
 ```
+
+---
+
+## 8. Change log
+
+- **v0.1 (2026-12-15)** — S0 initial pin: `at_time` grammar (absolute /
+  target_field / recurrence_slot), `while`, `on_miss`, notify action
+  (`kind: "notify"`), slot identity, materialized-slot suppression,
+  reconciliation predicates, validation contract, worked examples.
+- **v0.2 (2026-12-15, operator syntax direction)** — actions VERB-GENERIC
+  (`{verb, args}` on the `/mg` namespace; v1 execution allowlist =
+  notify.create/update/retire; `kind` field retired pre-deploy);
+  event conditions pinned as three first-class kinds (`on_fact`
+  created/superseded · `on_entity` created/modified/retired ·
+  `on_relation` created/modified with subject/object type+match
+  selectors) — shapes validated at create but REJECTED with distinct
+  reserved codes until the on_event evaluator slice lands; `mode`
+  (`once` | `every`) added to the record shape.
