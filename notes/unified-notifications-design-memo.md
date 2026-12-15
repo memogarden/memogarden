@@ -31,7 +31,7 @@ Core entities. Runs where memogarden-system runs. Deterministic core
 (normative: future agents arrive as new condition/action kinds, never as a
 bypass around evaluation or the single-writer posture — W8).
 
-**Trellis** (name proposed; see §15 open items) — device-side satellites
+**Trellis** (name proposed; see §13 open items) — device-side satellites
 that watch Notifications and manage their DEVICE lifecycle: create device
 notifications, update them as entities change, retract them as entities
 retire, and record emissions. Trellis NEVER evaluates triggers (devices are
