@@ -66,8 +66,19 @@ every deploy. Ops steps were pre-staged 12-15 (tunnel, DNS, hostnames).
   operator-grade Bearer lane; accepted-aud =
   `[cli_rEo4zcVMD5TCH6MJ, cli_device_operator]`; fixture-tested). Live
   E2E of the lane pending (see open items).
-- **Android half: IN FLIGHT** (device-flow login lane as second auth
-  mode beside the RFC-018 key; pairing untouched). Not retreat-gating.
+- **Android half: LANDED** (`memogarden-android` FF `57d8c83..f867b23`
+  pushed; **52 tests**, trellis baseline 25 green). Recovery spawn: the
+  original implementer died in the operator's mid-session ZCode restart;
+  its Phases 1–5 survived as six commits, the recovery session audited
+  them (one fix: `f867b23` — poll loop swallowed CancellationException),
+  ran Phase 6 live: app-flow E2E on the emulator (SignedIn, tokens
+  sealed 0600, Bearer echo proof on `/mg` + provider push, trellis pass
+  in IdP mode, **logout arc live-exercised** — revoke + clear + revert,
+  pairing untouched). Pending (morning session): host-side
+  refresh-rotation cross-check + full api-lane probe (three approval
+  codes expired overnight); operator UI lookover of the three new
+  screens before realme ship. Decisions-of-record provisional
+  (2026-12-16) in `reports/android-half-report.md` (orch `e47b06a`).
 
 ### Phone re-pair dance #4 — DONE (record in orch
 `reports/api-half-addenda.md` §3)
@@ -100,9 +111,18 @@ queued for Sunday reconciliation.
 
 ## Open items (none retreat-gating)
 
-- **Android half**: land + E2E (its serve-both rule can also close the
-  K3-lane live E2E — one device approval serves both halves).
-- **K3-lane live E2E**: device token → Bearer on an operator endpoint
+- **K3-lane live E2E**: fresh device approval (morning session) →
+  Bearer on an operator endpoint → 200, tamper → 401; then revoke the
+  E2E device. (The android E2E's own device was already revoked via the
+  app's logout arc — nothing left un-revoked.)
+- **Tada cleanup record (12-16 night)**: store scanned — ZERO live
+  test rows; all dev probes terminal (done/cancelled, frozen history
+  by tada design). The operator's sighting = frozen history rendering;
+  removal would need direct-store surgery (declined silently —
+  operator call).
+- **Android UI lookover**: three new screens before realme ship.
+- **15-min access-TTL refresh arc**: not live-exercised (logic
+  unit-tested).
   → 200; tamper → 401 (api config already accepts the device aud).
 - **Consolidation follow-ups**: edge redirect rules
   (readly./artilab.ngjunsiang.me → mg paths), PWA re-adds + per-device
