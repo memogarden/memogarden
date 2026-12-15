@@ -16,8 +16,12 @@ on cutover day).
 ## 0. Preconditions — ALL must hold before step 1
 
 1. **Reminder lane live** (its own slice — NOT solved by 5.1c): a working
-   phone-reminder replacement (platform web-push + subscription entities +
-   the sweep over Core due items) verified ON THE PHONE. Until this is live,
+   phone-reminder replacement verified ON THE PHONE — `provisional(2026-12-15)`
+   amended wording (design memo `notes/unified-notifications-design-memo.md`
+   §12.2): reminders live through the unified notification layer
+   (memogarden-control + a phone trellis); the earlier "platform web-push +
+   subscription entities + sweep" phrasing is superseded by the memo's
+   ruling 5 (subscriptions out-of-band, never entities). Until this is live,
    DO NOT FLIP — `tada.service` retirement is gated on it and the old backend
    is the only reminder surface today (write-lane memo §8 ruling 4). Billy is
    unaffected either way.

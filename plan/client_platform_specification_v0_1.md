@@ -1130,10 +1130,13 @@ Normative:
   backend retirement are ONE cutover moment** — flipping while the old
   backend still lives would leave three write-truths (§7.2).
   `tada.service` retirement additionally gates on a live phone-reminder
-  replacement (web-push dies with the backend; the reminder lane is its
-  own design slice, §15) — until it lands, `tada.service` and the old PWA
-  stay live (writer era continues; no gate is violated, the migration
-  waits). billy has no reminders and is unaffected by that gate.
+  replacement — `provisional(2026-12-15)` amended wording (design memo
+  `notes/unified-notifications-design-memo.md` §12.2): "reminders live
+  through the unified notification layer (memogarden-control + a phone
+  trellis)"; retirement sequencing otherwise unchanged. Until it lands,
+  `tada.service` and the old PWA stay live (writer era continues; no gate
+  is violated, the migration waits). billy has no reminders and is
+  unaffected by that gate.
 - The unauthenticated `POST /cmd` surfaces on tada/billy are load-bearing
   behind CF Access today; their replacement MUST gate them (or retire them)
   before Access leaves either app — the IdP §11.2 2c hard pre-gate carries.
@@ -1249,15 +1252,19 @@ Owner: operator. Each carries a recommendation.
    facts complete), old-store freeze, importer retirement, post-flip
    verification. Recommendation: build it with the owning app's flip slice
    (tada 5.1c) rather than platform-generic tooling first.
-11. **Reminder lane for phone reminders post-retirement** — web-push dies
-   with the app backend and the platform has no reminder sweep. Design
-   direction (own design+build slice; ruling 2026-12-14): platform VAPID
-   web-push + subscription entities + a systemd-user-timer sweep over Core
-   due items (porting the retired `notify.ts` sweep logic to Core queries;
-   systemd user units as memogarden lanes have precedent —
-   `documents_watch`, docling). Gates `tada.service` retirement ONLY, not
-   the write lane (§13.1). Recommendation: design before tada's cutover;
-   do not fold into the write-lane slices.
+11. **Reminder lane for phone reminders post-retirement** — **SUPERSEDED
+   `provisional(2026-12-15)`** by the unified notification layer design
+   memo (`notes/unified-notifications-design-memo.md`; rulings §11): the
+   VAPID/timer machinery of the 2026-12-14 direction below become
+   mechanisms INSIDE the layer, and the "subscription entities" phrasing
+   is superseded by ruling 5 (subscriptions are out-of-band with the
+   server, never memogarden entities or Core schemas). The gate this item
+   carries is unchanged and now lives on the layer: reminders live
+   through memogarden-control + a phone trellis gates `tada.service`
+   retirement ONLY, not the write lane (§13.1). Original direction kept
+   for history: web-push dies with the app backend and the platform has
+   no reminder sweep — platform VAPID web-push + subscription entities +
+   a systemd-user-timer sweep over Core due items (ruling 2026-12-14).
 12. **Shared settings home** — parked with a default (2026-12-14): shared
    settings (e.g. billy's baseCurrency) stay per-device `app_local` v1
    (§6.2); no Core home yet. Recommendation: revisit when a second device
