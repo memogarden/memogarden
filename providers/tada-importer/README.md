@@ -44,6 +44,36 @@ cancelled coverage starts where tada started writing them (pre-existing
 entries were migrated to the `outcome`/`at` shape, titles/tags/times are
 universal).
 
+## The notify → Trigger lane (unified notification layer)
+
+When the entity lane mirrors an **open item** or **series template** with
+`notify`, the importer upserts the matching Trigger through the verb
+family (`POST /api/v1/triggers`) so memogarden-control arms real
+reminders; **completed / cancelled / vanished** items cancel theirs.
+Conventions of record (slice B; syntax doc v0.2 §7): creator `tada`
+(the lane credential binds it), `source_key` `<uid>:start` /
+`series-<uid>:slot`, `at_time` target-field on `start_at` (items) or
+recurrence-slot anchored on the Recurrence entity (series), liveness
+`while notify=true`, `on_miss drop`, and a `notify.create` action with
+`{target.*}` templates (`open_path` `tada/i/<ref>`, the `@<slot>`
+occurrence form for series). Idempotent by the `{creator, source_key}`
+natural key — the hourly mirror never re-fires a fired one-shot, and a
+start change re-derives slots with no importer action (live-state
+evaluation). The importer only maintains existence + notify liveness:
+when Control auto-cancels a muted trigger (the `while` clause), the
+next notify-on arm re-POSTs with a `refs.tada.rearm` generation bump
+(a converged re-create cannot resurrect a cancelled row — Slice A
+decision 5).
+
+The lane rides an `mg_api`-capability key whose Agent is labeled
+`tada` (creator binding); the key lives in a mode-600 env file
+(`~/.config/memogarden/agents.d/tada-importer.env`,
+`MEMOGARDEN_API_KEY=…`, optional `MEMOGARDEN_API_URL=…`). Absent file
+or key = dormant lane (the mirror is unaffected; a log line says so).
+`notify_triggers: false` in the registry config disables it. Ledger
+(trigger uuids + rearm generations) rides the sync state file's
+`triggers` key.
+
 ## Provider registration
 
 ```bash
@@ -72,6 +102,9 @@ workspace `providers/` root.
 | `zone` | from `/health` | IANA zone for naive wall times |
 | `request_timeout` | `30.0` | per-request timeout (s) |
 | `soil_path` | runtime default | explicit Soil path override |
+| `notify_triggers` | `true` | the notify → Trigger lane (see above) |
+| `api_base_url` | `http://127.0.0.1:8600` | memogarden api root for the trigger verbs |
+| `api_key_path` | `~/.config/memogarden/agents.d/tada-importer.env` | mode-600 env file with `MEMOGARDEN_API_KEY` (absent = dormant lane) |
 
 ## Tests
 

@@ -53,6 +53,13 @@ from tada_importer.translate_entities import (
     recurrence_upsert,
     task_upsert,
 )
+from tada_importer.triggers import (
+    TriggerApiClient,
+    TriggerLedger,
+    TriggerSync,
+    load_api_key,
+    load_api_url,
+)
 
 # Relation created_at convention shared with the gmail provider: day-granularity
 # ints counted from this epoch (RFC-002 says "days since epoch"; the epoch
@@ -67,6 +74,13 @@ _DEFAULTS = {
     "sync_state_path": "~/.local/share/memogarden/tada-sync-state.json",
     "zone": None,                    # resolved from /health when unset
     "request_timeout": 30.0,
+    # The notify → Trigger lane (Slice B half 2): armed triggers ride the
+    # api's trigger verbs with an mg_api-capability key. The key lives in a
+    # mode-600 env file (agents.d convention) — references only in the
+    # registry config; no key material here. Absent key/file = dormant lane.
+    "notify_triggers": True,
+    "api_base_url": "http://127.0.0.1:8600",
+    "api_key_path": "~/.config/memogarden/agents.d/tada-importer.env",
 }
 
 
@@ -86,6 +100,7 @@ class TadaProvider:
         self._batch_limit = int(merged["batch_limit"])
         self._resolved_within = int(merged["resolved_within"])
         self._backfill_since = merged["backfill_since"]
+        self._api_key_path = expand(merged["api_key_path"])
         self.client = TadaApiClient(
             merged["base_url"], timeout=float(merged["request_timeout"])
         )
@@ -105,6 +120,28 @@ class TadaProvider:
         with soil:
             # Construction AND schema init (idempotent), like the gmail provider.
             soil.init_schema()
+
+        # The notify → Trigger lane (dormant without its key): the api key
+        # loads from the env file; MEMOGARDEN_API_URL there overrides the
+        # configured base URL (the file is the secret's home, so the URL
+        # rides beside it).
+        self._trigger_plan: dict | None = None
+        self._triggers_enabled = bool(merged.get("notify_triggers"))
+        api_key = load_api_key(self._api_key_path) if self._triggers_enabled else None
+        if api_key:
+            api_base = load_api_url(self._api_key_path) or merged["api_base_url"]
+            self._trigger_client: TriggerApiClient | None = TriggerApiClient(
+                api_base, api_key, timeout=float(merged["request_timeout"])
+            )
+        else:
+            self._trigger_client = None
+        # The ledger persists with the sync state (one file, both cursors):
+        # one in-memory state dict is the single writer's truth; the ledger
+        # wraps its "triggers" section by reference.
+        self._state: dict = self._load_state()
+        self._trigger_ledger = TriggerLedger(
+            self._state, on_change=self._persist_state
+        )
 
     def _log(self, msg: str) -> None:
         print(f"[tada provider] {msg}")
@@ -138,8 +175,12 @@ class TadaProvider:
             )
             yield from self._sync_batch(batch)
         else:
-            self._log(f"no pending days (cursor at {self._load_state().get('last_day')})")
+            self._log(f"no pending days (cursor at {self._state.get('last_day')})")
         yield from self._sync_entities(today)
+        # The trigger lane runs LAST: its target lookups read Core rows the
+        # runtime just committed (per-yield), and a vanished trigger cancel
+        # must never run against an inventory the entity lane never saw.
+        self._run_trigger_sync()
 
     def create_relations(self, fact) -> list:
         """Link each tada Note to its Event (`contained_by`, mirroring the
@@ -229,7 +270,8 @@ class TadaProvider:
         open set and templates, Event+retire conversion for window
         resolutions. Runs on EVERY sync (no cursor — the runtime's etag
         no-op makes full walks cheap; conversion dedup rides the shared
-        Event done-set)."""
+        Event done-set). The inventory's shape also builds the trigger
+        lane's plan (arm/cancel sets — Slice B half 2)."""
         realized_at = datetime.now(UTC).isoformat()
         try:
             inventory = self.client.inventory(resolved_within=self._resolved_within)
@@ -238,6 +280,7 @@ class TadaProvider:
             # transport (tada reachable for snapshots but not inventory is
             # a transient shape); the next heartbeat retries.
             self._log(f"inventory failed ({e}); entity lane deferred")
+            self._trigger_plan = None
             return
         events_done = self._landed_event_ids()
         notes_done = self._ingested_note_task_ids()
@@ -251,11 +294,31 @@ class TadaProvider:
             if not i.get("completedAt") and i.get("status") != "cancelled"
         ]
         resolved = [i for i in items if i.get("completedAt")]
+        templates = inventory.get("templates") or []
         self._log(
             f"inventory: {len(open_items)} open, {len(resolved)} window-resolved, "
-            f"{len(cancelled)} cancelled (retire-only), "
-            f"{len(inventory.get('templates') or [])} templates"
+            f"{len(cancelled)} cancelled (retire-only), {len(templates)} templates"
         )
+        # Trigger-lane plan: the inventory IS the live set — open+notified
+        # arms, resolved/cancelled cancels, and vanished detection rides the
+        # full uid set vs the ledger.
+        plan = {
+            "arm_items": [
+                i["uid"] for i in open_items
+                if i.get("uid") and i.get("notify")
+            ],
+            "arm_series": [
+                t["uid"] for t in templates
+                if t.get("uid") and t.get("notify")
+            ],
+            "cancel_uids": {
+                i["uid"] for i in cancelled + resolved if i.get("uid")
+            },
+            "seen_uids": {
+                i["uid"] for i in open_items + cancelled + resolved if i.get("uid")
+            } | {t["uid"] for t in templates if t.get("uid")},
+        }
+        self._trigger_plan = plan
         for item in open_items:
             if not item.get("uid") or not item.get("updatedAt"):
                 continue
@@ -264,7 +327,7 @@ class TadaProvider:
             if not item.get("uid"):
                 continue
             yield cancelled_retire(item)
-        for template in inventory.get("templates") or []:
+        for template in templates:
             if not template.get("uid") or not template.get("updatedAt"):
                 continue
             yield recurrence_upsert(template, self._zone)
@@ -308,7 +371,7 @@ class TadaProvider:
     def _pending_days(self, today: date) -> list[str]:
         """Local days strictly between the cursor and today (exclusive) —
         today's snapshot is still mutating."""
-        state = self._load_state()
+        state = self._state
         if state.get("last_day"):
             start = date.fromisoformat(state["last_day"]) + timedelta(days=1)
         else:
@@ -328,12 +391,90 @@ class TadaProvider:
         path = Path(self._sync_state_path)
         if not path.exists():
             return {}
-        return json.loads(path.read_text())
+        try:
+            return json.loads(path.read_text())
+        except ValueError:
+            return {}
 
     def _store_state(self, last_day: str) -> None:
+        """Advance the day cursor (the trigger ledger rides the same dict)."""
+        self._state["last_day"] = last_day
+        self._persist_state()
+
+    def _persist_state(self, state: dict | None = None) -> None:
+        """Write the in-memory state (the trigger ledger's change hook).
+        One writer, one process — the in-memory dict IS the truth."""
         path = Path(self._sync_state_path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"last_day": last_day}))
+        path.write_text(json.dumps(self._state))
+
+    # ------------------------------------------------------------------
+    # Trigger lane (Slice B half 2 — the notify → Trigger coupling)
+    # ------------------------------------------------------------------
+
+    def _core_entity_uuid(self, entity_type: str, source_id: str) -> str | None:
+        """The live Core entity's plain uuid for a mirrored row — a
+        read-only in-process lookup (the provider runs inside the api
+        server, where memogarden-system resolves; the natural key is the
+        mirror's (source, source_id)). None when the row is absent or no
+        longer live (retired = superseded)."""
+        try:
+            from system.core import get_core
+        except ImportError:
+            self._log("system.core unavailable; trigger lane deferred")
+            return None
+        with get_core() as core:
+            row = core.entity.find_by_data(
+                entity_type, {"source": "tada", "source_id": source_id}
+            )
+        if row is None or row.get("superseded_by"):
+            return None
+        return row["uuid"]
+
+    def _run_trigger_sync(self) -> None:
+        """Arm/cancel triggers per the inventory plan collected by the
+        entity lane. Best-effort and dormant-capable: no key, no plan, or
+        a disabled config logs and skips — the mirror never breaks here,
+        and every verb is idempotent so the next hourly sync converges."""
+        plan = self._trigger_plan
+        self._trigger_plan = None
+        if not self._triggers_enabled:
+            return
+        if plan is None:
+            self._log("trigger lane skipped (no inventory plan this sync)")
+            return
+        if self._trigger_client is None:
+            self._log(
+                "trigger lane dormant (no MEMOGARDEN_API_KEY in "
+                f"{self._api_key_path})"
+            )
+            return
+        sync = TriggerSync(self._trigger_client, self._trigger_ledger, log=self._log)
+        arm_items: dict[str, str] = {}
+        arm_series: dict[str, str] = {}
+        for uid in plan["arm_items"]:
+            target = self._core_entity_uuid("Task", uid)
+            if target:
+                arm_items[uid] = target
+            else:
+                self._log(f"trigger target Task/{uid} not live yet; retry next sync")
+        for uid in plan["arm_series"]:
+            target = self._core_entity_uuid("Recurrence", uid)
+            if target:
+                arm_series[uid] = target
+            else:
+                self._log(f"trigger target Recurrence/{uid} not live yet; retry next sync")
+        cancel_keys = {
+            f"{uid}:start" for uid in plan["cancel_uids"]
+            if uid not in arm_items  # an arm target never cancels
+        }
+        sync.run_plan(
+            arm_items, arm_series, cancel_keys, plan["seen_uids"]
+        )
+        self._log(
+            f"trigger lane: armed {sync.armed}, cancelled {sync.cancelled}"
+            + (f", errors {len(sync.errors)}" if sync.errors else "")
+        )
 
     def _landed_event_ids(self) -> set[str]:
         with self._soil as soil:

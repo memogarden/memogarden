@@ -115,7 +115,7 @@ def test_cursor_advances_on_clean_completion(soil, state_path):
     provider._fixed_today = date(2026, 11, 7)
     list(provider.sync())
     state = json.loads(Path(state_path).read_text())
-    assert state == {"last_day": "2026-11-06"}
+    assert state == {"last_day": "2026-11-06", "triggers": {}}
 
 
 def test_today_excluded_from_fact_walk(soil, state_path):
@@ -136,10 +136,10 @@ def test_truncated_batch_defers_cursor(soil, state_path):
     provider._fixed_today = date(2026, 11, 9)
     # pending = 11-05..11-08 (4 days) -> batch caps at 2, cursor at 11-06
     list(provider.sync())
-    assert json.loads(Path(state_path).read_text()) == {"last_day": "2026-11-06"}
+    assert json.loads(Path(state_path).read_text()) == {"last_day": "2026-11-06", "triggers": {}}
     # next sync resumes where the cursor left off and finishes the window
     list(provider.sync())
-    assert json.loads(Path(state_path).read_text()) == {"last_day": "2026-11-08"}
+    assert json.loads(Path(state_path).read_text()) == {"last_day": "2026-11-08", "triggers": {}}
     assert [args["day"] for op, args in client.calls if op == "list"] == \
         ["2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08"]
 

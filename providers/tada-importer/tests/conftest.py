@@ -69,9 +69,13 @@ def state_path(tmp_path):
 
 
 def make_provider(soil, state_path, client, zone="Asia/Singapore", **config):
-    """A TadaProvider wired to a tmp Soil and a fake client."""
+    """A TadaProvider wired to a tmp Soil and a fake client. The notify →
+    Trigger lane is OPT-OUT-of in production but OPT-IN in tests (default
+    off here): a test enabling it must also point api_key_path at a tmp
+    env file so no real key or api surface is ever touched."""
     from tada_importer.provider import TadaProvider
 
+    config.setdefault("notify_triggers", False)
     provider = TadaProvider(
         config={
             "soil_path": soil.db_path,
