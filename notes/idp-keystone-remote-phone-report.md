@@ -77,8 +77,16 @@ every deploy. Ops steps were pre-staged 12-15 (tunnel, DNS, hostnames).
   pairing untouched). Pending (morning session): host-side
   refresh-rotation cross-check + full api-lane probe (three approval
   codes expired overnight); operator UI lookover of the three new
-  screens before realme ship. Decisions-of-record provisional
-  (2026-12-16) in `reports/android-half-report.md` (orch `e47b06a`).
+  screens before realme ship. **Host-side refresh-rotation cross-check:
+  DONE 12-16 night** (operator-approved `host-rotation-check` device):
+  refresh ×2 → 200 + new distinct tokens each; reuse of a spent token →
+  400 `invalid_grant` "token family revoked"; the newest member dies
+  post-revoke; D1 `devices.revoked_at` set — §6.3 semantics verified
+  live end-to-end. Device revoked; nothing left live. (One more
+  CF-edge UA sighting: python urllib blocked on /token — `error code:
+  1010` — third instance of the named-UA lesson.) Decisions-of-record
+  provisional (2026-12-16) in `reports/android-half-report.md`
+  (orch `e47b06a`).
 
 ### Phone re-pair dance #4 — DONE (record in orch
 `reports/api-half-addenda.md` §3)
