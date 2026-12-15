@@ -287,11 +287,12 @@ under embedding; no native bus for PWAs.
 **v1 (the gate path)**: schema v2 + Trigger/NotificationEvent types (N1) →
 verb family + validation + lanes (N2) → memogarden-control with `at_time`
 evaluation + tada-parity vocabulary (N3) → tada trigger creation coupled to
-the notify flag, outbox effect (N6) → trellis-android watch + Android
-notifications + push decision (N5) → **gate verification: phone reminders
-live end-to-end through the layer** → §13.1 satisfiable → cutover runbook
-update. trellis-desktop re-target (N4) and trellis-web (N6) follow; `on_event`
-conditions land after `at_time`.
+the notify flag, outbox effect (N6) → trellis-android (N5 — the
+memogarden-android EXTENSION, same app/repo: watch component + node-key
+read grant; never a second app) + Android notifications + push decision →
+**gate verification: phone reminders live end-to-end through the layer** →
+§13.1 satisfiable → cutover runbook update. trellis-desktop re-target (N4)
+and trellis-web (N6) follow; `on_event` conditions land after `at_time`.
 
 **Consolidation path**: trellis-resolver role (device-side query resolver —
 its relationship to the §5.2 webapp IDB replica is its own design round);
