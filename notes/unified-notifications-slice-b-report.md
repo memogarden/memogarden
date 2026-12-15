@@ -231,5 +231,251 @@ prod.
 
 ## Half 2 — tada coupling (importer / desktop / webapp)
 
-*(filled by the Half 2 session — its importer commit `d60c9f0` is on
-root main; desktop + webapp sections pending that session's close.)*
+Executed autonomously per the spec's three numbered items; unratified
+choices marked `provisional(2026-12-15)` under Decisions-of-record.
+
+### What landed
+
+| Repo | Commits | Head |
+|---|---|---|
+| root (`~/memogarden`, importer lives here) | `d60c9f0` the notify → Trigger lane · `45723a1` source_key fix (E2E-caught) | `45723a1` (pushed) |
+| memogarden-api | `cf79528` a Recurrence-typed target is its own series rule (branch `feat/trigger-recurrence-target`, FF-merged) | `cf79528` (was `026a046` — exact match, FF-only, pushed) |
+| memogarden-control | `967948e` Recurrence-template targets: own-rule slots + cross-type suppression (branch `feat/recurrence-template-slots`, FF-merged) | `967948e` (was `d197de5` — exact match, FF-only, pushed) |
+| tada (`~/ngjunsiang/tada`, worktree `feat/trellis-coupling`, awt-registered) | `91a2041` the dispatch layer (appkit convention home + electron dispatcher + web session lane + core ref tolerance) · `1d9a812` source_key fix (E2E-caught) — FF-merged to main | `1d9a812` (was `0738c9e` — exact match, FF-only; branch + main pushed) |
+
+**Prod lane minted (spec item 1, per the arm recipe)**: Agent `tada`
+(`core_0102c5c9…`) + agent-bound key `tada-importer-trigger`
+(`ba9f9df8…`, capabilities `["mg_api"]`, user `b5e8aed3…`); the key
+lives in `~/.config/memogarden/agents.d/tada-importer.env` (mode 600,
+`MEMOGARDEN_API_KEY` + `MEMOGARDEN_API_URL=http://127.0.0.1:8600`).
+Read-only verification: the key authenticates on prod and the /mg
+trigger query passes (creator binding live) — **0 triggers exist**:
+the lane activates at the operator's restart (see Deploy steps).
+No other prod key/unit/env touched.
+
+### The coupling (one convention, three surfaces)
+
+Importer (hourly, gate-critical), desktop Electron (interactive), and
+webapp session lane (live at the flip) all produce the SAME trigger
+intent, so the natural key `{creator: tada, source_key}` converges on
+ONE row instead of the surfaces re-arming each other:
+
+- source_key `<uid>:start` (items) / `series-<uid>:slot` (series);
+- `at_time` target-field on `start_at` (items) / `recurrence_slot`
+  anchored on the Recurrence entity (series — the target IS the rule),
+  `while notify=true`, `on_miss drop`;
+- `notify.create` action, `open_path` app-relative `tada/i/<ref>`
+  (`@{slot}` occurrence form for series — trellises compose
+  `<origin>/apps/<first-segment>/` + open_path; Half 1's decision 8
+  tolerates both shapes; tada core now resolves the UTC-suffixed
+  `{slot}` occurrence form);
+- creator never in the payload — the lane credential binds it.
+
+The importer maintains existence + notify liveness only: re-arm on
+start changes is automatic (live-state evaluation); Control's
+liveness auto-cancel of a muted trigger is re-armed by a
+`refs.tada.rearm` generation bump (a converged re-create cannot
+resurrect a cancelled row — Slice A decision 5). Cancels ride
+completed / cancelled / vanished (ledger + /mg query fallback).
+
+### Survey gaps found → api + control changes (worktree + FF discipline)
+
+The landed grammar assumed Task-shaped series templates; tada's mirror
+makes templates **Recurrence** entities (the schema's "rule + anchor",
+tada its first conformer), and its materialized children are Tasks
+(`recurrence_of` = the template's native uid per recurrence.schema.json):
+
+1. **api `cf79528`**: recurrence_slot create/update validation skipped
+   the rrule_ref resolution when the target's type IS Recurrence (the
+   indirection is meaningless there); the anchor datetime check still
+   applies. Without it, the spec's own `series-<template>:slot`
+   convention fails create validation (`rrule_unresolvable`).
+2. **control `967948e`**: the evaluator mirrors the resolution (a
+   Recurrence-typed target derives slots from its own rrule + anchor),
+   and `_suppress_materialized` matches the instantiation convention's
+   Task children by the rule's native source_id or the rule entity's
+   uuid, beside the grammar's unchanged same-type sibling match. Without
+   it, suppression silently skipped for every tada series
+   (materialized-children double-fire — notify.ts parity broken).
+
+### Test counts (exact; worktree pre-merge AND merged-primary re-runs)
+
+| Suite | Baseline (5.1c / pre-slice) | After |
+|---|---|---|
+| tada web (vitest) | 460 | **472** (+12 session-triggers) |
+| tada core | 88 | **90** (+2 UTC-tolerance) |
+| tada adapters | 82 | **82** (untouched) |
+| tada electron-shell-template | 46 | **46** (untouched) |
+| tada electron | 89 | **104** (+15 trigger-dispatch) |
+| tada appkit | 109 | **114** (+5 convention pins) |
+| importer | 54 | **75** (+21 trigger lane) |
+| api (trigger verbs file) | 52 | **54** (+2; full joint suite **1371** in the worktree pre-merge) |
+| memogarden-control | 36 | **40** (+4) |
+
+`serve.ts` + `sync-ticktick.mjs` byte-identical (cmp-verified). New
+test files: `tada_importer/tests/test_triggers.py`, appkit
+`triggers.test.ts`, electron `trigger-dispatch.test.ts`, web
+`session-triggers.test.ts`.
+
+### Scratch E2E transcript (:17400 api + :17427 fake tada serve — 24/24 checks PASS)
+
+Fresh scratch (api worktree code + control worktree via PYTHONPATH),
+bootstrap = arm recipe (control + tada lanes), provider registered
+in-process (the production shape):
+
+1. Open notified item → provider run → trigger `armed`, creator tada,
+   exact convention shape, target bound to the Task.
+2. Re-run → no-op (one row). Control pass → slot-keyed Notification
+   minted, `tada — Water the garden`, `open_path tada/i/<uid>`;
+   one-shot stamped `fired`; re-pass never re-fires.
+3. Series template → `series-<uid>:slot` armed on the Recurrence
+   target (the api change exercised live); control fires the virtual
+   slot; `open_path tada/i/<tpl>@<slot Z>`; a materialized child (own
+   trigger armed) SUPPRESSES the template slot — no double fire.
+4. Mute → Control auto-cancels (`cancelled`/`resolved` semantics);
+   notify-on → importer re-arms via `refs.tada.rearm "1"`; further
+   syncs converge (generation stays 1).
+5. Completion → importer cancels. Vanished (uid leaves the inventory)
+   → importer cancels; a never-seen uid arms nothing.
+6. Teardown: servers killed by captured pid, verified via separate
+   `ps`; scratch tree deleted. Prod untouched throughout (pids
+   251845/251875 unchanged).
+
+E2E-caught fix: all three surfaces omitted `source_key` from the
+upsert body (the fakes never validated the wire shape) —
+`45723a1` / `1d9a812`.
+
+### Decisions-of-record (`provisional(2026-12-15)` — ratify-by-diff)
+
+25. **Importer lane credential = Agent `tada` + agent-bound
+    mg_api key** (minted on prod per the arm recipe, above). The
+    existing `tada-trigger` key (provider_run, unbound) was surveyed
+    and left untouched — unbound keys are refused on the verbs
+    (`lane_unbound_key`), and mixing the run-poke capability into the
+    trigger lane would widen it. Key material rides the agents.d env
+    file (the established convention); registry config carries only
+    the path. `notify_triggers: false` config kills the lane;
+    absent env file = dormant (mirror unaffected).
+26. **Series trigger targets the Recurrence entity; it is its own
+    rule** (api `cf79528` + control `967948e` above). The grammar's
+    same-type suppression is EXTENDED (not replaced) with the
+    instantiation-convention cross-type match (Task children by native
+    source_id or rule uuid). A syntax-doc §4 note is owed at the next
+    syntax round — this report is the provisional record.
+27. **open_path is app-relative** (`tada/i/<ref>[@<slot>]`) — the
+    trellis composition contract (`<origin>/apps/<first-segment>/` +
+    open_path, spec Half 1 item 3) is the landed consumer; the syntax
+    doc §7's `/apps/tada/items/…` examples are aspirational. `{slot}`
+    renders UTC ISO; tada core resolves the UTC-suffixed occurrence
+    form by converting to the template zone's naive minute
+    (`normalizeOccurrenceStart`; naive refs pass through untouched).
+28. **The TS payload convention lives in appkit** (`src/triggers.ts`,
+    exported from the package index) — ONE TypeScript home for
+    desktop + webapp; the python importer mirrors the values and both
+    sides' test suites pin them (drift = review + E2E).
+29. **Notify-off is NOT an importer/desktop cancel** — silence rides
+    the `while` clause; Control's liveness auto-cancel is the designed
+    behavior, and the re-arm dance (generation bump) is the surfaces'
+    only forced transition. Importer cancels fire on completed /
+    cancelled / vanished only.
+30. **Ledger + rearm generations ride the provider's sync state file**
+    (`triggers` key in `tada-sync-state.json`); the desktop keeps its
+    own in `app_local/trigger-dispatch/{pending,state}.json`; the
+    webapp in session-storage meta (`triggers.queue` / `triggers.state`).
+31. **Desktop dispatch hooks fire on every successful put/delete except
+    read-only-rollover sweeps** (rollover floats are not user mutations
+    and start-only floats re-derive slots live anyway). The enqueue is
+    AWAITED by the store write (durability before return); flushes are
+    backgrounded and additionally ride every drain outcome.
+32. **Webapp trigger effects do NOT join the drain-lane vocabulary**
+    (memo §8's "one dispatch" outbox effect) — they ride a dedicated
+    queue replayed AFTER the outbox flush + replica refresh by direct
+    same-origin verb calls (cookie + X-MG-CSRF). Rationale: the drain
+    vocabulary change ripples server-side and lands with the flip-era
+    slice (memo §12.5 sequencing); ordering is preserved by replaying
+    post-refresh (targets exist). Recorded as the known delta from the
+    memo's end-state wording.
+33. **`tada-trigger` key name collision note**: the pre-existing
+    prod key named `tada-trigger` (provider_run poke lane) and the new
+    `tada-importer-trigger` (mg_api trigger lane) are distinct keys on
+    distinct Agents; the drain-trigger env name collision memo §4
+    flagged (MEMOGARDEN_TRIGGER_KEY) is unaffected — that lane retires
+    at cutover.
+
+### Fence status (exact)
+
+- **Prod writes: exactly two** — (a) Agent `tada` + key
+  `tada-importer-trigger` mint + the agents.d env file (spec item 1's
+  lane grant, arm recipe); (b) zero test rows on prod (the E2E ran on
+  scratch; the read-only key verification minted nothing). NO restart:
+  prod serves pre-slice code from memory (pids verified unchanged) —
+  **the api, control, and importer changes go live at the operator's
+  next restart** (the venv resolves the primaries, all merged).
+- No cutover steps, no flips, no write_lane changes, no on_event work,
+  no FCM/UDP/external push, no trellis-web retarget (the webapp lane
+  is inert until the flip: viewer-only, write ops never fire pre-flip).
+- **No builds in tada/billy primaries** — all tada test runs rode the
+  registered worktree `~/ngjunsiang/tada.wt-sliceb` (npm install there;
+  the primary's node_modules untouched/stale as found). `serve.ts` +
+  `sync-ticktick.mjs` byte-identical (cmp).
+- Worktrees: api `.wt/api-sliceb`, control `.wt/control-sliceb`, tada
+  `tada.wt-sliceb` — this session's own, deregistered/removed at close.
+- Pushed: root `45723a1`, api `cf79528` (+branch), control `967948e`
+  (+branch), tada `1d9a812` (main + branch). The Half 1 report commit
+  (`eff6b5c`) was already on main before this session's push.
+
+### Operator deploy steps (what ships at the restart)
+
+One restart ships everything (the venv resolves the primaries; all
+merged + pushed):
+
+1. `systemctl --user restart memogarden.service` — ships the api
+   change (Recurrence-target validation) + the NEW importer code (the
+   trigger lane). On the first post-restart provider run (hourly
+   heartbeat, or poke `POST /api/v1/providers/tada/run`), the importer
+   arms triggers for every open item/template with notify — **real
+   reminders go live**.
+2. The control unit ships its change on ITS next restart
+   (`systemctl --user restart memogarden-control.service`) — until
+   then the RUNNING evaluator still evaluates the OLD way (it never
+   consulted rrule_ref on Recurrence targets, so series triggers armed
+   by the importer stay "series rule unresolved — skipped" and
+   item triggers evaluate correctly even pre-restart). No unit/env/key
+   edits needed — the repo deploy/ reference units are unchanged.
+3. **Companion apps-dir update timing** (the webapp): NO deployment in
+   this slice. The session-lane trigger code merges to tada main now;
+   the operator's overlap-window step at the flip builds + deploys the
+   companion webapp (`npm run build:webapp` in a worktree per the
+   5.1c recipe) — it goes live viewer-only and the trigger lane
+   activates with the write lane at the flip.
+4. Desktop: nothing to deploy (the user's desktop app updates
+   whenever they next rebuild/update tada; the coupling rides the
+   enrolled key — desktop enrollment on prod uses provider name
+   `tada` so the creator binds `tada`).
+
+### Pre-flip gate recipe (old-PWA task → importer → trigger → phone)
+
+The §13.1 closure test, end-to-end through the layer:
+
+1. After the restart(s) above, create a task in the OLD PWA (the tada
+   web UI on :7427) with a start time ~2–3 minutes out and the notify
+   flag on.
+2. Wait for (or poke) the importer: `POST /api/v1/providers/tada/run`
+   (operator JWT, or the hourly heartbeat). Verify:
+   `/mg op=query` filters `{"_type": "Trigger", "creator": "tada"}`
+   shows `<uid>:start` armed targeting the mirrored Task.
+3. Within ~1 minute the control pass fires (journalctl --user -u
+   memogarden-control: `fired slot`): `/mg` query
+   `{"_type": "Notification", "creator": "control"}` shows the
+   slot-keyed row `<uid>:start|<slot>` active, title
+   `tada — <title>`, open_path `tada/i/<uid>`.
+4. The phone (memogarden-android v0.2.0-debug, paired + POST_NOTIFICATIONS
+   granted + mg_api granted per Half 1's recipe): "Sync now" (or the
+   15-min poll) posts the MemoGarden-branded notification; tap routes
+   to `<origin>/apps/tada/i/<uid>`.
+5. Complete the task in the PWA → next importer run converts + cancels
+   the trigger → the evaluator withdraws the notification
+   (`resolved`) → the phone shelf retracts on its next poll.
+   Cleanup is automatic (no prod test rows to retire — the artifacts
+   ARE the operator's real task).
+
