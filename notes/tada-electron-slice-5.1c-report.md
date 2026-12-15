@@ -301,3 +301,30 @@ anything real.
   `~/.cache/tada-e2e-51c-run{1,2}.log`; scratch roots deleted after each
   run (the harness's own cleanup); no leftovers under the cache root beyond
   the logs.
+
+## Deploy addendum (2026-12-15, operator-authorized)
+
+- **Deployed to prod**: memogarden.service restarted on api `6d5bdec` — fact
+  lane + session-drain + write_lane advertisement live on :7400
+  (`write_lane` UNSET = viewer posture; the config line remains the
+  operator's cutover-day step). Surface battery green: /-/health, /apps/tada/
+  308+200, sw.js Service-Worker-Allowed, bogus-Host 403, readly/artilab 200,
+  legacy :8600 healthy. `safe_mode` startup warning = pre-existing since
+  11-18 (154×), unrelated.
+- **Companion installed** at ~/.local/share/memogarden/apps/tada/ (packaged
+  from a detached worktree at tada main — never built in the primary).
+- **Desktop installed** at ~/.local/opt/tada-electron/ (full-copy install,
+  self-contained build, xvfb smoke green with isolated store) +
+  memogarden-tada.desktop launcher entry. First run = RFC-018 enrollment +
+  EMPTY §6 store (old-store migration = checklist step 2, operator).
+- **Sixth shipped defect found post-E2E**: `bin/tada-electron.sh` resolved
+  ROOT one level short (bin/ sits at packages/electron/bin — three levels up
+  to the repo root); every direct invocation broken; the E2E never exercises
+  the wrapper. Landed tada main `0738c9e` (pushed).
+- **Operator post-check rulings**: webapp + desktop verified working;
+  enrollment workflow ruled CONFUSING (typed URL required even for
+  localhost) — future session owns enrollment UX (candidates: loopback
+  default, §11.4 bootstrap, §9 mDNS); mDNS self-test parked with operator;
+  **next slice = unified notifications** (design brief committed
+  `notes/unified-notifications-design-brief.md`, 4401d70 — absorbs the
+  reminder-lane direction; retirement gate unchanged).
