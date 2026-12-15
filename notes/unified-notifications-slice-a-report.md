@@ -212,9 +212,10 @@ ruling:
    sysinfo-mirror the units per protocol.
 3. **NotificationEvent fact**: schema landed; NO writer exists yet
    (trellis slices N5/N4/N6 own emission journals).
-4. **on_event**: RESERVED end-to-end (schema enum admits the kind; the
-   verb validator rejects with `reserved_condition`; the evaluator
-   skips with a log line) — lands after at_time per memo §10.
+4. **on_event / the event kinds**: shape-pinned first-class kinds
+   (v0.2) — shape-validated at create, create-REJECTED with distinct
+   reserved codes; the flip to accept-at-create lands with the on_event
+   evaluator slice per memo §10.
 5. **Console surface** for triggers/notifications: deferred (memo §13.6;
    fact-shaped-cards gap).
 6. **E2E scratch** `~/control-e2e-scratch/` was deleted after the
@@ -222,3 +223,116 @@ ruling:
 7. This session's worktree/branch artifacts (`.wt/api-notify`,
    `.wt/sys-trigger`, `feat/notify-verbs`, `feat/trigger-register`) are
    deregistered and removed at slice end (merged; branches deleted).
+
+---
+
+# v0.2 addendum — syntax alignment patch (same day, pre-deploy)
+
+The syntax doc was amended to **v0.2** by the design session per
+operator direction (root `3ff3290`): actions verb-generic
+(`{verb, args}` on `/mg`; v0.1's `kind: notify` RETIRED pre-deploy —
+nothing ever served, the breaking change was free), the event
+conditions pinned as three first-class kinds, and a `mode` field on
+the record. This patch lands the full cascade against the v0.2
+grammar, BEFORE any deploy (fences unchanged: still nothing served).
+
+## What landed (commits per repo, all pushed)
+
+| Repo | Commits | Head after patch |
+|---|---|---|
+| schemas | `4fe44f7` Trigger contract v0.2 (condition.kind enum → the four kinds; action → verb shape; data.properties += mode) | `4fe44f7` |
+| root (mirror) | `0cc4733` mirror sync | `0cc4733` |
+| system | `ca251e8` pin bump → schemas `4fe44f7` (FF from `feat/trigger-register-v02`) | `ca251e8` (was `46f8a97`) |
+| api | `026a046` v0.2 cascade (FF from `feat/notify-verbs-v02`) | `026a046` (was `c743959`) |
+| memogarden-control | `d197de5` verb dispatch + mode (direct to main — fresh-repo posture) | `d197de5` |
+
+Merge discipline: pre-merge heads re-checked (`c743959` / `46f8a97` —
+exact match), FF-only, byte-identical cmp spot-checks (5 api files +
+the pinned trigger.schema.json + the root mirror), primary submodule
+materialized to `4fe44f7`.
+
+## Test counts (exact, pre-merge worktrees AND post-merge re-runs)
+
+| Suite | Before patch | After patch |
+|---|---|---|
+| api (joint) | 1351 | **1369 passed** (1351 + 18: 87 verb-family tests) |
+| system | 397 | **397 passed** |
+| memogarden-control | 28 | **36 passed** (28 + 8 v0.2) |
+
+## The three v0.2 alignments
+
+1. **Verb-generic actions** — `validate_action` checks the dotted verb
+   against the LIVE `/mg` verb registry (`MG_VERB_REGISTRY` in
+   api/semantic.py — `unknown_verb` 400) and the v1 execution
+   allowlist `notify.create / notify.update / notify.retire`
+   (`verb_not_executable` 400). The notify family is now DISPATCHABLE
+   ON /MG: `op=notify.create / notify.update / notify.retire`
+   (api/handlers/notify.py adapters; the implementations moved to a
+   shared api/notify_ops.py layer both surfaces call — the /api/v1
+   routes are thin renderers with unchanged behavior). /mg bodies
+   address records via `target` (the /mg get convention). The
+   evaluator executes actions through `/mg` with its lane key.
+2. **Event conditions** — `on_fact` (created|superseded; id/type/match),
+   `on_entity` (created|modified|retired), `on_relation`
+   (created|modified; relation_type + subject/object selector objects
+   with type+match) are shape-VALIDATED (`invalid_event_condition` on
+   malformed shapes) then create-REJECTED with DISTINCT codes
+   `reserved_on_fact` / `reserved_on_entity` / `reserved_on_relation`
+   (replacing `reserved_condition`) — the flip to accept-at-create
+   lands with the on_event evaluator slice.
+3. **mode** — `once` (default) | `every`, enum-validated at
+   create/update; an intent field (creator lane; explicit null resets
+   to once); part of the intent etag (a mode change alone is a changed
+   payload → merge + re-arm). `recurrence_slot` conditions ignore it.
+
+## New decisions-of-record (`provisional(2026-12-15)` — ratify-by-diff)
+
+18. **The notify family is /mg-dispatchable** (operator-directed via
+    the syntax doc): `op=notify.create/update/retire` land in the /mg
+    HANDLERS registry; both surfaces share api/notify_ops.py — the
+    /api/v1 REST routes keep byte-identical behavior (the landed
+    withdraw metadata shape preserved), the /mg adapters re-shape
+    bodies only. This is the api#110 direction arriving early for the
+    notify family.
+19. **The execution allowlist is a rollout guardrail** (per the syntax
+    doc): the GRAMMAR is verb-generic, but only the notify family is
+    executable v1 — widening is an operator ruling, not a code change
+    (flip `EXECUTABLE_VERBS` in api/trigger_syntax.py; the evaluator's
+    mirror allowlist in control/evaluate.py follows).
+20. **/mg conflict shape**: the /mg dispatcher surfaces terminal-state
+    conflicts as envelope errors carrying the CONCRETE exception class
+    (`LockConflictError`, HTTP 500 — not the REST surface's 409). The
+    control client captures the envelope error type and converges on
+    either `ConflictError` or `LockConflictError`; the fake api
+    reproduces the shape. (Normalizing the /mg mapping for
+    LockConflictError → 409 is a possible follow-up, out of this
+    patch's scope.)
+21. **notify.update / notify.retire execution semantics under at_time**
+    (the evaluator side of the verb-generic grammar): they act on the
+    slot-keyed row when it exists; an absent row = logged skip (nothing
+    to act on); repeats converge naturally through the verbs' own etag /
+    terminal-state semantics (no create-style mark gate — the mark gate
+    applies to notify.create only). Non-notify verbs reaching the
+    evaluator (allowlist widened server-side without evaluator support)
+    are refused defensively with an error entry — never a crash, never
+    a guess.
+22. **mode=every under at_time** stays armed and re-executes while due —
+    naturally idempotent through the verb semantics above (create's
+    slot mark; update's etag; retire's terminal 409). Its natural home
+    is the on_* kinds; noted in the schema contract.
+23. **args.target_uuid override** is validated (core_-prefixed + live)
+    at create/update; the condition's target cross-check runs against
+    the EFFECTIVE referent (override wins over the trigger's).
+24. **Retired-shape refusal ordering**: an action without `verb` (the
+    v0.1 shape) reports `unknown_verb` (the verb gate runs first);
+    a verb + junk extra field reports `unknown_action_field`.
+
+## Fence status (exact, post-patch)
+
+**STILL NOTHING DEPLOYED.** No restart, no unit install, no key mint,
+no sysinfo edits, no trellis work, no on_event evaluation (the event
+kinds remain create-rejected; the evaluator still evaluates at_time
+only), no DDL (the contract changes are description-only; schema
+version untouched at 20261211). The v0.2 code rides the same pending
+operator restart as the original slice — one restart ships both.
+
