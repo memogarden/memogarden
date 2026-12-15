@@ -42,6 +42,7 @@ flow (K3) layers on top and does NOT gate the retreat.
   (`provisional(2026-12-15)` — operator is away 17 Dec+; lockout = retreat
   ruined). Config: `identity = "accounts.memogarden.net"` +
   IdP client id/secret custody (config/env lane, 0600).
+- **OIDC client REGISTERED 12-15**: client id `cli_rEo4zcVMD5TCH6MJ` (client ids are public in OIDC — safe to commit). SECRET: if the client is confidential, the secret is still owed by the operator (custody = config/env lane, 0600); if public+PKCE, the id alone suffices (the IdP mandates PKCE S256). The implementer detects which at config time and asks if needed.
 - IdP client registration for the platform instance = OPERATOR step
   (redirect URIs: `https://ngjunsiang.me/auth/callback` and
   `https://mg.ngjunsiang.me/auth/callback`; the IdP pins redirect_uri
