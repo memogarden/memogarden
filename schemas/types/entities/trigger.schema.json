@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.memogarden.net/entities/trigger.schema.json",
+  "title": "Trigger",
+  "description": "A recorded condition + action + data/metadata (memo §4, unified notification layer, operator rulings 2026-12-15): a Trigger records WHEN attention should be demanded (the condition) and WHAT to do about it (the action); everything else — what can be a condition, what actions exist — rides the condition/action SYNTAX, owned by notes/notification-trigger-syntax-v0_1.md (provisional 2026-12-15). Triggers are mutable Core entities: apps create/update/cancel them and NEVER execute them; memogarden-control (the evaluator, memo §7) reads them and executes their actions against LIVE target state each minutely pass — 'a wrong fire is structurally impossible' (no cached fire-time is ever trusted). Writer partition (normative, memo §4): the creator owns intent (condition, action, refs, existence) and the cancel transition; Control owns evaluation state (status fired-stamps, auto-cancels) — field-level single-writer, both through governed verbs. SCHEMAS IN THIS FAMILY ARE DESCRIPTIVE — insert is not enforced; the runtime is indifferent (_type is a string).",
+  "allOf": [
+    { "$ref": "entity.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "_type": { "const": "Trigger" },
+        "data": {
+          "type": "object",
+          "properties": {
+            "creator": { "type": "string", "description": "The acting principal that created it (RFC-010 attribution style): enrolled client_app key → enrollment name; BFF session → the /apps/<slug>/ Referer slug; agent-bound key → its Agent label; operator → explicit. The reserved principal 'control' names memogarden-control's evaluation lane. Natural-key component — must be non-null at create (upsert contract)." },
+            "source_key": { "type": "string", "description": "Creator-chosen stable id making re-creates idempotent (e.g. 'task-abc123:start'); SHOULD be stable across the creator's own re-syncs. Natural-key component — must be non-null at create." },
+            "target_uuid": { "type": ["string", "null"], "pattern": "^(core|soil)_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "description": "The attention referent — the live entity the condition reads (required for target_field / recurrence_slot conditions; null-legal for absolute). Evaluated against LIVE state each pass; a superseded/absent target resolves the condition (reconciliation withdraws as resolved, memo §7 step 4)." },
+            "condition": {
+              "type": "object",
+              "description": "The condition grammar (syntax doc §2, fail-closed validated): kind 'at_time' (implemented) with at_time ∈ {absolute | target_field | recurrence_slot}, optional 'while' liveness clause ({field, equals} over live target data), optional 'on_miss' (drop default | catch_up; digest reserved). kind 'on_event' is RESERVED — documented, unimplemented (lands after at_time, memo §10); validators reject it.",
+              "properties": {
+                "kind": { "type": "string", "enum": ["at_time", "on_event"] },
+                "at_time": { "type": "object", "description": "Required when kind=at_time: {kind: absolute, at: <tz-aware ISO>} | {kind: target_field, field: <target data field>} | {kind: recurrence_slot, anchor_field: <target datetime field>, rrule_ref: <target field carrying the Recurrence uid>}." },
+                "while": { "type": "object", "description": "Optional liveness clause: {field: <target data field>, equals: <json scalar>} — the trigger is live only while the clause holds; a failed clause resolves the condition (reconciliation auto-cancels the trigger, withdraws its notifications as resolved)." },
+                "on_miss": { "type": "string", "enum": ["drop", "catch_up"], "description": "Outage policy for a slot that fell out of the firing window unseen: drop (default — stale protection) | catch_up (fire the most recent due slot at the next evaluation). digest reserved future — rejected until that round lands." }
+              },
+              "required": ["kind"]
+            },
+            "action": {
+              "type": "object",
+              "description": "The action grammar (syntax doc §3, fail-closed validated). v1: only kind 'notify' — mint/update the linked Notification ({title, body, open_path, priority, category, audience} templates with {target.<field>} substitution resolved against live target state at execution). webhook / /mg writes: reserved.",
+              "properties": {
+                "kind": { "type": "string", "enum": ["notify"] },
+                "title": { "type": "string", "description": "Notification title template ({target.<field>} slots; required, non-empty)." },
+                "body": { "type": ["string", "null"], "description": "Notification body template." },
+                "open_path": { "type": ["string", "null"], "description": "Click-routing hint template under /apps/<creator-or-app>/ (tada deep-link convention ports as {target.source_id} / {target.source_id}@{slot})." },
+                "priority": { "type": ["string", "null"], "description": "Urgency judgment carried onto the minted notification." },
+                "category": { "type": ["string", "null"], "description": "Source category hint carried onto the minted notification." },
+                "audience": { "type": ["string", "null"], "enum": ["operator", "agent", null], "description": "Attention principal carried onto the minted notification." }
+              },
+              "required": ["kind", "title"]
+            },
+            "status": { "type": "string", "enum": ["armed", "fired", "cancelled"], "description": "Evaluation lifecycle. armed = live; fired = one-shot slot executed (recurrence-slot triggers STAY armed — slots re-arm by re-evaluation, memo §4); cancelled = terminal (creator cancel → app_cancelled; reconciliation auto-cancel → resolved). Writer partition: the creator owns cancel; Control owns fired stamps and auto-cancels." },
+            "status_reason": { "type": ["string", "null"], "enum": ["app_cancelled", "resolved", "superseded", null], "description": "Why the trigger left its prior status (set with a terminal/fired stamp; null while plain-armed): app_cancelled (the creator cancelled it), resolved (reconciliation auto-cancel — target resolved or liveness failed), superseded (Control replaced the trigger, e.g. an upsert under a fresh source_key retiring the predecessor)." },
+            "refs": { "type": "object", "description": "Creator-local cross-references (free-form refs.<system> house pattern). Never part of the natural key." },
+            "scopes": { "type": "array", "items": { "type": "string" }, "description": "Runtime-applied scope labels (bare scope uuids; entity convention, data.scopes)." }
+          },
+          "required": ["creator", "source_key", "condition", "action"]
+        },
+        "derivedProfile": { "type": "object", "description": "Documentation profile (not data): every Trigger is app/service-created (there is no mirrored origin). Natural key = {creator, source_key}. Creates/upsert through POST /api/v1/triggers (lane-bound creator; fail-closed syntax validation; identical converged re-creates no-op; explicit nulls clear on update-merge). Control mints trigger-minted notifications with derived_from → Trigger and slot-keyed notification source_keys ('<trigger.source_key>|<slot>' — the FireMark lesson, entity-backed now: crash/restart never double-fires; a withdrawn slot notification is never resurrected). A Control upsert under a superseding source_key may retire the predecessor with status_reason 'superseded'." },
+        "deltaOpsVocabulary": { "type": "object", "description": "Documentation (not data): the runtime generates deltas as generic field diffs — ops = {changed: {field: {from, to}}} (provider_runtime shape) — so this type's convention is carried by DATA fields: a create carries no EntityDelta (change-feed entity_created row covers existence); a creator update reads as a changed-set over intent fields (condition?/action?/target_uuid?/while via condition); a cancel reads as {status → cancelled, status_reason → app_cancelled}; Control stamps read as {status → fired} or {status → cancelled, status_reason → resolved}. Verbs stamp delta metadata.source ('notifications_api' for creator lanes; 'memogarden-control' for the evaluation lane) — the recursion guard reads these stamps (memo §7 step 5)." }
+      }
+    }
+  ]
+}

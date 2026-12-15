@@ -1,0 +1,21 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "$id": "https://schemas.memogarden.net/items/notificationevent.schema.json",
+ "title": "NotificationEvent (fact)",
+ "description": "The emission journal, per trellis/device (memo §6, W4 ruling 2026-12-15): where emission attribution lives after it moved OFF the Notification entity — 'what was shown when, on which device', the dispute-provenance record the 12-12 ruling wanted, now per-device instead of compressed into one entity's deltas. Immutable, append-only — facts are evidence; corrections are amends (supersession), never edits. Each trellis (an enrolled identity — services-as-providers precedent, RFC-010 attribution free) writes its own events through its provider lane; memogarden-system stays emission-agnostic (a server without any trellis accumulates unemitted Notifications harmlessly — the deployment property, memo §2). Culling is referent-relative per the 12-12 Notification contract (stub once the notification's residual value has decayed). SCHEMAS IN THIS FAMILY ARE DESCRIPTIVE — insert is not enforced; the runtime is indifferent (_type is a string).",
+ "type": "object",
+ "properties": {
+  "_type": { "const": "NotificationEvent" },
+  "notification_uuid": { "type": "string", "pattern": "^core_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "description": "The emitted Notification entity (core_-prefixed) — the attention object this event is about." },
+  "emitter": { "type": "string", "description": "The trellis id that emitted (RFC-010 attribution style: the enrolled identity, e.g. 'mg-android'); NOT the Notification's creator (that stayed on the entity as creator)." },
+  "device": { "type": ["string", "null"], "description": "Stable source-device id when the trellis fans out per device (multi-device future); null when the trellis is the device." },
+  "action": { "type": "string", "enum": ["emitted", "updated", "retracted"], "description": "What the trellis did to the device surface: emitted (first projection), updated (re-render as the entity changed), retracted (surface withdrawn — user dismissed, entity retired, or superseded)." },
+  "realized_at": { "type": "string", "format": "date-time", "description": "When the trellis performed the action (device wall clock, normalized to UTC ISO on write); canonical_at defaults to it — the device-rendering moment IS the canonical moment for emission evidence." }
+ },
+ "required": ["notification_uuid", "emitter", "action"],
+ "additionalProperties": false,
+ "provenanceProfile": {
+  "type": "object",
+  "description": "Documentation profile (not data): metadata is NOT validated (soil.sql: 'Provider-specific metadata'). CONVENTION: the event's metadata is the trellis's provenance — {provider: <trellis id>, source: <lane>, scopes per the lane's policy}; on-device dedupe keys (notification tag/id), delivery mechanics (urgency, TTL), and re-post/verification traces (trellis-android's posted-notification verification) belong here, never in data — data stays the five-field journal shape. Trellises write through their provider lanes (metadata.scopes); the fail-closed Triage default applies like every provider lane unless the operator's scope policy says otherwise."
+ }
+}
