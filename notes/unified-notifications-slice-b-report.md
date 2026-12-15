@@ -479,3 +479,92 @@ The §13.1 closure test, end-to-end through the layer:
    Cleanup is automatic (no prod test rows to retire — the artifacts
    ARE the operator's real task).
 
+
+---
+
+# Half 1 addendum — v0.2.1 field fix (realme swipe-dismiss, 2026-12-15)
+
+Field defect on the operator's realme (v0.2.0-debug, prod): swipe-
+dismissals were never journaled — the emitted path worked, the dismiss
+path didn't. Evidence: two `emitted` facts (one double-sent, 30 ms
+apart), no `retracted` fact after the swipe + a "Sync now" pass that
+pushed nothing.
+
+### Root causes + fixes (android `57d8c83`, release `v0.2.1-debug`)
+
+1. **Dismissal capture was deleteIntent-only** — realme-class OEM
+   auto-launch management blocks the app-starting broadcast, so
+   DismissReceiver never fired and the outbox stayed empty (audit
+   conclusion per the field evidence: the 21:55 pass DID flush — every
+   full pass flushes — there was simply nothing queued; the journal
+   never happened, so capture, not flush discipline, was the fix).
+   Fix: **ShelfDiff** — every reconcile pass, BEFORE its own actions,
+   diffs the projection ledger against
+   `NotificationManager.getActiveNotifications()`: a projected row
+   still active upstream and missing from the shelf journals
+   `retracted` with `dismiss_reason: "shelf_missing"` (honest — the
+   fallback cannot attribute user-swipe vs OEM shelf-drop; deleteIntent
+   remains the precise `user_dismissed` fast path).
+2. **Dismissal was not sticky** (latent, found while building the fix):
+   the ledger row was deleted on dismissal, so a still-active entity
+   would re-post on the next poll — making the swipe meaningless. Fix:
+   `trellis_state.db` **v2** adds `projected.dismissed`; dismissed rows
+   persist flagged and are never re-posted until their **etag changes**
+   (a new rendering re-shows and clears the flag). A server-withdrawal
+   of an already-dismissed row no longer double-journals.
+3. **Double-emitted**: the periodic and one-shot streams are separate
+   unique WorkManager names and raced the outbox (both read pending
+   before either marked sent; the server has no NotificationEvent fact
+   dedupe). Fix: the worker is **single-flight** (companion Mutex,
+   tryLock-skip on contention).
+
+### Tests + verification (exact)
+
+- Unit suite: **25 run, 25 passed, 0 failed** (+5 ShelfDiffTest).
+- Emulator, `install -r` over the retained 0.2.0 state (the operator's
+  upgrade path): a v1-schema ledger with a legacy row injected at
+  `user_version=1` → the pass opens the DB → onUpgrade ALTERs to v2 →
+  the legacy row migrates (dismissed=0 default) and flows the v2
+  retraction path (journaled + removed) — upgrade-in-place verified
+  with data.
+- Receiver path (stock): post → swipe → `retracted` /
+  `user_dismissed`, ledger row `dismissed=1`; two further passes: shelf
+  stays empty, event count unchanged (sticky + no-repost).
+- Force-stop path (realme simulation — stopped-state apps don't receive
+  broadcasts): post → force-stop → swipe → NO event (receiver blocked,
+  as in the field) → relaunch → shelf-diff journals `retracted` /
+  `shelf_missing` → further pass: no repost. Update-path re-show:
+  content change upstream on the dismissed entity → re-posted
+  (`dismissed` cleared, `updated` event journaled).
+- Teardown: scratch gunicorn + emulator killed by pid, verified via
+  separate `ps`; scratch secrets deleted.
+
+### Fence status (addendum)
+
+- **Prod writes: none this round** (all verification on scratch
+  :17400, torn down). Observed externally: memogarden.service
+  restarted at 19:24:21 +08 during the field-defect window — not this
+  session (pids 251845/251875 → 300163/…; healthy after; the Half 2
+  section's "pids unchanged" note predates it). No unit/env/key touch
+  by this session.
+- The field's double-sent emitted fact remains in prod soil (2×
+  emitted, same slot) — at-least-once-tolerated evidence, facts are
+  immutable (no deletion path); flagged for the operator's lookover.
+- v0.2.1-debug: https://github.com/memogarden/memogarden-android/releases/tag/v0.2.1-debug
+  (prerelease, app-debug.apk; `install -r` over v0.2.0 keeps pairing +
+  key and upgrades the ledger in place).
+
+### Updated phone recipe (delta from v0.2.0)
+
+1. `install -r` v0.2.1-debug over v0.2.0 (pairing, key, ledger all
+   survive; the ledger upgrades itself on first use).
+2. Gate test unchanged (trigger → shelf → retire → retract), plus the
+   new dismissal checks: swipe a still-active notification → next poll
+   (≤15 min, or "Sync now" with the screen on) must produce a
+   `retracted` NotificationEvent (`dismiss_reason` = `user_dismissed`
+   where the deleteIntent fired, `shelf_missing` where OEM blocked it —
+   BOTH are captures; on realme expect `shelf_missing`) and the item
+   must NOT re-appear on later polls.
+3. If a poll lands minutes late, that is OEM WorkManager deferral —
+   capture happens whenever the next reconcile runs; the
+   battery-exemption onboarding flow remains the later slice.
