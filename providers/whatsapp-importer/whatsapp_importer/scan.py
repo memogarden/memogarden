@@ -659,8 +659,11 @@ def _capture_previews(agent: BridgeAgent, session: str, tab: int,
     a bare-document tile yields no text (memogarden#31 R2); a chat absent
     from the map stays absent (bootstrap behavior unchanged). Live note
     (#31): tiles yield junk or nothing (group rows leak the sender line or
-    the next row's name) and ts never renders in the content text — the
-    captured state is still forensic truth of what the row showed.
+    the next row's name), but the ts label DOES render for time-labeled
+    rows (live 13:01 tick: ``11:44`` on the tile row itself) — the
+    pre-fix dumps showed none because the OLD capture plumbing discarded
+    ``ChatEntry.ts``, not because the DOM lacks the line; the captured
+    state is still forensic truth of what the row showed.
     BridgeError-swallowing: enrichment degradation must never fail a
     tick."""
     try:

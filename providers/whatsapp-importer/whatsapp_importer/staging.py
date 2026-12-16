@@ -272,8 +272,10 @@ def select_drain_targets(
 
     - it has no watermark yet, or
     - the observed (preview, resolved-ts) hash differs from the stored
-      one (R1 — inert live today, ts never renders in the content text,
-      but kept: canonicalization is correct and future-proof), or
+      one (R1 — the ts label renders for time-labeled rows, live 13:01
+      tick: ``11:44`` on the tile row itself, so the hash component
+      fires whenever the label extracts; R4 recency-rank covers rows
+      where no label extracts), or
     - its stored ``list_pos`` exists and the observed position improved
       on it, or
     - its unread badge is non-zero (R2 selection override — badge set at
