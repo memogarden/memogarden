@@ -3,13 +3,33 @@ Transaction entities via Billy's HTTP command bridge (`inventory` op).
 
 State & cursor:
 - Provider-managed state in ``~/.local/share/memogarden/billy-sync-state.json``:
-  ``{"cursor": str|null, "db_epoch": str|null}``.
+  ``{"cursor": str|null, "db_epoch": str|null,
+    "rules": {uid: {"etag": str, "payload_sha256": str}}}``.
 - The runtime's ``since`` timestamp is accepted and ignored (keyset cursor +
   ``dbEpoch`` are the source of truth, mirroring tada-importer).
 - If Billy's ``dbEpoch`` differs from the stored ``db_epoch`` (DB replaced or
   restored), the cursor resets to ``null`` and the drain re-walks from the
   start; ``refs.billy`` deduplication makes the full re-walk safe and
   idempotent.
+
+Recurrence rule lane (P3a, R3 selective drain):
+- The ``inventory`` op returns ``recurrences`` on EVERY page (billy
+  ``commands.ts`` handleInventory — always ALL rules, soft-deleted included,
+  independent of ``includeDeleted``); rules are collected across the walk and
+  do NOT ride the ``(updatedAt, uid)`` tx cursor.
+- After the tx walk, SELECTED rules are upserted as Core ``Recurrence``
+  entities (one Core transaction). Selection = the R3 criterion: not
+  soft-deleted AND the rule's own projection yields >= 1 occurrence dated >=
+  the criterion day (``translate.select_rules``; the criterion day is the
+  current SG day, or the ``criterion_day`` drain argument).
+- No-op on unchanged: the stored entity's billy-owned snapshot tuple
+  (embedding the etag) is compared against the fresh translation — identical
+  payloads never bump the version chain. The state file's ``rules`` section
+  records the applied set (uid -> {etag, payload_sha256}); deleting the state
+  file re-applies nothing (content compare no-ops) and re-recovers the record.
+- A rule that becomes expired later simply stops being selected (already-
+  drained entities stay; no retire lane this slice). Soft-deleted rules are
+  never applied.
 
 Upsert semantics:
 - Entities are mutable belief snapshots and Billy is state-truth.
@@ -44,7 +64,14 @@ from utils import uid
 from billy_importer.client import BillyApiError, BillyClient
 from billy_importer.translate import (
     canonical_snapshot,
+    flatten_recurrence_upsert,
+    merge_recurrence_data,
     merge_transaction_data,
+    recurrence_payload_sha256,
+    recurrence_snapshot,
+    select_rules,
+    sg_today,
+    translate_rule,
     translate_tx,
 )
 
@@ -136,16 +163,32 @@ class BillyProvider:
             yield {}
         return summary
 
-    def drain(self) -> dict:
-        """Paginate Billy's ``inventory`` op and upsert Core Transaction entities.
+    def drain(self, criterion_day: str | None = None) -> dict:
+        """Paginate Billy's ``inventory`` op and upsert Core Transaction +
+        selected Recurrence entities.
 
-        Commits per page and flushes the state file only after each page
-        commits cleanly. Returns the run summary dict:
-        ``{pages, seen, created, updated, unchanged, skipped_deleted, db_epoch_reset}``.
+        Commits per page (tx lane) and flushes the state file only after each
+        page commits cleanly; the rule lane applies once after the walk, in a
+        single Core transaction, then re-flushes the state file. Returns the
+        run summary dict:
+        ``{pages, seen, created, updated, unchanged, skipped_deleted,
+        db_epoch_reset, rules_seen, rules_selected, rules_stayed_local,
+        rules_skipped_deleted, rules_created, rules_updated, rules_unchanged,
+        rules_criterion_day}``.
+
+        Args:
+            criterion_day: R3 evaluation day for rule selection
+                (YYYY-MM-DD). None = current day in billy's fixed +08:00
+                frame. A rule selected by an earlier run whose projection has
+                since expired simply stops being upserted; already-drained
+                entities stay.
         """
+        if criterion_day is None:
+            criterion_day = sg_today()
         state = self._load_state()
         cursor: str | None = state.get("cursor")
         current_epoch: str | None = state.get("db_epoch")
+        rules_state: dict = state.get("rules") or {}
 
         summary: dict = {
             "pages": 0,
@@ -155,8 +198,17 @@ class BillyProvider:
             "unchanged": 0,
             "skipped_deleted": 0,
             "db_epoch_reset": False,
+            "rules_seen": 0,
+            "rules_selected": 0,
+            "rules_stayed_local": 0,
+            "rules_skipped_deleted": 0,
+            "rules_created": 0,
+            "rules_updated": 0,
+            "rules_unchanged": 0,
+            "rules_criterion_day": criterion_day,
         }
         epoch_resets = 0
+        rules_by_uid: dict = {}
 
         while True:
             result = self.client.delta(
@@ -185,7 +237,9 @@ class BillyProvider:
                 current_epoch = result_epoch
                 if cursor is not None:
                     # The request used a cursor from the previous DB epoch;
-                    # discard this response and re-walk from the start.
+                    # discard this response (and its rule rows) and re-walk
+                    # from the start.
+                    rules_by_uid = {}
                     cursor = None
                     continue
             elif current_epoch is None and result_epoch is not None:
@@ -200,6 +254,13 @@ class BillyProvider:
                     f"inventory pagination did not advance cursor ({cursor!r})"
                 )
 
+            # Rules ride every page (billy returns the FULL rule list each
+            # time, soft-deleted included); same dbEpoch = same list, so
+            # last-wins dedupe by uid is safe.
+            for rule in result.get("recurrences") or []:
+                if rule.get("uid"):
+                    rules_by_uid[rule["uid"]] = rule
+
             page_counts = self._apply_page(txs)
 
             # Advance cursor only after the page has committed cleanly.
@@ -212,7 +273,7 @@ class BillyProvider:
             else:
                 new_cursor = cursor
 
-            self._store_state(cursor=new_cursor, db_epoch=current_epoch)
+            self._store_state(cursor=new_cursor, db_epoch=current_epoch, rules=rules_state)
 
             summary["pages"] += 1
             summary["seen"] += page_counts["seen"]
@@ -225,13 +286,35 @@ class BillyProvider:
             if next_cursor is None:
                 break
 
+        rules = list(rules_by_uid.values())
+        selection = select_rules(rules, criterion_day)
+        summary["rules_seen"] = len(rules)
+        summary["rules_selected"] = len(selection["selected"])
+        summary["rules_stayed_local"] = len(selection["stayed_local"])
+        summary["rules_skipped_deleted"] = len(selection["skipped_deleted"])
+        rule_counts = self._apply_rules(selection["selected"], rules_state)
+        summary["rules_created"] = rule_counts["created"]
+        summary["rules_updated"] = rule_counts["updated"]
+        summary["rules_unchanged"] = rule_counts["unchanged"]
+
+        # Persist the applied-set record only after the rules lane committed.
+        self._store_state(cursor=cursor, db_epoch=current_epoch, rules=rules_state)
+
         self.last_summary = summary
         self._log(
             f"drain complete: pages={summary['pages']} seen={summary['seen']} "
             f"created={summary['created']} updated={summary['updated']} "
             f"unchanged={summary['unchanged']} "
             f"skipped_deleted={summary['skipped_deleted']} "
-            f"db_epoch_reset={summary['db_epoch_reset']}"
+            f"db_epoch_reset={summary['db_epoch_reset']} "
+            f"rules_seen={summary['rules_seen']} "
+            f"rules_selected={summary['rules_selected']} "
+            f"rules_stayed_local={summary['rules_stayed_local']} "
+            f"rules_skipped_deleted={summary['rules_skipped_deleted']} "
+            f"rules_created={summary['rules_created']} "
+            f"rules_updated={summary['rules_updated']} "
+            f"rules_unchanged={summary['rules_unchanged']} "
+            f"rules_criterion_day={summary['rules_criterion_day']}"
         )
         return summary
 
@@ -313,6 +396,69 @@ class BillyProvider:
                         counts["updated"] += 1
         return counts
 
+    def _apply_rules(self, selected_rules: list[dict], rules_state: dict) -> dict[str, int]:
+        """Upsert the SELECTED recurrence rules inside a single Core commit.
+
+        No-op on unchanged: the stored entity's billy-owned snapshot tuple
+        (which embeds the etag) is compared against the fresh translation.
+        ``rules_state`` (the state file's ``rules`` section) records the
+        applied set — uid -> {etag, payload_sha256} — after each successful
+        resolution (created, updated, AND unchanged: a no-op re-record heals
+        state-file drift for free).
+        """
+        counts: dict[str, int] = {"created": 0, "updated": 0, "unchanged": 0}
+        if not selected_rules:
+            return counts
+
+        with self._open_core() as core:
+            txn_ctx = core.write_txn() if hasattr(core, "write_txn") else nullcontext()
+            with txn_ctx:
+                conn = core._get_conn()
+                for rule in selected_rules:
+                    rule_uid = rule.get("uid")
+                    if not rule_uid:
+                        self._log("skipping recurrence rule without uid")
+                        continue
+                    payload = flatten_recurrence_upsert(translate_rule(rule))
+                    row = conn.execute(
+                        "SELECT uuid, data FROM entity "
+                        "WHERE type = 'Recurrence' "
+                        "AND superseded_by IS NULL "
+                        "AND json_extract(data, '$.refs.billy') = ?",
+                        (rule_uid,),
+                    ).fetchone()
+                    if row is None:
+                        core.entity.create(entity_type="Recurrence", data=payload)
+                        counts["created"] += 1
+                        rules_state[rule_uid] = self._rule_state_entry(payload)
+                        continue
+
+                    if isinstance(row, (sqlite3.Row, dict)):
+                        raw_uuid, raw_data = row["uuid"], row["data"]
+                    else:
+                        raw_uuid, raw_data = row[0], row[1]
+
+                    existing_uuid = uid.strip_prefix(raw_uuid)
+                    existing_data = (
+                        json.loads(raw_data)
+                        if isinstance(raw_data, str)
+                        else (raw_data or {})
+                    )
+                    if recurrence_snapshot(existing_data) == recurrence_snapshot(payload):
+                        counts["unchanged"] += 1
+                    else:
+                        merged = merge_recurrence_data(existing_data, payload)
+                        core.entity.update_data(existing_uuid, merged)
+                        counts["updated"] += 1
+                    rules_state[rule_uid] = self._rule_state_entry(payload)
+        return counts
+
+    def _rule_state_entry(self, payload: dict) -> dict:
+        return {
+            "etag": payload.get("etag"),
+            "payload_sha256": recurrence_payload_sha256(payload),
+        }
+
     # ------------------------------------------------------------------
     # State
     # ------------------------------------------------------------------
@@ -320,19 +466,28 @@ class BillyProvider:
     def _load_state(self) -> dict:
         path = Path(self._sync_state_path)
         if not path.exists():
-            return {"cursor": None, "db_epoch": None}
+            return {"cursor": None, "db_epoch": None, "rules": {}}
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
-            return {"cursor": None, "db_epoch": None}
+            return {"cursor": None, "db_epoch": None, "rules": {}}
+        rules = data.get("rules")
         return {
             "cursor": data.get("cursor"),
             "db_epoch": data.get("db_epoch"),
+            "rules": rules if isinstance(rules, dict) else {},
         }
 
-    def _store_state(self, cursor: str | None, db_epoch: str | None) -> None:
+    def _store_state(
+        self, cursor: str | None, db_epoch: str | None, rules: dict | None = None
+    ) -> None:
         path = Path(self._sync_state_path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        payload = json.dumps({"cursor": cursor, "db_epoch": db_epoch}, indent=2) + "\n"
+        payload = (
+            json.dumps(
+                {"cursor": cursor, "db_epoch": db_epoch, "rules": rules or {}}, indent=2
+            )
+            + "\n"
+        )
         fd, tmp_name = tempfile.mkstemp(
             dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
         )

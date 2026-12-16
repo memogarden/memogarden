@@ -15,6 +15,7 @@ from utils import hash_chain, isodatetime, uid
 
 from billy_importer.client import BillyApiError
 from billy_importer.provider import BillyProvider
+from billy_importer.translate import sg_today
 
 
 def _make_provider(
@@ -66,7 +67,7 @@ def test_delta_pagination_two_pages_advances_cursor(patched_core, state_path):
     )
 
     provider = _make_provider(state_path, client, page_limit=2)
-    summary = provider.drain()
+    summary = provider.drain(criterion_day="2026-12-20")
 
     assert summary == {
         "pages": 2,
@@ -76,12 +77,20 @@ def test_delta_pagination_two_pages_advances_cursor(patched_core, state_path):
         "unchanged": 0,
         "skipped_deleted": 0,
         "db_epoch_reset": False,
+        "rules_seen": 0,
+        "rules_selected": 0,
+        "rules_stayed_local": 0,
+        "rules_skipped_deleted": 0,
+        "rules_created": 0,
+        "rules_updated": 0,
+        "rules_unchanged": 0,
+        "rules_criterion_day": "2026-12-20",
     }
     assert [c["cursor"] for c in client.calls] == [None, cursor_p1]
     assert all(c["limit"] == 2 and c["include_deleted"] is False for c in client.calls)
 
     saved = json.loads(state_path.read_text(encoding="utf-8"))
-    assert saved == {"cursor": cursor_p2, "db_epoch": "epoch-1"}
+    assert saved == {"cursor": cursor_p2, "db_epoch": "epoch-1", "rules": {}}
 
     rows = fetch_all_transactions(patched_core)
     assert [r["data"]["refs"]["billy"] for r in rows] == ["tx-1", "tx-2", "tx-3"]
@@ -116,6 +125,7 @@ def test_mid_batch_http_failure_leaves_cursor_at_last_committed_page(
     assert json.loads(state_path.read_text(encoding="utf-8")) == {
         "cursor": cursor_p1,
         "db_epoch": "epoch-1",
+        "rules": {},
     }
     rows = fetch_all_transactions(patched_core)
     assert [r["data"]["refs"]["billy"] for r in rows] == ["tx-1"]
@@ -171,6 +181,7 @@ def test_mid_page_core_failure_rolls_back_page_and_leaves_cursor_unchanged(
     assert json.loads(state_path.read_text(encoding="utf-8")) == {
         "cursor": cursor_p1,
         "db_epoch": "epoch-1",
+        "rules": {},
     }
 
 
@@ -318,6 +329,7 @@ def test_db_epoch_flip_resets_cursor_and_rewalks_idempotently(
     assert json.loads(state_path.read_text(encoding="utf-8")) == {
         "cursor": end_cursor,
         "db_epoch": "epoch-1",
+        "rules": {},
     }
 
     # DB restored -> epoch flips to epoch-2!
@@ -353,10 +365,19 @@ def test_db_epoch_flip_resets_cursor_and_rewalks_idempotently(
         "unchanged": 2,
         "skipped_deleted": 0,
         "db_epoch_reset": True,
+        "rules_seen": 0,
+        "rules_selected": 0,
+        "rules_stayed_local": 0,
+        "rules_skipped_deleted": 0,
+        "rules_created": 0,
+        "rules_updated": 0,
+        "rules_unchanged": 0,
+        "rules_criterion_day": sg_today(),
     }
     assert json.loads(state_path.read_text(encoding="utf-8")) == {
         "cursor": end_cursor,
         "db_epoch": "epoch-2",
+        "rules": {},
     }
     rows = fetch_all_transactions(patched_core)
     assert len(rows) == 2
@@ -548,6 +569,14 @@ def test_sync_runtime_contract_yields_no_facts_and_returns_summary(
         "unchanged": 0,
         "skipped_deleted": 0,
         "db_epoch_reset": False,
+        "rules_seen": 0,
+        "rules_selected": 0,
+        "rules_stayed_local": 0,
+        "rules_skipped_deleted": 0,
+        "rules_created": 0,
+        "rules_updated": 0,
+        "rules_unchanged": 0,
+        "rules_criterion_day": sg_today(),
     }
     assert provider.last_summary == returned
     # Runtime's `since` was ignored; first page sent cursor=None
@@ -653,6 +682,14 @@ def test_end_to_end_over_http_bridge(patched_core, state_path):
         "unchanged": 0,
         "skipped_deleted": 0,
         "db_epoch_reset": False,
+        "rules_seen": 0,
+        "rules_selected": 0,
+        "rules_stayed_local": 0,
+        "rules_skipped_deleted": 0,
+        "rules_created": 0,
+        "rules_updated": 0,
+        "rules_unchanged": 0,
+        "rules_criterion_day": sg_today(),
     }
     rows = fetch_all_transactions(patched_core)
     assert [(r["data"]["refs"]["billy"], r["data"]["amount"]) for r in rows] == [
