@@ -569,6 +569,25 @@ def test_parse_chat_list_captures_unread_badge_lines():
     assert entries["Chat U"].ts == "3:44"
 
 
+def test_badge_peek_clamps_impossible_values():
+    # the peek reads the first UNCONSUMED line after the row — usually the
+    # badge digit, but equally the NEXT ROW'S NAME when that row has no
+    # badge. A purely-numeric display name ("2026") would land in the
+    # previous row's badge regex; as a badge it makes that chat a
+    # PERMANENT candidate via the unread override. WhatsApp renders ≥1000
+    # badges as "999+" (not a digit line), so anything beyond 999 is name
+    # leakage, not a badge.
+    text = ("Unread\nArchived\n"
+            "Chat B\n11:02\nbravo latest\n3\n"       # normal badge → 3
+            "Chat M\n12:31\nleak preview\n2026\n"    # numeric NAME → 0
+            "Chat X\n10:00\nx preview\n999\n")       # boundary badge → 999
+    entries = {e.name: e for e in parse_chat_list(text)}
+    assert entries["Chat B"].unread == 3
+    assert entries["Chat M"].unread == 0
+    assert entries["Chat X"].unread == 999
+    assert "2026" not in entries  # numeric names are never rows (entry guard)
+
+
 def test_capture_keeps_badge_without_preview():
     # a row with empty preview + nonzero unread IS captured (R2 needs the
     # badge even when the tile yields no text); empty + badge-less stays

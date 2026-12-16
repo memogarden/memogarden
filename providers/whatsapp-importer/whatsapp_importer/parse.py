@@ -232,6 +232,12 @@ def parse_chat_list(text: str) -> list[ChatEntry]:
         m = re.search(r"\n(\d+)\s*$", "\n".join(lines[i : j + 1]))
         if m:
             unread = int(m.group(1))
+            if unread > 999:
+                # WhatsApp renders ≥1000 badges as "999+" (not a digit
+                # line) — a bigger digit line is the next row's numeric
+                # NAME leaking through the peek; as a badge it would make
+                # the chat a PERMANENT candidate via the unread override.
+                unread = 0
         entries.append(ChatEntry(name=name, ts=ts, preview=preview, unread=unread))
         i = j
     return entries
