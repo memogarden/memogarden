@@ -211,8 +211,10 @@ history never rendered and was never captured. Superseded by:
   (the original exclusion rationale, preserved), a new message's label
   advance flips the hash. Live dumps (2026-12-16, 397 chats): tiles
   yield junk-or-empty previews that stay stable across a same-sender
-  bare doc, and ts never renders — (1) is inert live, kept as
-  future-proofing. (2) Recency rank — the PRIMARY live signal: the list
+  bare doc, but the row's ts label DOES render for time-labeled rows
+  (live 13:01 tick: `11:44` on the tile row itself) — (1) fires
+  whenever the label renders; (2) recency-rank covers rows where no
+  label extracts. (2) Recency rank — the PRIMARY live signal: the list
   is recency-ranked, so any new message strictly improves the chat's
   position; an observed position better than the stored `list_pos`
   re-candidates the chat. Pinned chats (fixed top slots) never improve
