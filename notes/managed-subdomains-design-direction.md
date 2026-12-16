@@ -44,6 +44,16 @@ scheduled (client-platform multi-user track — parked defaults ~Jan-Feb
    managed↔custom equivalence (and any canonical 301, either direction)
    is derived from it, no per-user edge config.
 
+## Pricing (checked 2026-12-16, current)
+
+- **Cloudflare for SaaS**: first **100 custom hostnames free** (Free/Pro/
+  Business plans), then **$0.10/hostname/mo** (historically $2.00 —
+  reduced), cap 50,000. Personal scale = $0 effectively forever.
+- Universal SSL (`*.memogarden.net` wildcard), DNS, Tunnel, Workers
+  (free tier 100k req/day), Cache/Redirect Rules, D1 (IdP store): all
+  free-tier — the whole stack is $0/month until the 101st custom
+  hostname. No plan upgrade required.
+
 ## Work items when scheduled
 
 - Tunnel: wildcard DNS record + wildcard ingress line (after the
