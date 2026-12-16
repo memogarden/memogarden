@@ -285,7 +285,7 @@ All five high-privilege operations require a fresh password or TOTP check
 | `/.well-known/jwks.json` | `GET` | Public JWK set (active + previous key during rotation); `Cache-Control: public, max-age=300` |
 | `/authorize` | `GET` | Authorization Code + mandatory PKCE (`code_challenge_method=S256`; `plain` rejected). Verifies client exists, `redirect_uri` matches byte-for-byte, domain status is `verified`, and `session.account_id === client.owner_account_id` (mismatch fails closed with `access_denied`). `state` REQUIRED for browser clients (stricter than RFC 6749, per Security BCP); responses carry `iss` (RFC 9207). |
 | `/token` | `POST` | Handles `authorization_code` (verifies PKCE `code_verifier` + exact `redirect_uri`), `refresh_token` (rotation + reuse detection), and `urn:ietf:params:oauth:grant-type:device_code` (RFC 8628). |
-| `/revoke` | `POST` | RFC 7009 token revocation; revokes the presented refresh token and its entire `family_id`. |
+| `/revoke` | `POST` | RFC 7009 token revocation, two-path contract dispatched on token shape: an undotted token is a refresh token — revokes it and its entire `family_id` (+ bound device); a dotted token is an RFC 9068 access token — signature-verified (ES256/iss/exp), `client_id`-binding-checked (RFC 7009 §2.1), then its `family_id` (or, on device tokens, the bound device + all its families) is revoked. Legacy access tokens minted before the `family_id` claim 200-no-op on the access path (15-min TTL). Unknown/malformed/expired tokens return `200` per RFC 7009 §2.2. Access-token family revocation is a MAY in RFC 7009 §2.1 — the IdP chooses the strict behavior (ratified 2026-12-16). |
 | `/device/authorize` | `POST` | RFC 8628 device authorization initiation (§8). |
 | `/userinfo` | `GET` | Minimal Bearer-authenticated endpoint returning `{sub, username}`. |
 
@@ -298,8 +298,10 @@ All five high-privilege operations require a fresh password or TOTP check
   (`acc_<uuid>`), `username`, `aud` (`<client_id>`), `exp`, `iat`, `nonce`
   (echoed if supplied).
 - **Access token claims (15m):** `iss`, `sub`, `username`, `aud`
-  (`<client_id>`), `exp`, `iat`, `jti`, `client_id`, plus optional `device_id`
-  on RFC 8628 device tokens. No RFC-011 scope or grant claims appear in tokens.
+  (`<client_id>`), `exp`, `iat`, `jti`, `client_id`, `family_id` (maps the
+  stateless token to its refresh-token family for `/revoke`), plus optional
+  `device_id` on RFC 8628 device tokens. No RFC-011 scope or grant claims
+  appear in tokens.
 - **D1 `clients` table:** `id` (`cli_<random>`), `owner_account_id` (FK ->
   `accounts.id`), `domain_id` (FK -> `domains.id`), `name`, `redirect_uris`
   (JSON array of exact HTTPS URIs), `created_at`, `updated_at`.
