@@ -54,6 +54,35 @@ scheduled (client-platform multi-user track — parked defaults ~Jan-Feb
   free-tier — the whole stack is $0/month until the 101st custom
   hostname. No plan upgrade required.
 
+## Exit path beyond the 100 free custom hostnames (explored 12-16)
+
+What CF-for-SaaS provides (per-hostname certs, edge ingress for
+non-CF-DNS hostnames, client binding) is a swappable edge module — the
+platform's registry-driven Host resolver, the IdP domain registry, and
+the user contract (verify + one CNAME) are provider-agnostic and
+unchanged by any exit. Per-user migration = "re-point the CNAME".
+
+- **Path A ($0, CF-DNS users)**: user's domain zone on Cloudflare →
+  proxied CNAME → mg.ngjunsiang.me (proxied-to-proxied works; their
+  zone's free Universal/ACM cert terminates TLS at their edge; Host
+  arrives as their domain → platform resolver maps it). Trade: DNS
+  hosting moves to CF (responsibility shift, not cost).
+- **Path B (non-CF DNS)**: needs TLS termination you control —
+  (i) home-side Caddy with on-demand TLS (`ask` endpoint = IdP
+  registry) + DNS-01 certs via the verification records — but traffic
+  then needs an exposed home 443 (breaks the tunnel posture), or
+  (ii) **Railway flat-fee ingress** (managed auto-TLS for attached
+  custom domains even on Hobby) + a private Railway→home leg
+  (Tailscale/frp — cloudflared is CF-only). ~$5/mo flat + a second
+  ingress to operate, replacing per-hostname fees.
+- Economics: $0.10/host/mo = $20/mo at 200 hosts. Exit is clean and
+  per-hostname gradual; likely worth it only on a pricing change or at
+  real-service scale.
+- Design accommodation to encode NOW: platform Host resolution stays
+  registry-driven (already the plan) + canonical-host redirect as a
+  per-user registry field so both hostnames serve during any
+  migration.
+
 ## Work items when scheduled
 
 - Tunnel: wildcard DNS record + wildcard ingress line (after the
