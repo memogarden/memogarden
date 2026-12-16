@@ -46,12 +46,15 @@ write-truths and instantly diverge the old store.
       informational only.
 
 ## 2. Companion overlap (BEFORE any retirement)
-- [ ] Operator stands the apex: tunnel ingress `ngjunsiang.me →
+- [ ] Operator stands the apex: ~~tunnel ingress `ngjunsiang.me →
       http://127.0.0.1:7400` (backup `config.yml.bak-cutover-YYYYMMDD`) +
       `cloudflared-tada` restart; `[platform] hostnames +=
       "ngjunsiang.me"` in config.toml (backup) + `memogarden.service`
-      restart. **No Access app needed** (platform BFF login is the gate).
-- [ ] Install the new PWA at `ngjunsiang.me/apps/tada/` on devices; verify
+      restart~~ **SUPERSEDED 12-16 (mg-host consolidation ruling): no
+      apex routing needed — the companion is hosted at
+      `mg.ngjunsiang.me/apps/tada/` (already live + launcher-listed).**
+      **No Access app needed** (platform BFF login is the gate).
+- [ ] Install the new PWA at `mg.ngjunsiang.me/apps/tada/` on devices; verify
       login + viewer reads (Core mirror is fresh — the old importer is
       still running).
 - [ ] Overlap window: OLD PWA (`tada.ngjunsiang.me`) stays the capture +
