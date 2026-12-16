@@ -53,6 +53,28 @@ CREATE INDEX IF NOT EXISTS idx_item_canonical ON item(canonical_at);
 CREATE INDEX IF NOT EXISTS idx_item_fidelity ON item(fidelity);
 
 -- ============================================================================
+-- ITEM METADATA EXPRESSION INDEXES (P5, 2026-12-16)
+-- ============================================================================
+-- P5 fact-query cost: /mg fact queries filter on metadata paths — the tada
+-- companion walk's `filters: {"metadata.source": "tada"}` and the P4
+-- stopgap's metadata.day narrow. The api inlines the VALIDATED path
+-- literal ('$."source"') into the SQL (api/handlers/soil.py path_literal;
+-- values stay bound params) because expression indexes match ONLY
+-- byte-identical literals — the previous bound-path form could never
+-- engage an index and scanned every item row (2-2.9 s/page on prod).
+-- Byte-exactness is load-bearing: do not requote or respace the literals.
+-- Partial (liveness-scoped) on purpose: the fact query always carries
+-- `superseded_by IS NULL` (soil.py), the verbatim term partial-index
+-- matching requires. Indexes are accepted optimizations — consumers stay
+-- correct without them; see docs/database-indexes.md.
+CREATE INDEX IF NOT EXISTS idx_item_metadata_source
+    ON item(json_extract(metadata, '$."source"'))
+    WHERE superseded_by IS NULL;
+CREATE INDEX IF NOT EXISTS idx_item_metadata_day
+    ON item(json_extract(metadata, '$."day"'))
+    WHERE superseded_by IS NULL;
+
+-- ============================================================================
 -- EVENT VERDICT IDENTITY (system#5, 2026-11-27)
 -- ============================================================================
 -- One Event verdict fact (mark-occurred / dismiss) per live event entity.

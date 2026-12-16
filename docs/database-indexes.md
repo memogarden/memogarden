@@ -48,7 +48,7 @@ infrastructure, not indexes, listed here because they ride the same
   trigger is required, and the object is internal derived metadata —
   rebuilt, never migrated.
 
-## soil.db — declared in `schemas/sql/soil.sql` (7)
+## soil.db — declared in `schemas/sql/soil.sql` (9)
 
 | index | table/columns | kind |
 |---|---|---|
@@ -59,12 +59,33 @@ infrastructure, not indexes, listed here because they ride the same
 | `idx_sysrel_source` | system_relation(source) | index |
 | `idx_sysrel_target` | system_relation(target) | index |
 | `idx_sysrel_kind` | system_relation(kind) | index |
+| `idx_item_metadata_source` (2026-12-16) | item(json_extract(metadata, '$."source"')) WHERE superseded_by IS NULL | partial expression |
+| `idx_item_metadata_day` (2026-12-16) | item(json_extract(metadata, '$."day"')) WHERE superseded_by IS NULL | partial expression |
 
 Plus derived/infra objects: `change_log` + `item_change_{insert,update,delete}`
 and `sysrel_change_{insert,update,delete}` triggers (change-feed batch);
 `item_fts` (FTS5, declared) with `item_fts_{ai,ad}` triggers only —
 **insert-only by design** (facts are immutable; query-time staleness is
 handled by the search ladder's live re-check, not by an AU trigger).
+
+### Metadata expression indexes (P5, 2026-12-16)
+
+The two `idx_item_metadata_*` indexes are partial **expression** indexes on
+`metadata` JSON paths, liveness-scoped (`superseded_by IS NULL`, the
+verbatim term the /mg fact query always carries). Their defining quirk:
+SQLite matches an expression index only against a **byte-identical
+literal** — a bound path parameter can never engage one. The api therefore
+inlines the validated filter path into the SQL
+(`api/handlers/soil.py` `path_literal`; values stay bound params), and the
+inlined bytes must equal the DDL literals above exactly — requoting or
+respacing either side silently reverts the query to a full item scan.
+
+Consumers: the tada companion walk (`filters: {"metadata.source": …}` —
+the query that cost 2-2.9 s/page on prod before P5) engages
+`idx_item_metadata_source`; the P4 stopgap's metadata.day narrow and
+timeline queries engage `idx_item_metadata_day`. Accepted optimizations
+per the framing above: consumers stay correct without them (the planner
+test drops the fixture indexes and re-asserts identical results).
 
 ## Integrity-carrying unique indexes
 
