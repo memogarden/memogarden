@@ -9,17 +9,20 @@ X-Auth-Key and Bearer form). The dashboard's rule editor is the manual
 alternative — but the deployed worker (below) made it unnecessary.
 
 **Deployed**: account worker `mg-host-consolidation-redirect`
-(version `51b5dfcb-d199-4f1b-8018-30acaa1cb03d`), routes:
+(version `51ca64c6-b392-438f-944d-b6835792a97b`, 2026-12-16 — adds billy),
+routes:
 - `readly.ngjunsiang.me/*` → 301 `https://mg.ngjunsiang.me{path}{query}`
 - `artilab.ngjunsiang.me/*` → 301 (same)
-- `mg.ngjunsiang.me/apps/{readly,artilab,tada}/sw.js` → origin passthrough
-  with edge-cache bypass (`cf cacheTtl 0` + `Cache-Control: no-cache`)
-- (billy adds `mg.ngjunsiang.me/apps/billy/sw.js` when it migrates)
+- `mg.ngjunsiang.me/apps/{readly,artilab,tada,billy}/sw.js` → origin
+  passthrough with edge-cache bypass (`cf cacheTtl 0` +
+  `Cache-Control: no-cache`)
 
 Live-verified 12-16: readly 301 with `?x=1` query preserved; artilab 301;
 sw.js served 200 with `cache-control: no-cache` + `cf-cache-status:
 REVALIDATED` (no 4h HIT); launcher on mg untouched (worker route is
-sw.js-path-scoped). Rollback: `npx wrangler delete` in
+sw.js-path-scoped). Billy's sw.js bypass landed 2026-12-16 ~14:50 with
+the same REVALIDATED signature (re-verified against readly's headers).
+Rollback: `npx wrangler delete` in
 `~/.local/state/cf-consolidation/worker/` (deploy dir; source below is
 canonical). Note: worker route patterns allow wildcards only at the
 START of the hostname and END of the path — per-app exact sw.js routes,
@@ -62,7 +65,7 @@ export default {
 };
 ```
 
-wrangler.toml `routes`: the five patterns listed under **Deployed** above
+wrangler.toml `routes`: the six patterns listed under **Deployed** above
 (wildcards only at hostname start / path end — hence exact per-app sw.js
 routes).
 
