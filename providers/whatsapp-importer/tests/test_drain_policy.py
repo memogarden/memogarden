@@ -1,18 +1,21 @@
 """Drain-watermark policy tests (undrained-first-50, operator ruling
-2026-12-09; RFC-016 §7 amendment 2026-12-10).
+2026-12-09; RFC-016 §7 amendments 2026-12-10 and 2026-12-16/memogarden#31).
 
-Pins: preview-hash selection semantics, watermark advance-on-ack
+Pins: selection semantics (preview+resolved-ts hash, recency-rank
+improvement, unread-badge override), the badge parse fixture (the joined-
+lines unread slice), watermark advance-on-ack with forensic row state
 (importer-side single writer), the bundle ``drains`` contract, the dedup
 index newest-live-wins fix, the scan()-level policy flow, and the
 _wait_for_tab rehydrate self-heal.
 """
 
 import json
+import logging
 
 import pytest
 
 import whatsapp_importer.scan as scan_mod
-from whatsapp_importer.parse import ChatEntry
+from whatsapp_importer.parse import ChatEntry, parse_chat_list
 from whatsapp_importer.staging import (
     WATERMARKS_FILENAME,
     StagingMessage,
@@ -115,6 +118,56 @@ def test_select_empty_preview_semantics():
     assert [e.name for e in select_drain_targets(entries_fail, marks_real)] == ["Recovered"]
 
 
+def test_select_unread_badge_overrides_equal_hash():
+    # R2 (#31): an incoming unread message re-candidates the chat even
+    # when the (preview, ts) hash matches the watermark — override, not
+    # hash-input (our own drain clears the badge; as hash-input that flip
+    # would force a second drain per message cycle)
+    e_read = ChatEntry(name="A", ts="12:31", preview="alpha latest", unread=0)
+    marks = {"A": {"preview_hash": preview_hash("alpha latest", "12:31"),
+                   "drained_at": "t"}}
+    assert [x.name for x in select_drain_targets([e_read], marks)] == []
+    e_unread = ChatEntry(name="A", ts="12:31", preview="alpha latest", unread=2)
+    assert [x.name for x in select_drain_targets([e_unread], marks)] == ["A"]
+
+
+def test_select_changed_hash_with_zero_unread_still_candidates():
+    e = ChatEntry(name="A", ts="13:00", preview="alpha latest", unread=0)
+    marks = {"A": {"preview_hash": preview_hash("alpha latest", "12:31")}}
+    assert [x.name for x in select_drain_targets([e], marks)] == ["A"]
+
+
+def test_select_rank_improvement_recandidates():
+    # R4 (#31, PRIMARY live signal): the list is recency-ranked — any new
+    # message strictly improves the chat's position, so an improved rank
+    # re-candidates the chat even with an equal hash
+    marks = {"A": {"preview_hash": preview_hash("alpha latest", "12:31"),
+                   "list_pos": 3}}
+    higher = ChatEntry(name="A", ts="12:31", preview="alpha latest")
+    assert [x.name for x in select_drain_targets([higher], marks)] == ["A"]  # 0 < 3
+
+
+def test_select_equal_or_worse_rank_with_equal_hash_skips():
+    marks = {"A": {"preview_hash": preview_hash("alpha latest", "12:31"),
+                   "list_pos": 0}}
+    e = ChatEntry(name="A", ts="12:31", preview="alpha latest")
+    assert [x.name for x in select_drain_targets([e], marks)] == []  # 0 == 0
+    # rank WORSE (a chat above was drained... or the chat sank): skip —
+    # only improvement signals a new message
+    marks_deep = {"A": {"preview_hash": preview_hash("alpha latest", "12:31"),
+                        "list_pos": 0}}
+    deeper = [ChatEntry(name="Z", preview="z"), e]  # A now at pos 1
+    assert [x.name for x in select_drain_targets(deeper, marks_deep)] == ["Z"]
+
+
+def test_select_without_stored_rank_equal_hash_skips():
+    # bootstrap until the first drain seeds list_pos (the one-time
+    # hash-format migration pass seeds it for every chat)
+    e = ChatEntry(name="A", ts="12:31", preview="alpha latest")
+    marks = {"A": {"preview_hash": preview_hash("alpha latest", "12:31")}}
+    assert [x.name for x in select_drain_targets([e], marks)] == []
+
+
 # ---------------------------------------------------------------- watermarks
 
 
@@ -134,6 +187,24 @@ def test_advance_watermarks_no_file_when_nothing_advanced(tmp_path):
     assert advance_watermarks(tmp_path, [{"chat_jid": "B", "ok": False}], "t") == 0
     assert not (tmp_path / WATERMARKS_FILENAME).exists()
     assert load_watermarks(tmp_path) == {}  # missing file = empty marks
+
+
+def test_advance_watermarks_persists_forensic_fields(tmp_path):
+    # R3 (#31): the observed row state persists beside the hash — the next
+    # bare-doc occurrence diagnoses from disk, not by inference. Legacy
+    # drains (pre-#31) lack the fields → omitted, never null.
+    advanced = advance_watermarks(tmp_path, [
+        {"chat_jid": "A", "preview_hash": "ha", "ok": True, "messages": 1,
+         "preview": "alpha latest", "ts_label": "12:31", "unread": 2,
+         "list_pos": 0},
+        {"chat_jid": "B", "preview_hash": "hb", "ok": True, "messages": 0},
+    ], "2026-12-16T00:00:00")
+    assert advanced == 2
+    marks = load_watermarks(tmp_path)
+    assert marks["A"] == {"preview_hash": "ha", "drained_at": "2026-12-16T00:00:00",
+                          "preview": "alpha latest", "ts_label": "12:31",
+                          "unread": 2, "list_pos": 0}
+    assert marks["B"] == {"preview_hash": "hb", "drained_at": "2026-12-16T00:00:00"}
 
 
 def test_load_watermarks_tolerates_corruption(tmp_path):
@@ -380,14 +451,34 @@ def test_scan_policy_selects_candidates_and_records_drains(tmp_path, bridge,
     assert len(chats) == 3  # ALL discovered chats still staged
     assert [(d["chat_jid"], d["ok"]) for d in drains] == [("Chat A", True),
                                                           ("Chat B", True)]
-    assert drains[0]["preview_hash"] == preview_hash("alpha latest")
+    # hash of the full observed row state (preview + resolved ts, #31 R1)
+    assert drains[0]["preview_hash"] == preview_hash("alpha latest", "12:31")
+    # forensic row state (#31 R3): observed state beside the hash
+    assert drains[0]["preview"] == "alpha latest"
+    assert drains[0]["ts_label"] == "12:31"
+    assert drains[0]["unread"] == 0
+    assert drains[0]["list_pos"] == 0  # discovery-order index
+    assert drains[1]["list_pos"] == 1
+
+
+def test_staged_chats_carry_row_state(tmp_path, bridge, monkeypatch):
+    # watermark path stages the observed row state beside identity (#31 R3)
+    monkeypatch.setattr(scan_mod, "scan_chat",
+                        lambda *a, **kw: ([_msg()], True))
+    out = scan_mod.scan("whatsapp", tmp_path, max_chats=1)
+    _, chats, _ = load_staging_bundle(out)
+    assert chats[0] == {"chat_jid": "Chat A", "chat_name": "Chat A",
+                        "chat_type": "direct", "preview": "alpha latest",
+                        "ts": "12:31", "unread": 0}
 
 
 def test_scan_zero_candidates_is_discovery_only(tmp_path, bridge, monkeypatch):
-    # every chat drained with its current preview → zero clicks
-    marks = {n: {"preview_hash": preview_hash(p), "drained_at": "t"}
-             for n, p in (("Chat A", "alpha latest"), ("Chat B", "bravo latest"),
-                          ("Chat C", "charlie latest"))}
+    # every chat drained with its current row state (2-arg hash, no
+    # list_pos yet — equal hash + unread 0 skips) → zero clicks
+    marks = {n: {"preview_hash": preview_hash(p, ts), "drained_at": "t"}
+             for n, p, ts in (("Chat A", "alpha latest", "12:31"),
+                              ("Chat B", "bravo latest", "11:02"),
+                              ("Chat C", "charlie latest", "Yesterday"))}
     (tmp_path / WATERMARKS_FILENAME).write_text(json.dumps(marks), encoding="utf-8")
     calls = []
     monkeypatch.setattr(scan_mod, "scan_chat",
@@ -402,7 +493,7 @@ def test_scan_zero_candidates_is_discovery_only(tmp_path, bridge, monkeypatch):
 
 def test_scan_unchanged_quiet_chat_skipped_but_changed_ones_drained(
         tmp_path, bridge, monkeypatch):
-    marks = {"Chat A": {"preview_hash": preview_hash("alpha latest")},
+    marks = {"Chat A": {"preview_hash": preview_hash("alpha latest", "12:31")},
              "Chat B": {"preview_hash": preview_hash("OLD preview")}}
     (tmp_path / WATERMARKS_FILENAME).write_text(json.dumps(marks), encoding="utf-8")
     scanned = []
@@ -446,6 +537,116 @@ def test_scan_failed_scrape_leaves_ok_false(tmp_path, bridge, monkeypatch):
     _, _, drains = load_staging_bundle(out)
     assert all(d["ok"] is False for d in drains)
     assert len(drains) == 2
+
+
+# --------------------------------------- row-state capture (#31 R2/R3/R4)
+
+# A chat whose tile yields nothing but carries an unread badge: the badge
+# digit line trails the preview row; the empty preview line stays empty.
+_BADGE_LIST_TEXT = (
+    "Unread\n"
+    "Archived\n"
+    "Chat A\n12:31\nalpha latest\n"
+    "Chat U\n3:44\n\n2\n"          # bare-doc tile: empty preview + badge
+    "Chat A\n10:00\nold pane row\n"  # pane header (the restored open chat)
+    "Type a message\n"
+)
+
+
+def test_parse_chat_list_captures_unread_badge_lines():
+    # #31 ground truth (2026-12-16 live dumps): the unread regex sliced the
+    # RAW STRING with LINE indices — no live badge was ever parsed (0/397
+    # rows). Joining the consumed lines (+ the trailing badge digit line)
+    # parses it.
+    text = ("Unread\nArchived\n"
+            "Chat B\n11:02\nbravo latest\n3\n"
+            "Chat U\n3:44\n\n2\n")
+    entries = {e.name: e for e in parse_chat_list(text)}
+    assert entries["Chat B"].unread == 3
+    assert entries["Chat B"].preview == "bravo latest"
+    assert entries["Chat U"].unread == 2
+    assert entries["Chat U"].preview == ""  # bare-doc tile yields no text
+    assert entries["Chat U"].ts == "3:44"
+
+
+def test_capture_keeps_badge_without_preview():
+    # a row with empty preview + nonzero unread IS captured (R2 needs the
+    # badge even when the tile yields no text); empty + badge-less stays
+    # absent (bootstrap behavior unchanged)
+    class BadgeTextAgent:
+        def content(self, session, tab):
+            return {"text": _BADGE_LIST_TEXT}
+
+    rows: dict[str, ChatEntry] = {}
+    scan_mod._capture_previews(BadgeTextAgent(), "whatsapp", 1, rows)
+    assert rows["Chat A"] == ChatEntry(name="Chat A", ts="12:31",
+                                       preview="alpha latest", unread=0)
+    assert rows["Chat U"] == ChatEntry(name="Chat U", ts="3:44",
+                                       preview="", unread=2)
+    assert "Type a message" not in rows
+
+
+def test_discover_all_chats_carries_ts_and_unread(bridge):
+    # full row state survives the viewport walk, in discovery order
+    bridge.LIST_TEXT = _BADGE_LIST_TEXT
+    bridge.names = ("Chat A", "Chat U")
+    entries = scan_mod.discover_all_chats(bridge, "whatsapp", 1, pause=0,
+                                          with_previews=True)
+    by_name = {e.name: e for e in entries}
+    assert by_name["Chat A"].ts == "12:31"
+    assert by_name["Chat A"].preview == "alpha latest"
+    assert by_name["Chat A"].unread == 0
+    assert by_name["Chat U"].ts == "3:44"
+    assert by_name["Chat U"].preview == ""
+    assert by_name["Chat U"].unread == 2
+
+
+def test_scan_badge_recandidates_despite_equal_hash(tmp_path, monkeypatch,
+                                                    caplog):
+    b = PolicyBridge(names=("Chat A", "Chat U"))
+    b.LIST_TEXT = _BADGE_LIST_TEXT
+    monkeypatch.setattr(scan_mod, "BridgeAgent", lambda: b)
+    monkeypatch.setattr(scan_mod, "ensure_open", lambda session: False)
+    monkeypatch.setattr(scan_mod.time, "sleep", lambda s: None)
+    marks = {"Chat A": {"preview_hash": preview_hash("alpha latest", "12:31")},
+             "Chat U": {"preview_hash": preview_hash("", "3:44")}}
+    (tmp_path / WATERMARKS_FILENAME).write_text(json.dumps(marks), encoding="utf-8")
+    scanned = []
+    monkeypatch.setattr(scan_mod, "scan_chat",
+                        lambda agent, s, t, name, ref, **kw:
+                        scanned.append(name) or ([_msg(chat_jid=name)], True))
+    with caplog.at_level(logging.INFO, logger="whatsapp_importer.scan"):
+        out = scan_mod.scan("whatsapp", tmp_path)
+    # A: equal hash + unread 0 → quiet; U: equal hash + badge → re-drained
+    assert scanned == ["Chat U"]
+    assert "re-candidated by unread badge" in caplog.text
+    _, _, drains = load_staging_bundle(out)
+    assert drains[0]["preview"] == "" and drains[0]["unread"] == 2
+    assert drains[0]["ts_label"] == "3:44" and drains[0]["list_pos"] == 1
+
+
+def test_scan_rank_improvement_recandidates(tmp_path, bridge, monkeypatch,
+                                            caplog):
+    # Chat B sits at observed pos 1; its watermark claims pos 2 — the list
+    # is recency-ranked, so the improvement itself re-candidates it (R4)
+    # even with a byte-equal hash (the live bare-doc shape: tiles yield
+    # junk that never flips)
+    marks = {
+        "Chat A": {"preview_hash": preview_hash("alpha latest", "12:31"),
+                   "list_pos": 0},
+        "Chat B": {"preview_hash": preview_hash("bravo latest", "11:02"),
+                   "list_pos": 2},
+        "Chat C": {"preview_hash": preview_hash("charlie latest", "Yesterday")},
+    }
+    (tmp_path / WATERMARKS_FILENAME).write_text(json.dumps(marks), encoding="utf-8")
+    scanned = []
+    monkeypatch.setattr(scan_mod, "scan_chat",
+                        lambda agent, s, t, name, ref, **kw:
+                        scanned.append(name) or ([], True))
+    with caplog.at_level(logging.INFO, logger="whatsapp_importer.scan"):
+        scan_mod.scan("whatsapp", tmp_path)
+    assert scanned == ["Chat B"]  # A rank-equal; C rank unknown + hash equal
+    assert "re-candidated by rank improvement" in caplog.text
 
 
 # ---------------------------------------------------------------- tab heal

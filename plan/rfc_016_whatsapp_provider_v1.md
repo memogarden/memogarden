@@ -202,18 +202,39 @@ history never rendered and was never captured. Superseded by:
   walks the list forward per target (monotonic; ~one list pass per
   tick) until the row span is mounted, then clicks; unmountable rows
   fast-fail the chat (retry next tick).
-- **Signal**: whitespace-normalized hash of the chat-list row's preview
-  text, captured per viewport from the `content` text via the existing
-  chat-list grammar (timestamp labels deliberately excluded — WhatsApp's
-  relative forms drift without a new message). preview-hash over ts-parse
-  (no date-format drift); edit/reaction preview flips cause harmless
-  re-drains (dedup absorbs).
-- **State**: `watermarks.v1.json` in the staging dir —
-  `{chat: {preview_hash, drained_at}}`. **Importer-written only**,
-  advanced at the staging ack (single writer; ack-on-advance semantics —
-  a drain counts only once its facts committed; a scrape that failed
-  this tick stays a candidate). The scraper reads it for selection and
-  never writes it.
+- **Signal (amendment 2026-12-16, memogarden#31)**: three signals, any
+  one re-candidating the chat. (1) Hash — SHA-256 over whitespace-
+  normalized preview + the row's ts label canonicalized by
+  `resolve_ts_label` (time/am-pm → today@HH:MM; `Today`/`Yesterday` →
+  00:00; weekday → most recent strictly-before; `dd/mm/yyyy` → that
+  date; unparsable → empty): form drift across midnight hashes equal
+  (the original exclusion rationale, preserved), a new message's label
+  advance flips the hash. Live dumps (2026-12-16, 397 chats): tiles
+  yield junk-or-empty previews that stay stable across a same-sender
+  bare doc, and ts never renders — (1) is inert live, kept as
+  future-proofing. (2) Recency rank — the PRIMARY live signal: the list
+  is recency-ranked, so any new message strictly improves the chat's
+  position; an observed position better than the stored `list_pos`
+  re-candidates the chat. Pinned chats (fixed top slots) never improve
+  rank → they ride (1)/(3). False candidates accepted, cheap (dedup
+  absorbs): own outgoing messages, chats above deleted/archived. (3)
+  Unread badge — selection override, not hash-input: a non-zero badge
+  candidates the chat even on hash-equality (our own drain clears the
+  badge; hash-input would double-drain each cycle). The badge digit
+  line trailing a row now parses (the old unread regex sliced the raw
+  string with line indices — 0/397 live). Edit/reaction preview flips
+  remain harmless re-drains.
+- **State (amendment 2026-12-16, memogarden#31)**: `watermarks.v1.json`
+  in the staging dir — `{chat: {preview_hash, drained_at[, preview,
+  ts_label, unread, list_pos]}}` (forensic row state observed at
+  selection time; absent fields omitted, never null).
+  **Importer-written only**, advanced at the staging ack (single writer;
+  ack-on-advance semantics — a drain counts only once its facts
+  committed; a scrape that failed this tick stays a candidate). The
+  scraper reads it for selection and never writes it. Migration: the
+  hash-format change mismatches all stored preview-only hashes → a
+  one-time full pass (≈8–10 ticks at 50/tick) whose drains seed
+  `list_pos` for every chat; dedup absorbs the re-drains.
 - **Bootstrap**: no watermark seeding — the ~55 already-drained chats
   re-drain once (dedup absorbs; wasted clicks only). Full pass over
   ~395 chats ≈ 8–10 clean ticks at 50/tick.

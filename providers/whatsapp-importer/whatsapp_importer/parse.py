@@ -22,6 +22,7 @@ Row grammar (research-verified, 2026-11-30):
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 from dataclasses import dataclass, field
 
@@ -86,6 +87,71 @@ class ChatEntry:
     ts: str | None = None
     preview: str = ""
     unread: int = 0
+
+
+# --- timestamp-label canonicalization (drain-watermark component, #31 R1) ---
+# Separate from the row-grammar regexes above: these parse the LABEL forms,
+# not the rows. TS/DATE_RE above pin the grammar; these extract the parts.
+_TS_PARTS_RE = re.compile(r"^(\d{1,2}):(\d{2})(?:\s?(am|pm))?$", re.IGNORECASE)
+_DMY_PARTS_RE = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{2,4})$")
+_WEEKDAY_NUMS = {
+    "Monday": 0, "Tuesday": 1, "Wednesday": 2, "Thursday": 3,
+    "Friday": 4, "Saturday": 5, "Sunday": 6,
+}
+
+
+def resolve_ts_label(label: str | None, today: dt.date | None = None) -> str | None:
+    """Canonicalize a chat-list row timestamp label to ``YYYY-MM-DDTHH:MM``.
+
+    ``today`` defaults to ``date.today()`` — the LOCAL date, deliberately:
+    WhatsApp renders the row labels in the browser's local zone, and only
+    cross-tick STABILITY of the resolved value matters here (drain
+    watermark), not UTC correctness.
+
+    The five DOM label forms: ``12:31``/``12:31 pm`` → today at that wall
+    time (24h-normalized: pm adds 12 unless the hour is 12; 12 am → 00);
+    ``Today``/``Yesterday`` → 00:00 of today / today-1; a bare weekday →
+    its most recent occurrence STRICTLY BEFORE today (``Monday`` on a
+    Monday = 7 days ago) at 00:00; ``dd/mm/yyyy`` (2- or 4-digit year;
+    2-digit → 2000+yy) → that date at 00:00. Anything else (incl.
+    ``None``, unparsable dates) → ``None``. stdlib-only on purpose: these
+    are DOM label strings, not storage timestamps — do NOT route them
+    through utils.isodatetime.
+    """
+    if today is None:
+        today = dt.date.today()
+    if label is None:
+        return None
+    label = label.strip()
+    m = _TS_PARTS_RE.match(label)
+    if m:
+        hh, mm, ampm = int(m.group(1)), int(m.group(2)), (m.group(3) or "").lower()
+        if ampm == "pm" and hh != 12:
+            hh += 12
+        elif ampm == "am" and hh == 12:
+            hh = 0
+        if hh > 23:  # e.g. "13:31 pm" — impossible wall time → unparsable
+            return None
+        return f"{today.isoformat()}T{hh:02d}:{mm:02d}"
+    if label == "Today":
+        return f"{today.isoformat()}T00:00"
+    if label == "Yesterday":
+        return f"{(today - dt.timedelta(days=1)).isoformat()}T00:00"
+    if label in _WEEKDAY_NUMS:
+        days_back = (today.weekday() - _WEEKDAY_NUMS[label]) % 7
+        if days_back == 0:
+            days_back = 7  # strictly before today — never the same day
+        return f"{(today - dt.timedelta(days=days_back)).isoformat()}T00:00"
+    m = _DMY_PARTS_RE.match(label)
+    if m:
+        dd, mo, yy = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if yy < 100:
+            yy = 2000 + yy
+        try:
+            return f"{dt.date(yy, mo, dd).isoformat()}T00:00"
+        except ValueError:
+            return None
+    return None
 
 
 # Nav/filter vocabulary — lines that are never chat rows (hoisted for
@@ -159,7 +225,11 @@ def parse_chat_list(text: str) -> list[ChatEntry]:
             j += 1
         preview = " ".join(preview_parts)
         unread = 0
-        m = re.search(r"\n(\d+)\s*$", text[i : j + 1])
+        # slice the JOINED LINES (i, j are line indices) — the raw-string
+        # slice text[i:j+1] indexed characters and never saw a badge (#31:
+        # unread parsed 0/397 live rows). j+1 peeks the badge digit line,
+        # which trails the row and is not consumed as preview.
+        m = re.search(r"\n(\d+)\s*$", "\n".join(lines[i : j + 1]))
         if m:
             unread = int(m.group(1))
         entries.append(ChatEntry(name=name, ts=ts, preview=preview, unread=unread))

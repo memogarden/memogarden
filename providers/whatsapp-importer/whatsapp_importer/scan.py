@@ -568,14 +568,16 @@ def discover_all_chats(agent: BridgeAgent, session: str, tab: int, *,
     lacks the ``scroll`` verb (<0.1.0-25).
 
     ``with_previews`` (drain-watermark policy) additionally captures each
-    row's latest-message preview at every viewport, via the ``content``
-    text + ``parse_chat_list`` — the list previews provably render there
-    (12-01 finding: they leaked into pane parses). First-seen preview per
-    chat wins; the open-chat pane's text parsed after the list can only
-    add never-consulted junk keys (real list rows precede it in the text).
-    Returns ``list[ChatEntry]`` when ``with_previews`` else ``list[str]``
-    (legacy positional mode: zero extra verb calls). A failed capture
-    degrades to empty previews — conservative candidates, never a crash.
+    row's observed state (preview, ts label, unread badge) at every
+    viewport, via the ``content`` text + ``parse_chat_list`` — the list
+    rows provably render there (12-01 finding: they leaked into pane
+    parses). First-seen row state per chat wins; the open-chat pane's
+    text parsed after the list can only add never-consulted junk keys
+    (real list rows precede it in the text). Returns full
+    ``ChatEntry(name, ts, preview, unread)`` in discovery order when
+    ``with_previews`` else ``list[str]`` (legacy positional mode: zero
+    extra verb calls). A failed capture degrades to empty previews —
+    conservative candidates, never a crash.
     """
     scroll_fn = getattr(agent, "scroll", None)
     if scroll_fn is None:
@@ -596,7 +598,7 @@ def discover_all_chats(agent: BridgeAgent, session: str, tab: int, *,
 
     ordered: list[str] = []
     seen: set[str] = set()
-    previews: dict[str, str] = {}
+    rows: dict[str, ChatEntry] = {}
 
     def _collect() -> None:
         for name in discover_chats(agent, session, tab):
@@ -604,7 +606,7 @@ def discover_all_chats(agent: BridgeAgent, session: str, tab: int, *,
                 seen.add(name)
                 ordered.append(name)
         if with_previews:
-            _capture_previews(agent, session, tab, previews)
+            _capture_previews(agent, session, tab, rows)
 
     _collect()
 
@@ -643,17 +645,24 @@ def discover_all_chats(agent: BridgeAgent, session: str, tab: int, *,
         except BridgeError:
             pass
     if with_previews:
-        return [ChatEntry(name=n, preview=previews.get(n, "")) for n in ordered]
+        return [rows.get(n) or ChatEntry(name=n) for n in ordered]
     return ordered
 
 
 def _capture_previews(agent: BridgeAgent, session: str, tab: int,
-                      previews: dict[str, str]) -> None:
-    """Merge the current viewport's chat-list previews into ``previews``
+                      rows: dict[str, ChatEntry]) -> None:
+    """Merge the current viewport's chat-list ROW STATE into ``rows``
     (first-seen wins — real list rows precede the open-chat pane in the
-    content text). Missing/empty previews are simply absent from the map:
-    selection treats them as conservative candidates. BridgeError-swallowing:
-    enrichment degradation must never fail a tick."""
+    content text; whole-row atomicity: preview/ts/unread are ONE observed
+    state per chat, never mixed across viewports). Capture rule: preview
+    non-empty OR unread badge non-zero — the badge must survive even when
+    a bare-document tile yields no text (memogarden#31 R2); a chat absent
+    from the map stays absent (bootstrap behavior unchanged). Live note
+    (#31): tiles yield junk or nothing (group rows leak the sender line or
+    the next row's name) and ts never renders in the content text — the
+    captured state is still forensic truth of what the row showed.
+    BridgeError-swallowing: enrichment degradation must never fail a
+    tick."""
     try:
         raw = agent.content(session, tab)
     except BridgeError as e:
@@ -661,18 +670,21 @@ def _capture_previews(agent: BridgeAgent, session: str, tab: int,
         return
     text = raw.get("text", "") if isinstance(raw, dict) else str(raw)
     for e in parse_chat_list(text):
-        p = (e.preview or "").strip()
-        if p and e.name not in CHAT_FILTERS and e.name not in previews:
-            previews[e.name] = p
+        if e.name in CHAT_FILTERS or e.name in rows:
+            continue
+        if (e.preview or "").strip() or e.unread > 0:
+            rows[e.name] = ChatEntry(name=e.name, ts=e.ts,
+                                     preview=(e.preview or "").strip(),
+                                     unread=e.unread)
 
 
 def _discover_previews(agent: BridgeAgent, session: str, tab: int) -> list[ChatEntry]:
     """No-scroll fallback for ``with_previews``: one viewport's names +
-    previews (the shell predates the scroll verb)."""
+    observed row state (the shell predates the scroll verb)."""
     names = discover_chats(agent, session, tab)
-    previews: dict[str, str] = {}
-    _capture_previews(agent, session, tab, previews)
-    return [ChatEntry(name=n, preview=previews.get(n, "")) for n in names]
+    rows: dict[str, ChatEntry] = {}
+    _capture_previews(agent, session, tab, rows)
+    return [rows.get(n) or ChatEntry(name=n) for n in names]
 
 
 def _span_present(agent: BridgeAgent, session: str, tab: int, name: str) -> bool:
@@ -754,9 +766,11 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
 
     Chat selection (operator ruling 2026-12-09, default): per-chat drain
     watermarks — open and drain the first ``max_chats`` chats in list
-    order that are UNDRAINED (no watermark) or whose latest-message
-    preview changed since the last drain. Chats with no updates since
-    their last drain are never clicked; a fully-quiet tick stages
+    order that are UNDRAINED (no watermark), whose observed (preview,
+    resolved-ts) hash changed or whose recency-rank position improved
+    since the last drain (memogarden#31 R4 — the primary live signal), or
+    whose unread badge is non-zero (R2 override). Chats with no updates
+    since their last drain are never clicked; a fully-quiet tick stages
     discovery only. Watermarks advance importer-side at staging ack —
     never here (a drain counts only once its facts committed).
 
@@ -791,11 +805,22 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
                 agent, session, tab, with_previews=not positional_slice)
             if not entries:
                 raise ScanError("no chat names discovered — DOM changed? flag for triage")
-            names = [e.name for e in entries] if not positional_slice else list(entries)
-            staged_chats = [
-                {"chat_jid": n, "chat_name": n, "chat_type": "direct"}
-                for n in names
-            ]
+            if positional_slice:
+                names = list(entries)
+                # legacy revert: exact old chat-dict shape (no forensics)
+                staged_chats = [
+                    {"chat_jid": n, "chat_name": n, "chat_type": "direct"}
+                    for n in names
+                ]
+            else:
+                names = [e.name for e in entries]
+                # watermark path stages the observed row state too (#31 R3)
+                staged_chats = [
+                    {"chat_jid": e.name, "chat_name": e.name,
+                     "chat_type": "direct", "preview": e.preview,
+                     "ts": e.ts, "unread": e.unread}
+                    for e in entries
+                ]
             drains = None if positional_slice else []
 
         messages: list[StagingMessage] = []
@@ -811,11 +836,30 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
             elif positional_slice:
                 target = names[:max_chats]
             else:
-                target = select_drain_targets(
-                    entries, load_watermarks(staging_dir), limit=max_chats)
+                marks = load_watermarks(staging_dir)
+                target = select_drain_targets(entries, marks, limit=max_chats)
                 if not target:
                     logger.info("drain policy: 0 candidates of %d chats — "
                                 "quiet tick, discovery only", len(names))
+                # one line per candidate — the WHY is the forensic trail
+                # (#31): unread-badge and rank-improvement re-candidations
+                # at INFO (they fire despite an equal hash), everything
+                # else at DEBUG. No other per-chat INFO noise.
+                for t in target:
+                    stored = marks.get(t.name) or {}
+                    pos = entries.index(t)
+                    hash_same = stored.get("preview_hash") == preview_hash(t.preview, t.ts)
+                    stored_pos = stored.get("list_pos")
+                    if hash_same and t.unread > 0:
+                        logger.info("chat %r re-candidated by unread badge (%d)",
+                                    t.name, t.unread)
+                    elif hash_same and stored_pos is not None and pos < stored_pos:
+                        logger.info("chat %r re-candidated by rank improvement "
+                                    "(%d → %d)", t.name, stored_pos, pos)
+                    else:
+                        logger.debug("drain candidate %r: preview=%r ts=%r "
+                                     "unread=%d pos=%d",
+                                     t.name, t.preview, t.ts, t.unread, pos)
             for item in target:
                 name = item if isinstance(item, str) else item.name
                 if positional_slice:
@@ -843,9 +887,16 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
                 if drains is not None and not isinstance(item, str):
                     drains.append({
                         "chat_jid": name,
-                        # hash of the preview observed at SELECTION time —
-                        # the state the drain decision was made on
-                        "preview_hash": preview_hash(item.preview),
+                        # hash of the row state observed at SELECTION time —
+                        # the state the drain decision was made on (preview
+                        # + resolved ts, #31 R1)
+                        "preview_hash": preview_hash(item.preview, item.ts),
+                        # forensic row state (#31 R3): the next bare-doc
+                        # occurrence diagnoses from disk, not by inference
+                        "preview": item.preview,
+                        "ts_label": item.ts,
+                        "unread": item.unread,
+                        "list_pos": entries.index(item),
                         "ok": ok,
                         "messages": len(msgs),
                     })

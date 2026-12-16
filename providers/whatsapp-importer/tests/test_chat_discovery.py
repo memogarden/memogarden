@@ -239,9 +239,13 @@ def test_scan_discover_chats_only_skips_message_scraping(tmp_path, monkeypatch):
     out_path = scan("whatsapp", tmp_path, discover_chats_only=True)
     msgs, staged_chats, _drains = load_staging_bundle(out_path)
     assert msgs == []
+    # watermark path stages the observed row state (#31): this bridge's
+    # content text yields no preview/ts/badge for either chat → empty state
     assert staged_chats == [
-        {"chat_jid": "Chat A", "chat_name": "Chat A", "chat_type": "direct"},
-        {"chat_jid": "Chat B", "chat_name": "Chat B", "chat_type": "direct"},
+        {"chat_jid": "Chat A", "chat_name": "Chat A", "chat_type": "direct",
+         "preview": "", "ts": None, "unread": 0},
+        {"chat_jid": "Chat B", "chat_name": "Chat B", "chat_type": "direct",
+         "preview": "", "ts": None, "unread": 0},
     ]
     assert called["scan_chat"] == 0
     assert called["snapshot"] == 0

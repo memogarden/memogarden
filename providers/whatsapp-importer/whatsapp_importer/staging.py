@@ -14,6 +14,7 @@ upgrade is a drop-in (RFC-016 §7.4).
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import os
@@ -22,7 +23,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .parse import CHAT_FILTERS, ChatEntry
+from .parse import CHAT_FILTERS, ChatEntry, resolve_ts_label
 
 STAGING_SCHEMA = "whatsapp.stage.v1"
 
@@ -119,9 +120,11 @@ def write_staging(
     removing the file (RFC-016 §7.4).
 
     ``drains`` carries per-chat scrape results for the watermark policy
-    (``{"chat_jid", "preview_hash", "ok", "messages"}``); the importer
-    advances watermarks from it at ack time. ``None`` = no watermark
-    coupling (``--chat`` bypass and ``--positional-slice`` legacy ticks)."""
+    (``{"chat_jid", "preview_hash", "preview", "ts_label", "unread",
+    "list_pos", "ok", "messages"}`` — the forensic row state observed at
+    selection time, memogarden#31 R3); the importer advances watermarks
+    from it at ack time. ``None`` = no watermark coupling (``--chat``
+    bypass and ``--positional-slice`` legacy ticks)."""
     dir_path.mkdir(parents=True, exist_ok=True)
     payload: dict = {
         "schema": STAGING_SCHEMA,
@@ -175,7 +178,8 @@ def watermark_path(dir_path: Path) -> Path:
 
 
 def load_watermarks(dir_path: Path) -> dict:
-    """{chat_name: {preview_hash, drained_at}}; missing/corrupt file = {}."""
+    """{chat_name: {preview_hash, drained_at[, preview, ts_label, unread,
+    list_pos]}}; missing/corrupt file = {}."""
     try:
         payload = json.loads(watermark_path(dir_path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -183,13 +187,28 @@ def load_watermarks(dir_path: Path) -> dict:
     return payload if isinstance(payload, dict) else {}
 
 
-def preview_hash(preview: str | None) -> str:
-    """SHA-256 of the whitespace-normalized chat-list preview text — the
-    drain watermark. Timestamp labels deliberately NOT hashed: WhatsApp
-    renders ``12:31`` / ``YESTERDAY`` / weekday / ``07/11/2026`` and only
-    the date-relative forms drift (a label flip means no new message)."""
+def preview_hash(preview: str | None, ts: str | None = None,
+                 today: dt.date | None = None) -> str:
+    """SHA-256 of the canonical (preview, resolved-ts) pair — the drain
+    watermark (memogarden#31 R1). The preview is whitespace-normalized as
+    before; the row's timestamp label is canonicalized via
+    ``resolve_ts_label`` and hashed alongside: a NEW latest message always
+    advances the label, even when a bare-document tile keeps preview
+    extraction stable — the #31 blind spot closed. Form drift stays
+    invisible: ``12:31`` → ``Yesterday`` → ``dd/mm/yyyy`` across midnight
+    resolve to compatible instants (the original exclusion rationale,
+    preserved in canonical form). Cost (accepted): a time-label →
+    relative-label transition drops HH:MM — one harmless re-drain per chat
+    per form transition (dedup absorbs). One-time migration: stored
+    preview-only hashes all mismatch → every chat re-candidates once
+    (full pass ≈ 8 ticks at 50/tick; dedup absorbs)."""
     normalized = re.sub(r"\s+", " ", (preview or "")).strip()
-    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    canonical = json.dumps(
+        {"preview": normalized, "ts": resolve_ts_label(ts, today=today) or ""},
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def advance_watermarks(dir_path: Path, drains: list[dict], acked_at: str) -> int:
@@ -208,10 +227,17 @@ def advance_watermarks(dir_path: Path, drains: list[dict], acked_at: str) -> int
         chat = (d.get("chat_jid") or "").strip()
         if not chat or chat in CHAT_FILTERS:
             continue
-        marks[chat] = {
+        entry = {
             "preview_hash": d.get("preview_hash") or "",
             "drained_at": acked_at,
         }
+        # Forensic row state beside the hash (#31 R3) — the next bare-doc
+        # occurrence diagnoses from disk instead of by inference. Legacy
+        # drains (pre-#31) lack the fields → omit them, never write nulls.
+        for key in ("preview", "ts_label", "unread", "list_pos"):
+            if d.get(key) is not None:
+                entry[key] = d[key]
+        marks[chat] = entry
         advanced += 1
     if not advanced:
         return 0
@@ -235,20 +261,44 @@ def select_drain_targets(
     entries: list[ChatEntry], watermarks: dict, limit: int | None = None
 ) -> list[ChatEntry]:
     """The undrained-first-50 policy (operator ruling 2026-12-09): the
-    first ``limit`` entries IN DISCOVERY (list) ORDER that are candidates —
-    never drained, or whose observed preview hash differs from the stored
-    watermark.
+    first ``limit`` entries IN DISCOVERY (list) ORDER that are candidates.
+
+    ``entries`` arrive in discovery order (top-down viewport walk), so an
+    entry's observed list position is its index — WhatsApp's list is
+    recency-ranked, and any new message strictly improves the chat's
+    position (memogarden#31 R4, the PRIMARY live signal: preview tiles
+    yield junk that stays stable across a bare-doc arrival). A chat is a
+    candidate iff
+
+    - it has no watermark yet, or
+    - the observed (preview, resolved-ts) hash differs from the stored
+      one (R1 — inert live today, ts never renders in the content text,
+      but kept: canonicalization is correct and future-proof), or
+    - its stored ``list_pos`` exists and the observed position improved
+      on it, or
+    - its unread badge is non-zero (R2 selection override — badge set at
+      selection, cleared by our own drain: as hash-input that flip would
+      force a second drain per message cycle; as an override it converges
+      in one).
+
+    Pinned chats are the R4 corner: fixed top slots never improve rank →
+    they rely on the hash and the badge. False candidates are accepted
+    and cheap (dedup absorbs): own outgoing messages improve rank too,
+    as do deletions/archivings of chats above.
 
     Missing/empty observed preview with no watermark → candidate (the
     bootstrap pass must reach quiet chats whose previews never rendered);
-    with a watermark present, ``hash("")`` vs stored decides — an
-    empty-preview chat is re-drained once, then stable. A changed preview
-    (new message, edit, reaction) re-marks the chat; edit/reaction
-    preview flips that dedup absorbs are harmless re-drains."""
+    with a watermark present, ``hash("")`` + ts resolution vs stored
+    decides — an empty-preview chat is re-drained once, then stable.
+    Edit/reaction preview flips that dedup absorbs are harmless
+    re-drains."""
     targets: list[ChatEntry] = []
-    for e in entries:
+    for pos, e in enumerate(entries):
         stored = watermarks.get(e.name)
-        if stored is not None and stored.get("preview_hash") == preview_hash(e.preview):
+        if stored is not None \
+                and stored.get("preview_hash") == preview_hash(e.preview, e.ts) \
+                and not (stored.get("list_pos") is not None and pos < stored["list_pos"]) \
+                and e.unread == 0:
             continue
         targets.append(e)
         if limit is not None and len(targets) >= limit:
