@@ -1,0 +1,69 @@
+# Managed subdomains + config-free custom domains — design direction
+
+Operator directive (2026-12-16 night, roadmap note): custom domains must
+be **config-free for users beyond verification**. Design direction below
+is the recommended mechanism; details get specced when the slice is
+scheduled (client-platform multi-user track — parked defaults ~Jan-Feb
+2027, pull earlier if wanted).
+
+## The user-facing contract
+
+1. User verifies a domain with the IdP (IdP spec §9 verified-domains —
+   already specced; verification = the ONLY user step).
+2. Their instance is reachable at `<username>.memogarden.net`
+   automatically (wildcard lane) AND at their verified custom domain
+   (CF-for-SaaS lane, one CNAME at their DNS provider).
+3. Zero CF-dashboard config, zero tickets, zero per-user certs/records
+   on our side.
+
+## The three layers (recommended stack)
+
+1. **Wildcard managed subdomains (config-free TLS + ingress).**
+   `*.memogarden.net` DNS record → tunnel + one wildcard ingress line
+   `*.memogarden.net → http://127.0.0.1:7400`. Universal SSL covers
+   `*.memogarden.net` (first-level wildcard) automatically — new
+   usernames get TLS + routing with NO config anywhere. Specific lines
+   (accounts.memogarden.net etc.) stay ordered BEFORE the wildcard;
+   unknown usernames fail closed at the platform layer.
+
+2. **Dynamic Host resolution on the platform (the real work item).**
+   `[platform] hostnames` is a static TOML list today; config-free
+   custom/managed hosts need a resolver: Host header → IdP domain
+   registry lookup (username subdomain OR verified custom domain) →
+   that user's app surface; unknown → fail closed (current InvalidHost
+   posture preserved). Static list survives as bootstrap/admin hosts.
+   Resolution cache + the IdP lookup lane (agent key or public intake)
+   = the design questions for the slice.
+
+3. **Custom domains = Cloudflare for SaaS on `memogarden.net`.**
+   After §9 verification, the IdP calls the CF API "create custom
+   hostname" on the memogarden.net zone (CF issues the edge cert
+   automatically; free tier includes custom hostnames). User adds ONE
+   CNAME → SaaS endpoint → fallback origin (tunnel → :7400) → layer 2
+   resolves. The IdP domains table IS the hostname→instance mapping —
+   managed↔custom equivalence (and any canonical 301, either direction)
+   is derived from it, no per-user edge config.
+
+## Work items when scheduled
+
+- Tunnel: wildcard DNS record + wildcard ingress line (after the
+  specific lines).
+- Platform: dynamic-Host resolver replacing/augmenting the static
+  allowlist (fail-closed unknown hosts; IdP lookup + cache; LAN
+  posture unchanged).
+- IdP: hook §9 verification success → CF-for-SaaS custom-hostname
+  creation (API token custody: scoped Custom token, custody lane —
+  NOTE: zone-ruleset writes are 405-scheme-blocked for cfut_/cfk_ key
+  classes on this account (12-16 finding); CF-for-SaaS custom-hostname
+  APIs must be tested with a My-Profile Custom token early).
+- Canonical-name policy: managed↔custom 301 direction (per-user
+  preference or a global default — operator call at slice time).
+
+## Related
+
+- Platform phase 1 epic-gap: managed subdomains/bootstrap/LAN unlanded.
+- IdP spec §9 (verified domains), §9.2 (redirect URI binding to
+  verified-domain subdomains).
+- 12-16 mg-host consolidation + worker (operator/own domains are
+  hand-configured; this slice removes the hand-configuration for
+  users).
