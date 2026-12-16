@@ -51,7 +51,7 @@ PANE_TEXT = (
     "Some Other Chat\n16:47\n+65 8902 3698\n"   # a chat-list row (preview)
     "Doc Chat\n16:47\n161 kB\n"             # another chat-list row
     "2626 official CT chat\n"               # the pane header (last mention)
-    "11:33\nNTU Physics 19 Aug lunch\n"
+    "Today\nNTU Physics 19 Aug lunch\n11:33\n"  # commit-on-ts: body, then its closing ts
 )
 
 
@@ -91,7 +91,7 @@ class TestScanChatAttributionGuard:
             "All\nUnread\nSome Other Chat\n16:47\npreview\n",   # poll 1: changed, no header
             "All\nUnread\nSome Other Chat\n16:47\npreview\n",   # poll 2: unchanged → ignored
             "Some Other Chat\n16:47\npreview\n"
-            "2626 official CT chat\n11:33\nNTU Physics 19 Aug lunch\n",  # poll 3: header!
+            "2626 official CT chat\nToday\nNTU Physics 19 Aug lunch\n11:33\n",  # poll 3: header!
         ])
         out, ok = scan_chat(agent, "whatsapp", 1, "2626 official CT chat")
         assert ok is True

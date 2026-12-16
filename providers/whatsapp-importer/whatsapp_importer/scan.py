@@ -124,20 +124,65 @@ def _css_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
-# Download-row selector candidates, tried in order (whatsapp-attachment
-# slice): live WhatsApp Web (verified 2026-12-02) renders document cards
-# with [data-testid="document-thumb"] — clicking opens a preview overlay
-# exposing button[aria-label="Download"] + button[aria-label="Close"]
-# (both work synthetically, zero window map). Legacy inline download
-# icons stay as fallbacks; --dl-selector overrides for DOM drift.
+# Download-row selector chain, tried in order — first with matches wins
+# (whatsapp-attachment slice; re-anchored for memogarden#32, ruling
+# 2026-12-16). Each entry covers one observed DOM state:
+#   1. composite rows: div[data-id] wrapping a document card
+#      ([data-testid="document-thumb"] verified live 2026-12-02) —
+#      clicking the thumb opens a preview overlay exposing
+#      button[aria-label="Download"] + button[aria-label="Close"] (both
+#      work synthetically, zero window map)
+#   2. bare-hex rows: WhatsApp Web now also renders message rows with NO
+#      data-id, only data-testid="conv-msg-<id>" (verified live 14:12,
+#      2026-12-16 probe) — same document-thumb descendant; the wa
+#      message id is recoverable from the testid itself
+#   3-4. legacy inline download icons (pre-preview DOMs; last resorts,
+#      unchanged shape)
+# --dl-selector overrides the whole chain for DOM drift.
 DOCUMENT_THUMB_SELECTOR = 'div[data-id]:has([data-testid="document-thumb"])'
+CONV_MSG_THUMB_SELECTOR = \
+    'div[data-testid^="conv-msg-"]:has([data-testid="document-thumb"])'
+CONV_MSG_TESTID_PREFIX = "conv-msg-"
 PREVIEW_DOWNLOAD_SELECTOR = 'button[aria-label="Download"]'
 PREVIEW_CLOSE_SELECTOR = 'button[aria-label="Close"]'
 DOWNLOAD_ROW_SELECTOR_DEFAULTS = (
     DOCUMENT_THUMB_SELECTOR,
+    CONV_MSG_THUMB_SELECTOR,
     'div[data-id]:has([data-icon="download"])',
     'div[data-id]:has(span[aria-label*="ownload"])',
 )
+
+
+def _row_identity(row: dict) -> str | None:
+    """wa_message_id from a matched download row: the row's ``data-id``
+    attr when present, else the ``<id>`` embedded in the row's own
+    ``data-testid="conv-msg-<id>"`` (live 2026-12-16), else None. The
+    annotation key stays present with null so its shape is stable;
+    nothing downstream joins on the id (File↔Message linking = chat +
+    filename), so null is safe."""
+    attrs = row.get("attrs") or {}
+    data_id = attrs.get("data-id")
+    if data_id:
+        return data_id
+    testid = attrs.get("data-testid") or ""
+    if testid.startswith(CONV_MSG_TESTID_PREFIX):
+        return testid[len(CONV_MSG_TESTID_PREFIX):] or None
+    return None
+
+
+def _row_anchor(row: dict, wa_id: str | None) -> str | None:
+    """CSS anchor for the row itself — the prefix every click target in
+    this row's download flow is built from: its data-id when the id came
+    from the attr, its conv-msg testid when extracted from the testid.
+    None = the row carries neither anchor and cannot be clicked."""
+    attrs = row.get("attrs") or {}
+    data_id = attrs.get("data-id")
+    if data_id:
+        return 'div[data-id="{}"]'.format(_css_escape(data_id))
+    if wa_id:
+        return 'div[data-testid="{}"]'.format(
+            _css_escape(CONV_MSG_TESTID_PREFIX + wa_id))
+    return None
 
 
 def _row_filename(row: dict) -> str | None:
@@ -153,10 +198,35 @@ def _row_filename(row: dict) -> str | None:
     return text[:80] or None
 
 
+def _downloads_snapshot(session: str) -> set[str]:
+    """Names currently in the session's downloads dir. A missing dir is
+    just an empty snapshot — nothing captured yet, never an error."""
+    try:
+        return {p.name for p in (SESSIONS_ROOT / session / "downloads").iterdir()}
+    except OSError:
+        return set()
+
+
+def _wait_for_download_capture(session: str, before: set[str],
+                               timeout: float = 15.0) -> bool:
+    """Poll the session's downloads dir for a NEW file (any name — WA
+    serves via blob: with the card filename, re-unique suffixes like
+    "(1)" possible) for up to ``timeout`` seconds. Plain mtime/new-name
+    polling, no new dependencies (#32 D3, 2026-12-16)."""
+    deadline = time.time() + timeout
+    while True:
+        if _downloads_snapshot(session) - before:
+            return True
+        if time.time() >= deadline:
+            return False
+        time.sleep(0.5)
+
+
 def download_chat_attachments(agent: BridgeAgent, session: str, tab: int,
                               chat_name: str, *, max_per_chat: int = 5,
                               pace: float = 1.5, selector: str | None = None,
-                              real_click: bool = False) -> int:
+                              real_click: bool = False,
+                              capture_wait: float = 15.0) -> int:
     """Arm `annotate_next_download` per attachment row, then click its
     download button (whatsapp-attachment slice, operator ruling 2026-12-02).
 
@@ -167,14 +237,29 @@ def download_chat_attachments(agent: BridgeAgent, session: str, tab: int,
     document-thumb and the preview overlay's Download/Close buttons are
     plain click targets (only chat ROWS needed trusted dispatch, sessions#28);
     --real-click passes trusted dispatch for stubborn cases. An unclicked arm
-    just TTL-expires (~90s)."""
+    just TTL-expires (~90s).
+
+    After each Download click the session's downloads dir is polled for a
+    new file for up to ``capture_wait`` seconds (#32 D3, ruling
+    2026-12-16: the 14:19 tick parked on an in-flight transfer and SIGTERM
+    killed it — no capture event, no failed event, payload gone). A miss
+    logs a warning and continues — it never blocks the tick (TimeoutStartSec
+    is 90min).
+
+    Selector/identity semantics (#32 D1): rows are matched by the
+    DOWNLOAD_ROW_SELECTOR_DEFAULTS chain; wa_message_id comes from
+    data-id or the row's conv-msg testid (see _row_identity). The number
+    of rows the winning selector matched is published on
+    ``download_chat_attachments.last_matched`` for the tick-level
+    zero-row warning (#32 D4)."""
+    download_chat_attachments.last_matched = 0
     last_error = None
     rows = []
     matched_sel: str | None = None
     for sel in ([selector] if selector else DOWNLOAD_ROW_SELECTOR_DEFAULTS):
         try:
             rows = agent.query(session, tab, sel, limit=max_per_chat,
-                               attrs=["data-id"]).get("matches", [])
+                               attrs=["data-id", "data-testid"]).get("matches", [])
             if rows:
                 matched_sel = sel
                 break
@@ -184,6 +269,7 @@ def download_chat_attachments(agent: BridgeAgent, session: str, tab: int,
         if last_error is not None:
             logger.warning("download-row query failed (%s)", last_error)
         return 0
+    download_chat_attachments.last_matched = len(rows)
 
     preview_mode = "document-thumb" in (matched_sel or "")
     inner_sel = (
@@ -196,18 +282,18 @@ def download_chat_attachments(agent: BridgeAgent, session: str, tab: int,
     for row in rows:
         if armed >= max_per_chat:
             break
-        data_id = (row.get("attrs") or {}).get("data-id")
-        if not data_id:
-            continue
+        wa_id = _row_identity(row)
+        anchor = _row_anchor(row, wa_id)
+        if anchor is None:
+            continue  # no data-id and no conv-msg testid — unclickable
         annotations = {
             "wa_chat_jid": chat_name,   # v1 identity: display name
-            "wa_message_id": data_id,
+            "wa_message_id": wa_id,     # null when neither attr carries it
             "filename": _row_filename(row),
             "row_text": (row.get("text") or "")[:120] or None,
         }
         if preview_mode:
-            thumb = 'div[data-id="{}"] [data-testid="document-thumb"]'.format(
-                _css_escape(data_id))
+            thumb = anchor + ' [data-testid="document-thumb"]'
             agent.click(session, tab, thumb, real_click=real_click)
             if hasattr(agent, "wait_for"):
                 waited = agent.wait_for(
@@ -220,9 +306,16 @@ def download_chat_attachments(agent: BridgeAgent, session: str, tab: int,
                         pass
                     continue
             agent.annotate_next_download(session, tab, annotations)
+            before = _downloads_snapshot(session)
             agent.click(session, tab, PREVIEW_DOWNLOAD_SELECTOR,
                         real_click=real_click)
             armed += 1
+            if not _wait_for_download_capture(session, before,
+                                              timeout=capture_wait):
+                logger.warning(
+                    "download for %s/%s not captured within %ss — "
+                    "continuing (next tick retries the card)",
+                    chat_name, wa_id or "unknown-id", capture_wait)
             if pace > 0:
                 time.sleep(pace)
             try:
@@ -232,20 +325,52 @@ def download_chat_attachments(agent: BridgeAgent, session: str, tab: int,
                 pass
         else:
             agent.annotate_next_download(session, tab, annotations)
-            target = 'div[data-id="{}"] {}'.format(
-                _css_escape(data_id), inner_sel)
+            before = _downloads_snapshot(session)
+            target = anchor + " " + inner_sel
             agent.click(session, tab, target, real_click=real_click)
             armed += 1
+            if not _wait_for_download_capture(session, before,
+                                              timeout=capture_wait):
+                logger.warning(
+                    "download for %s/%s not captured within %ss — "
+                    "continuing (next tick retries the card)",
+                    chat_name, wa_id or "unknown-id", capture_wait)
             if pace > 0:
                 time.sleep(pace)
     return armed
+
+
+download_chat_attachments.last_matched = 0
+
+
+STAGING_NOISE_PREFIXES = (
+    "Your personal messages are end-to-end",
+    "Messages and calls are end-to-end",
+)
+
+
+def staging_eligible(row) -> bool:
+    """The scan_chat staging filter, extracted so tests can replay parsed
+    rows through the exact same gate (#32 D2 acceptance): ts-only /
+    sender-less rows are chat-list noise (F3), e2e banners and bare
+    reacted-fragments are pane chrome (drain finding 12-01). Doc-card
+    rows keep their raw card lines in the body (parse side), so they
+    survive this filter — the #32 commit-on-ts reorder initially moved
+    card lines out of body and the message vanished at exactly this
+    gate."""
+    if not (row.body or row.sender):
+        return False  # ts-only rows are chat-list noise (F3)
+    body_head = (row.body or "").strip()
+    return not (body_head.startswith(STAGING_NOISE_PREFIXES)
+                or body_head.startswith("reacted"))
 
 
 def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
               row_ref: str | None = None, download_attachments: bool = False,
               dl_max: int = 5, dl_pace: float = 1.5,
               dl_selector: str | None = None,
-              dl_real: bool = False) -> tuple[list[StagingMessage], bool]:
+              dl_real: bool = False,
+              dl_capture_wait: float = 15.0) -> tuple[list[StagingMessage], bool]:
     """Click a chat row, settle, parse its message pane into staging rows.
 
     Returns ``(messages, ok)``: ``ok=False`` marks a scrape failure
@@ -351,16 +476,11 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     text = text[header_idx:]
     rows = parse_message_pane(text)
     out: list[StagingMessage] = []
-    noise_prefixes = (
-        "Your personal messages are end-to-end",
-        "Messages and calls are end-to-end",
-    )
     for r in rows:
-        if not (r.body or r.sender):  # ts-only rows are chat-list noise (F3)
+        if not staging_eligible(r):
+            # ts-only rows are chat-list noise (F3); e2e banners / bare
+            # reacted-fragments are pane chrome (drain finding 12-01)
             continue
-        body_head = (r.body or "").strip()
-        if body_head.startswith(noise_prefixes) or body_head.startswith("reacted"):
-            continue  # e2e banners / bare reacted-fragments (drain finding 12-01)  # empty rows are parse noise, not messages (live finding)
         m = StagingMessage(
             chat_jid=chat_name,  # v1 identity: display name; v2: real JID
             chat_name=chat_name,
@@ -384,7 +504,8 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
             download_chat_attachments(agent, session, tab, chat_name,
                                       max_per_chat=dl_max, pace=dl_pace,
                                       selector=dl_selector,
-                                      real_click=dl_real)
+                                      real_click=dl_real,
+                                      capture_wait=dl_capture_wait)
         except (BridgeError, TimeoutError) as e:
             logger.warning("attachment download pass failed for %s: %s",
                            chat_name, e)
@@ -764,7 +885,8 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
          dl_max: int = 5, dl_pace: float = 1.5,
          dl_selector: str | None = None, chat: str | None = None,
          discover_chats_only: bool = False,
-         positional_slice: bool = False) -> Path:
+         positional_slice: bool = False,
+         dl_capture_wait: float = 15.0) -> Path:
     """One tick (RFC-016 §7): unpark → verify → scrape → staging → park.
 
     Chat selection (operator ruling 2026-12-09, default): per-chat drain
@@ -828,6 +950,11 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
 
         messages: list[StagingMessage] = []
         scanned_at = dt.datetime.now(dt.UTC).isoformat()
+        # #32 D4 (ruling 2026-12-16): make selector death visible. Per-chat
+        # 0-row passes are normal (most chats hold no docs) — only a
+        # full-tick zero across ≥1 downloaded chat warns, once, at TICK level.
+        dl_passes = 0         # chats whose download pass actually ran
+        dl_rows_matched = 0   # rows the winning selector matched, summed
         if not discover_chats_only:
             # snapshot row-refs only serve the legacy positional path;
             # the walk path clicks a fresh CSS selector per target
@@ -870,7 +997,8 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
                     msgs, ok = scan_chat(agent, session, tab, name, refs.get(name),
                                          download_attachments=download_attachments,
                                          dl_max=dl_max, dl_pace=dl_pace,
-                                         dl_selector=dl_selector, dl_real=real_clicks)
+                                         dl_selector=dl_selector, dl_real=real_clicks,
+                                         dl_capture_wait=dl_capture_wait)
                 elif scroll_to_chat(agent, session, tab, name):
                     # fresh CSS click — the walk guarantees the row is
                     # mounted; tick-start snapshot refs go stale as earlier
@@ -880,13 +1008,20 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
                     msgs, ok = scan_chat(agent, session, tab, name, None,
                                          download_attachments=download_attachments,
                                          dl_max=dl_max, dl_pace=dl_pace,
-                                         dl_selector=dl_selector, dl_real=real_clicks)
+                                         dl_selector=dl_selector, dl_real=real_clicks,
+                                         dl_capture_wait=dl_capture_wait)
                 else:
                     logger.warning("row never mounted for %r — skipping chat "
                                    "this tick (list bottom or scroll failure)",
                                    name)
                     msgs, ok = [], False
                 messages.extend(msgs)
+                if download_attachments and msgs:
+                    # the pass ran for this chat (download_chat_attachments
+                    # resets last_matched at entry, so a pass that died on
+                    # a click failure contributes its 0, never a stale count)
+                    dl_passes += 1
+                    dl_rows_matched += download_chat_attachments.last_matched
                 if drains is not None and not isinstance(item, str):
                     drains.append({
                         "chat_jid": name,
@@ -908,6 +1043,11 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
                     agent.scroll(session, tab, "#pane-side", top=0)
                 except (BridgeError, AttributeError):
                     pass
+            if download_attachments and dl_passes and dl_rows_matched == 0:
+                logger.warning(
+                    "download pass matched 0 attachment rows across %d "
+                    "scanned chats — selector chain dead? (DOM drift; "
+                    "--dl-selector overrides)", dl_passes)
         return write_staging(staging_dir, messages, scanned_at,
                              chats=staged_chats, drains=drains)
     finally:

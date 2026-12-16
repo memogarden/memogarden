@@ -412,6 +412,12 @@ class PolicyBridge:
             return self.click_results.pop(0)
         return None
 
+    def annotate_next_download(self, session, tab, annotations):
+        # download-pass support (#32 D4 tests): arm is recorded, no shell
+        self.armed = getattr(self, "armed", [])
+        self.armed.append(annotations)
+        return {"ok": True}
+
     def navigate(self, session, tab, url):
         self.navigations.append(url)
 
@@ -537,6 +543,67 @@ def test_scan_failed_scrape_leaves_ok_false(tmp_path, bridge, monkeypatch):
     _, _, drains = load_staging_bundle(out)
     assert all(d["ok"] is False for d in drains)
     assert len(drains) == 2
+
+
+# ------------------------------------- download-pass 0-row warning (#32 D4)
+
+# A pane that parses one real message so the download pass actually runs
+# (commit-on-ts shape: body line, then its closing ts).
+_PANE_LIST_TEXT = (
+    "Unread\n"
+    "Archived\n"
+    "Chat A\n12:31\nalpha latest\n"
+    "Chat A\n"                    # pane header (the restored open chat)
+    "Today\nhello body\n10:00\n"
+    "Type a message\n"
+)
+
+
+def test_download_pass_zero_rows_warns_once_per_tick(tmp_path, bridge,
+                                                     caplog):
+    # D4 (#32, ruling 2026-12-16): selector death must be VISIBLE — when
+    # the pass ran for ≥1 chat and the chain matched 0 rows across all of
+    # them, ONE tick-level warning fires (with the scanned-chat count).
+    # Per-chat zeros stay normal: most chats hold no docs.
+    b = bridge
+    b.LIST_TEXT = _PANE_LIST_TEXT
+    b.names = ("Chat A",)
+    orig_query = b.query
+
+    def dead_download_query(session, tab, selector, limit=100, attrs=None):
+        if "document-thumb" in selector or "data-icon" in selector \
+                or "ownload" in selector:
+            return {"matches": []}
+        return orig_query(session, tab, selector, limit=limit, attrs=attrs)
+
+    b.query = dead_download_query
+    with caplog.at_level(logging.WARNING, logger="whatsapp_importer.scan"):
+        scan_mod.scan("whatsapp", tmp_path, download_attachments=True)
+    assert caplog.text.count("matched 0 attachment rows") == 1
+    assert "across 1 scanned chats" in caplog.text
+
+
+def test_download_pass_with_match_no_warning(tmp_path, bridge, caplog):
+    # ≥1 row matched anywhere in the tick → no zero-row warning, even
+    # though the capture itself may still miss (that's D3's warning)
+    b = bridge
+    b.LIST_TEXT = _PANE_LIST_TEXT
+    b.names = ("Chat A",)
+    orig_query = b.query
+
+    def doc_query(session, tab, selector, limit=100, attrs=None):
+        if selector == scan_mod.DOCUMENT_THUMB_SELECTOR:
+            return {"matches": [{"attrs": {"data-id": "ABC"},
+                                 "text": "Doc.pdf\n1 page•PDF•10 kB"}]}
+        return orig_query(session, tab, selector, limit=limit, attrs=attrs)
+
+    b.query = doc_query
+    with caplog.at_level(logging.WARNING, logger="whatsapp_importer.scan"):
+        scan_mod.scan("whatsapp", tmp_path, download_attachments=True,
+                      dl_capture_wait=0.05)
+    assert "matched 0 attachment rows" not in caplog.text
+    # the pass really ran and armed from the data-id anchor
+    assert b.armed[0]["wa_message_id"] == "ABC"
 
 
 # --------------------------------------- row-state capture (#31 R2/R3/R4)
@@ -867,7 +934,7 @@ def test_scan_chat_header_match_survives_fe0f_delta(monkeypatch):
         def content(self, session, tab):
             # header WITHOUT the variation selector; name has it
             return {"text": "All\nUnread\n"
-                            "2626\u203c\n11:33\nNTU Physics 19 Aug lunch\n"
+                            "2626\u203c\nToday\nNTU Physics 19 Aug lunch\n11:33\n"
                             "Type a message\n"}
 
     monkeypatch.setattr("whatsapp_importer.scan.time.sleep", lambda s: None)
@@ -894,7 +961,7 @@ def test_scan_chat_accepts_already_open_unchanged_pane(monkeypatch):
             return {"text": "All\nUnread\n"          # nav chips
                             "Some Other Chat\n16:47\npreview\n"
                             "Static Chat\n"           # pane header
-                            "11:33\nNTU Physics 19 Aug lunch\n"}
+                            "Today\nNTU Physics 19 Aug lunch\n11:33\n"}
 
     monkeypatch.setattr("whatsapp_importer.scan.time.sleep", lambda s: None)
     scan_chat = scan_mod.scan_chat
@@ -922,7 +989,7 @@ def test_scan_chat_fuzzy_header_for_emoji_image_names(monkeypatch):
             return {"text": "All\nUnread\n"
                             "2626\n16:47\nlist preview row\n"
                             "2626\n"                      # header, emoji image
-                            "11:33\nNTU Physics 19 Aug lunch\n"}
+                            "Today\nNTU Physics 19 Aug lunch\n11:33\n"}
 
     monkeypatch.setattr("whatsapp_importer.scan.time.sleep", lambda s: None)
     scan_chat = scan_mod.scan_chat

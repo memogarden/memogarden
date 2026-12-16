@@ -6,17 +6,22 @@ the open chat's message pane. v1 parses that stream heuristically
 with ``data-id``-keyed DOM enumeration. Every pattern here is pinned by a
 fixture test; when WhatsApp's DOM changes, the fixture fails first.
 
-Row grammar (research-verified, 2026-11-30):
+Row grammar (live-verified 2026-12-16, memogarden#32 whole-page probe;
+supersedes the 2026-11-30 research order which read ts lines as openers):
 
-- date separators: "Today" / "Yesterday" / weekday / "17/11/2026" alone
-- timestamp lines: ``21:14`` alone — one per message, precedes its body
-- sender block: a name line, optionally ``"~M"``-style initials +
-  ``": "`` separator (groups; phone-number senders are just names)
-- own messages: ``You`` in the sender slot
-- attachments: ``"<filename>.pdf • 1 page"`` lines
+- date separators: "Today" / "Yesterday" / weekday / "17/11/2026" alone —
+  they neither open nor close a message (the old reset-on-divider dropped
+  every post-divider bubble — the #32 lost-quotation-card defect)
+- message bubble: author-name line, author-phone line, optional
+  ``Forwarded``/card-label lines, body-or-card lines, **timestamp line
+  last** — the ts CLOSES the message (``sent_at`` = closing ts)
+- document cards: filename line + ``"<N> page[s]•<TYPE>•<SIZE>"`` meta
+  line; the card commits in place and post-meta lines (captions,
+  follow-ups) start the NEXT row on the same ts
+- own messages: ``You`` in the author slot
+- attachments (legacy single line): ``"<filename>.pdf • 1 page"``
 - reactions: ``"<actor> reacted  to:"`` + a quoted block
 - tombstones: "This message was deleted"
-- system rows: group renames / membership changes
 - reply rows: a quoted block (the original snippet) above the reply body
 """
 
@@ -40,6 +45,17 @@ FILENAME_RE = re.compile(r"^([^/\n]+?\.\w{2,5})$")
 ATTACH_META_RE = re.compile(
     r"^(?:(\d+)\s+pages?\s*•\s*)?([A-Z0-9]{2,8})\s*•\s*([\d.]+\s*[kMG]?B)$",
     re.IGNORECASE,
+)
+# Commit-on-ts author block (live 2026-12-16, #32): a bubble opens with
+# the author's name followed by their phone number; both are chrome and
+# must not leak into the body the way the pre-#32 order bled them.
+PHONE_RE = re.compile(r"^\+?\d[\d\s()-.]{4,18}\d$")
+FORWARDED_RE = re.compile(r"^Forwarded$")
+# E2e banner lines render inside the pane region (research capture
+# 2026-11-30) — never message content.
+BANNER_PREFIXES = (
+    "Your personal messages are end-to-end",
+    "Messages and calls are end-to-end",
 )
 
 
@@ -246,151 +262,227 @@ def parse_chat_list(text: str) -> list[ChatEntry]:
 def parse_message_pane(text: str) -> list[ParsedRow]:
     """Parse the open chat's message pane from page text.
 
-    Rows are delimited by timestamp lines (one per message, preceding its
-    body). Between timestamps, special rows (reactions, tombstones,
-    attachments, system) are matched by pattern and attached to the
-    current or previous message per WhatsApp's DOM order.
+    Commit-on-ts grammar (live-verified 2026-12-16, memogarden#32
+    whole-page probe): each bubble streams as [author-name, author-phone,
+    (Forwarded), body-or-card lines..., closing-ts], so a ts line CLOSES
+    the buffered message and ``sent_at`` is that closing ts (verified on
+    soil_ae551643: the accompanying text row carries its closing 11:44).
+    A document card (FILENAME line directly before an ATTACH_META line)
+    commits in place — lines after the meta (captions, follow-up texts)
+    belong to the NEXT row, which lands on the same ts (the #32 quotation
+    card and its follow-up text are two rows on one 11:44). Date
+    dividers neither open nor close anything — the pre-#32 reset on
+    DATE_RE dropped every post-divider bubble (the lost quotation card).
+    The trailing buffer after the last ts (in practice the compose box)
+    is discarded, never flushed.
     """
     lines = [ln for ln in (l.rstrip() for l in text.splitlines())]
     rows: list[ParsedRow] = []
-    current: ParsedRow | None = None
+    buf = ParsedRow()            # the bubble being accumulated (commit-on-ts)
+    held: str | None = None      # author-candidate line at the buffer start
+    buf_last: str | None = None  # last line taken into buf (card lookback)
     pending_quote: str | None = None
-    pending_sender: str | None = None
     in_quote = False
+    started = False              # first divider/ts seen — pane header is over
 
-    for idx, ln in enumerate(lines):
+    def _commit(row: ParsedRow, ts: str | None) -> None:
+        """Commit a buffered bubble when it carries content; ts-only or
+        sender-only buffers are parse noise (F3), never messages."""
+        if row.body or row.attachments or row.reactions or row.quote \
+                or row.kind == "tombstone":
+            row.ts = ts
+            rows.append(row)
+
+    def _flush_held() -> None:
+        """A held line at commit time was the body's first line, never a
+        sender (author-less consecutive bubbles carry no name)."""
+        nonlocal held, buf_last
+        if held is not None and not buf.body:
+            buf.body = held
+            buf_last = held
+        held = None
+
+    for ln in lines:
         stripped = ln.strip()
         if not stripped:
             continue
 
         if DATE_RE.match(stripped):
-            current = None  # date separator resets the message context
+            # divider: neither opens nor closes a message (#32) — skip;
+            # drop a held author line (a pane header can sit right before
+            # a divider in multi-section captures)
+            started = True
+            held = None
             pending_quote = None
-            pending_sender = None
-            in_quote = False
             continue
 
         if NOISE_RE.match(stripped):
             continue
 
+        if stripped.startswith(BANNER_PREFIXES):
+            continue  # e2e banner lines are pane chrome, never body
+
         if in_quote:
             if stripped == '"':
                 in_quote = False
-            elif current is not None and current.quote is None:
-                current.quote = (current.quote + "\n" + stripped) if current.quote else stripped
+            else:
+                buf.quote = (buf.quote + "\n" + stripped) if buf.quote else stripped
             continue
 
         if TS_RE.match(stripped):
-            # the previous row's held line was its body, never a sender
-            if current is not None and pending_sender is not None and not current.body:
-                current.body = pending_sender
-            current = ParsedRow(ts=stripped)
-            rows.append(current)
+            started = True
+            # the ts CLOSES the buffered message (sent_at = closing ts,
+            # #32); first stamp rows committed mid-bubble (cards,
+            # tombstones, reactions) with this same ts
+            for r in rows:
+                if r.ts is None:
+                    r.ts = stripped
+            _flush_held()
+            _commit(buf, stripped)
+            buf = ParsedRow()
+            buf_last = None
             pending_quote = None
-            pending_sender = None
+            continue
+
+        if not started:
+            # pane-header chrome before the first divider (chat name,
+            # participants, "Click here…") — never message content
             continue
 
         m = SENDER_COLON_RE.match(stripped)
-        if m and current is not None and current.sender is None and pending_sender:
-            current.sender = pending_sender
-            pending_sender = None
-            continue
+        if m:
+            if held is not None:
+                buf.sender = held  # group shape: "<name>", ":", body
+                held = None
+                continue
+            if buf.sender is not None and not buf.body:
+                continue  # author-header ":" after a consumed name+phone
 
         m = TOMBSTONE_RE.match(stripped)
         if m:
-            # a tombstone stands alone; drop the empty row its ts opened
-            if current is not None and not current.body and not current.attachments and not current.reactions:
-                rows.pop()
-            rows.append(ParsedRow(kind="tombstone", body=stripped))
-            current = rows[-1]
-            continue
-
-        m = ATTACH_RE.match(stripped)
-        if m:
-            if current is not None:
-                current.kind = "file"
-                current.attachments.append({"filename": m.group(1), "pages": int(m.group(2))})
+            # a tombstone stands alone: commit any buffered content first
+            # (its ts rides the next ts line), then the tombstone row —
+            # no empty row is created, so the old pop stays implicit
+            _flush_held()
+            _commit(buf, None)
+            buf = ParsedRow(kind="tombstone", body=stripped)
+            buf_last = stripped
             continue
 
         m = ATTACH_META_RE.match(stripped)
-        if m and current is not None:
-            prev_ln = next(
-                (lines[k].strip() for k in range(idx - 1, -1, -1) if lines[k].strip()),
-                None,
-            )
+        if m:
+            prev_ln = held if held is not None else buf_last
             fm = FILENAME_RE.match(prev_ln) if prev_ln else None
             if fm:
-                current.kind = "file"
+                # card complete (live two-line shape, verified 2026-12-02):
+                # commit in place — its ts rides the NEXT ts line; the raw
+                # card lines stay in body so the staging filter (which
+                # drops body-less sender-less rows) keeps the row
+                _flush_held()
+                buf.kind = "file"
                 stub: dict = {"filename": fm.group(1)}
                 if m.group(1):
                     stub["pages"] = int(m.group(1))
-                current.attachments.append(stub)
-                if pending_sender == prev_ln:
-                    pending_sender = None
+                buf.attachments.append(stub)
+                _commit(buf, None)
+                buf = ParsedRow()
+                buf_last = None
                 continue
+            # a meta line without a filename before it is plain text —
+            # falls through to the body handling
+
+        m = ATTACH_RE.match(stripped)
+        if m:
+            # single-line card: attach to the CURRENT buffer (#32 pin —
+            # the old `current is not None` guard is what dropped
+            # post-divider cards); the card line itself never enters the
+            # body (v1 shape, kept)
+            buf.kind = "file"
+            buf.attachments.append(
+                {"filename": m.group(1), "pages": int(m.group(2))})
+            continue
 
         m = REACTED_RE.match(stripped)
         if m:
-            actor = m.group(1)
-            current = ParsedRow(kind="text")
-            rows.append(current)
-            pending_quote = actor
+            # a reaction is its own bubble ("<actor> reacted  to:" + the
+            # quoted original): commit what's buffered, open the reaction
+            # row; the actor rides pending_quote into quote/body handling
+            _flush_held()
+            _commit(buf, None)
+            buf = ParsedRow()
+            buf_last = None
+            pending_quote = m.group(1)
             in_quote = False
             continue
 
         if stripped == '"':
-            # quote block opening (reply/react context) or a one-line quote
-            if pending_quote is not None or (current is not None and current.quote is None):
+            # quote block opening (reply/react context)
+            if pending_quote is not None or buf.quote is None:
                 in_quote = True
-                if current is not None and current.quote is None:
-                    current.quote = ""
+                if buf.quote is None:
+                    buf.quote = ""
             continue
 
         m = REPLY_ARROW_RE.match(stripped)
-        if m and current is not None and current.quote is None:
-            current.quote = m.group(1)
+        if m and buf.quote is None:
+            buf.quote = m.group(1)
             continue
 
         # F4: WhatsApp "Edited<time>" markers lead edited bodies — flag
         # the row and strip the marker so the body stays clean.
         edited_match = EDITED_RE.match(stripped)
-        if edited_match and current is not None:
-            current.edited = True
+        if edited_match:
+            buf.edited = True
             stripped = EDITED_RE.sub("", stripped, count=1).strip()
             if not stripped:
                 continue
 
-        # sender attribution: hold the line after a ts as the candidate
-        # sender (DOM order: ts, sender, ":", body); ONE line only — the
-        # second held line is the body beginning (direct chats have no ":")
-        if current is not None and current.sender is None and not current.body and pending_quote is None:
-            if pending_sender is None:
-                pending_sender = stripped
+        if buf.kind == "text" and not buf.body and not buf.attachments \
+                and FORWARDED_RE.match(stripped):
+            # "Forwarded" label: bubble chrome ahead of the body (#32
+            # dump) — dropping it keeps an author-only header buffer
+            # committing empty (the ts that closes the header opens
+            # nothing)
+            continue
+
+        # author block (new order: name, phone, … precede the body): hold
+        # the buffer's FIRST line as the sender candidate
+        if held is None and buf.sender is None and not buf.body \
+                and not buf.attachments and pending_quote is None \
+                and buf.quote is None and buf.kind == "text":
+            if stripped == "You":
+                buf.sender = "You"  # own-message author marker
                 continue
-            # a second held line = the body beginning; fall through
+            held = stripped
+            continue
 
-        # body line: attach to the current message if one is open
-        if current is not None:
-            # a line immediately before a ts is the NEXT message's sender —
-            # hold it for that row instead of appending here
-            nxt = next((lines[k].strip() for k in range(idx + 1, len(lines)) if lines[k].strip()), None)
-            if nxt is not None and TS_RE.match(nxt) and current.sender is not None:
-                pending_sender = stripped
+        if held is not None and not buf.body:
+            # second line of the author block: ":" confirms the sender;
+            # a phone line is the author's phone (both consumed — under
+            # the old order they bled into every body); anything else
+            # means the held line was the body's first line — flush it
+            # (v1 wart kept: that first line then rides in the body)
+            if SENDER_COLON_RE.match(stripped) or PHONE_RE.match(stripped):
+                buf.sender = held
+                held = None
                 continue
-            if pending_quote is not None and current.quote is None:
-                # the actor name is the reaction actor, not a sender
-                current.body = stripped
-                current.reactions.append({"actor": pending_quote, "emoji": None})
-                pending_quote = None
-            elif current.body:
-                current.body += "\n" + stripped
-            else:
-                current.body = stripped
-        # text before the first timestamp: chat header noise — dropped
+            _flush_held()
+            # fall through: this line continues the body
 
-    # the last row's held line was its body, never a sender (no ":" or
-    # following ts came)
-    if current is not None and pending_sender is not None and not current.body:
-        current.body = pending_sender
+        # body line: attach to the buffered message
+        if pending_quote is not None and not buf.body:
+            # the actor name is the reaction actor, not a sender
+            buf.body = stripped
+            buf.reactions.append({"actor": pending_quote, "emoji": None})
+            pending_quote = None
+        elif buf.body:
+            buf.body += "\n" + stripped
+        else:
+            buf.body = stripped
+        buf_last = stripped
 
-    return rows
+    # trailing buffer (after the last ts — the compose box) is DISCARDED
+    # (#32 pin); rows still missing a ts belong to that trailing region
+    # too (mid-bubble commits never got stamped) — drop them so every
+    # emitted row carries a ts by construction.
+    return [r for r in rows if r.ts is not None]

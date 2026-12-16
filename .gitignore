@@ -88,8 +88,13 @@ data/
 *.temp
 .ruff_cache/
 
-# Fixtures and test data (contains personal data)
-fixtures/
+# Fixtures and test data (contains personal data). Files inside any
+# fixtures/ dir are ignored wholesale; the ONLY exceptions are REDACTED
+# structure-identical twins (named *_redacted.* — personal data swapped
+# for same-shaped dummies, reviewable in-diff; memogarden#32 slice).
+**/fixtures/**
+!**/fixtures/**/
+!providers/whatsapp-importer/tests/fixtures/*_redacted.*
 *.mbox
 *.mbox.*
 
