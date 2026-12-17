@@ -96,17 +96,31 @@ handful of rows.
    (unknown/epoch-mismatched cursor, or a safety valve: if a delta's
    vanished+results exceed, say, half the probe total, fall back to a full
    walk).
-6. The probe stays the liveness gate; ADD the cursor stamp next to it
-   (session IDB meta): `{probe, lastSeq}` — stamp advances only after a
-   COMPLETED delta/full apply (same rule as today).
-   **RATIFIED by the operator 2026-12-17 (AUQ): NO probe-v2.** The stamp
-   gains `lastSeq` only; probe sensitivity stays `{total, newestUuid}`
-   (tada-source-scoped). Ruled-out alternative (analysis 2026-12-17):
-   change_log maxSeq in the stamp is per-plane GLOBAL — importer
-   heartbeats move it constantly → false-positive delta pulls every 60 s
-   tick; a scoped maxSeq would need a change_log-by-uuid scan (no index).
-   In-place-amend blindness stays rare + self-healing; E (SSE) is the
-   terminal sensitivity fix.
+6. The probe gains the change_log seq (**probe-v2 — RATIFIED by the
+   operator 2026-12-17, AUQ + mid-turn correction**): the stamp becomes
+   `{totals, newestUuid, maxSeq}` (per-plane `MAX(seq)` of that plane's
+   change_log — one extra one-row query per probe). EVERY write (in-place
+   amends included — the entity UPDATE trigger fires on data change; fact
+   amends are insert+supersede) now opens a delta pull within one tick.
+   The earlier "false-positive storm" objection is answered by three
+   PINNED conditions:
+   (a) **Empty-range fast path**: the delta handler computes the
+       change_log range first; if no rows `seq > since_seq`, return
+       `{results: [], vanished: [], next_seq: MAX(seq)}` WITHOUT touching
+       `item`/`entity` at all (one MAX query, done).
+   (b) **Cursor advances on empty deltas**: an empty delta still stamps
+       `lastSeq = next_seq` (it examined every change through it) — so
+       each later tick's range is only the interim writes, small and
+       bounded. Existing S6 semantics: an empty apply applies nothing and
+       invalidates nothing (no UI churn, no chip).
+   (c) **vanished is filter-scoped**: derived within the delta's filter
+       scope (tada-source uuids for the tada walk) so foreign-app uuids
+       never ride the drop list.
+   Known cost, accepted: importers tick every few minutes, so idle tabs
+   run +1–3 short delta queries per 60 s tick per adopting app. The
+   slice-B interval gates (saveData/2g/battery) bound it where it
+   matters. E (SSE) remains the terminal latency fix (60 s → seconds),
+   not a sensitivity fix anymore.
 
 ### tada web
 
