@@ -35,7 +35,7 @@ This document provides context and guidelines for AI assistants (Claude, GPT, et
 13. **Artilab** (`memogarden-artilab/`) - Artifact editor PWA (browse/search/relabel Core Artifacts + markdown capture); `artilab.service` on 127.0.0.1:7429, served at artilab.ngjunsiang.me via the tada tunnel + Access (deployed 2026-11-28); server holds zero credentials (JWT-only artifact routes → console-style login in the browser; server = static host + transparent API proxy)
 14. **Artifact Handler** (`memogarden-artifact-handler/`) - Span chunking worker (Project Studio §15): markdown in → fragment spans out over a unix socket (`memogarden-artifact-handler.{socket,service}`, RuntimeDirectory pattern); content-agnostic, stdlib-only python, NO Core access or credentials — the api's thin bridge (`api/artifact_spans.py`) validates §15.6 and persists into the canonical span tables (schema 20261130). Reference algorithm: `plan/span_chunking_specification_v0_1.md`
 15. **IdP** (`memogarden-idp/`) - Self-hosted identity provider: OIDC IdP at `accounts.memogarden.net` on Cloudflare Workers + D1 (private repo `github.com/memogarden/memogarden-idp`); replaces CF Access app-by-app; spec RATIFIED 2026-12-09, Phase 1 core MERGED to `main` (`5bff661` — accounts/sessions/OIDC/domains/clients, 25/25 workerd tests); DEPLOYED at accounts.memogarden.net 2026-12-09, incl. Phase 2 RFC 8628 device flow (`752195f`) (`plan/identity_provider_specification_v0_1.md`)
-16. **Missy** (`memogarden-missy/`) - Chat-log viewer PWA: the canonical read-only link target for ConversationLog entities + Message facts (a PDF viewer for chat records — NOT a chat app; compose rides native clients); operator-JWT dumb-pipe proxy (zero creds server-side) on 127.0.0.1:7431, deployed 2026-12-09 (URL slice pending lookover); routes `/` list · `/log/<uuid>` · `/message/<uuid>`; repo `github.com/memogarden/memogarden-missy`
+16. **Missy** (`memogarden-missy/`) - Chat-log viewer PWA: the canonical read-only link target for ConversationLog entities + Message facts (a PDF viewer for chat records — NOT a chat app; compose rides native clients); **platform webapp** at `mg.ngjunsiang.me/apps/missy/` (cutover 2026-12-17: BFF session client, conversation sidebar, SW v6; legacy `missy.service` :7431 dumb-pipe proxy retired the same day — server code kept as break-glass); routes `/apps/missy/` list · `/apps/missy/log/<uuid>` · `/apps/missy/message/<uuid>`; old `missy.ngjunsiang.me` deep links 301 via the consolidation worker; repo `github.com/memogarden/memogarden-missy`
 
 ### Submodules (pinned in root repo as gitlinks)
 
@@ -311,6 +311,6 @@ If stuck or unsure:
 
 ---
 
-**Last Updated**: 2026-12-09
+**Last Updated**: 2026-12-17
 **For**: AI agents working on MemoGarden
 **Maintained by**: Project contributors

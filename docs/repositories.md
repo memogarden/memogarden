@@ -242,11 +242,11 @@ These are related to MemoGarden but not part of the core system.
 
 **Purpose:** missy — chat-log viewer PWA: the canonical read-only link target for `ConversationLog` entities and `Message` facts (a PDF viewer for chat records; NOT a chat app — composing rides the native WhatsApp/Telegram clients)
 
-**Status:** Deployed on `127.0.0.1:7431` (2026-12-09, v1; `missy.service`, dumb-pipe proxy → 127.0.0.1:8600; public URL slice gated on operator lookover). Repo [github.com/memogarden/memogarden-missy](https://github.com/memogarden/memogarden-missy)
+**Status:** Platform webapp at `mg.ngjunsiang.me/apps/missy/` (cutover 2026-12-17: served by the memogarden platform behind the BFF login; BFF session client, conversation sidebar, sw.js v6 scoped to `/apps/missy/`; legacy `missy.service` :7431 dumb-pipe proxy retired the same day — server code kept as break-glass; old `missy.ngjunsiang.me` ROOT-level deep links 301 via the consolidation worker). Repo [github.com/memogarden/memogarden-missy](https://github.com/memogarden/memogarden-missy)
 **Contains:**
-- `packages/server/` - `missy serve` (node:http): static host + transparent reverse proxy (`/api/*`, `/mg`, `/auth/*` → 127.0.0.1:8600) — zero credentials; the operator JWT lives in the browser (artilab pattern)
-- `packages/web/` - PWA UI (Vite + React 19 + TanStack Query 5, console-style login, sw.js v3 family): `/` log list · `/log/<uuid>` thread · `/message/<uuid>` deep-link resolve+anchor · lexical body search
-- `scripts/` - systemd unit mirror + installer + icon generator + E2E scratch harness (`e2e-offline.mjs`, fake upstream)
+- `packages/server/` - `missy serve` (node:http): legacy static host + transparent reverse proxy (`/api/*`, `/mg`, `/auth/*` → 127.0.0.1:8600) — retired as a service 2026-12-17, kept as break-glass code
+- `packages/web/` - PWA UI (Vite + React 19 + TanStack Query 5, platform BFF session login, sw.js v6 family): `/apps/missy/` log list (conversation sidebar) · `/apps/missy/log/<uuid>` thread · `/apps/missy/message/<uuid>` deep-link resolve+anchor · lexical body search
+- `scripts/` - systemd unit mirror + installer + icon generator + app packager + E2E scratch harness (`e2e-offline.mjs`, fake upstream)
 
 **Note:** read-only by ruling (2026-12-09) — origin-tracing (message → provider run → source) is a later feature; the Details hideaway already surfaces the trace-back raw material (content hashes, capture times, kinds).
 
