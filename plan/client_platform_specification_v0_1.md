@@ -5,8 +5,9 @@
 rounds 1–6); every accepted-provisional default carries an inline
 `provisional(2026-12-13):` marker with explicit ratification criteria,
 consolidated in §14. This document is an **architecture + implementation
-proposal, NOT an RFC** — the RFC-020 number is retired and returned to the
-open pool; it must never be referenced by that number. No implementation of
+proposal, NOT an RFC** — the RFC-020 number was retired and returned to the
+open pool 2026-12-13 (re-issued 2026-12-17 to RFC-020 Provenance Ontology — an
+unrelated design); it must never be referenced by that number. No implementation of
 this spec has started.
 
 **Related**: RFC-009 (MemoGarden application model — the predecessor whose
@@ -88,7 +89,7 @@ after implementation plus ~1–2 months of baked use, per the criteria in §14.
 | R10 | Identity modes: instance config `identity = none | accounts.memogarden.net` (future: any OIDC); `none` disables all IdP lanes; authorization NEVER branches on locality (§10). | 2026-12-13 (provisional — §14) |
 | R11 | `/apps/<slug>/` namespace with reserved platform paths; slug uniqueness under `/apps` (§11). | 2026-12-13 |
 | R12 | Electron packaging: system electron (Arch/Nix) or Flatpak Electron BaseApp elsewhere; updates = package manager only, declared compatible-major pins (provisional — §14); Tauri rejected (blink/V8 required); memory target ~100–150 MB PSS/app (§12, Appendix A). | 2026-12-12/13 |
-| R13 | This work is an architecture + implementation proposal, not an RFC; the RFC-020 number is retired. | 2026-12-13 |
+| R13 | This work is an architecture + implementation proposal, not an RFC; the RFC-020 number was retired (re-issued 2026-12-17 to RFC-020 Provenance Ontology — see the header note). | 2026-12-13 |
 | R14 | Ambiguity defaults 1–8 from the 12-12/13 session (BFF session lifetime, MCP scope model, segmented store format, drain mechanics, connection registry, IdP bootstrap, package-manager updates, `/apps/` namespace) are accepted-**provisional**, each with ratification criteria in §14. | 2026-12-13 |
 
 **Cross-references**: RFC-019 landed 2026-12-13. The wiring pass the same

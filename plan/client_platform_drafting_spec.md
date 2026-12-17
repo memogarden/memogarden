@@ -8,7 +8,9 @@ Write to that path in the worktree.
 ## Naming ruling (operator, 2026-12-13 — binding)
 
 This document is **NOT an RFC** — it is an architecture + implementation
-proposal. RFC-020 numbering is RETIRED (returned to the open pool). Never label
+proposal. RFC-020 numbering was retired 2026-12-13 (returned to the open pool;
+re-issued 2026-12-17 to RFC-020 Provenance Ontology — an unrelated design).
+Never label
 the document as an RFC, never reference it as RFC-020, no `END OF RFC` footer.
 Title pattern: `# Client Platform Specification (architecture + implementation
 proposal) — v0.1 DRAFT`. The predecessor notes predate this ruling — wherever

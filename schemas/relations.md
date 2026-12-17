@@ -19,31 +19,17 @@ Two caveats to read the properties with:
   soil `item.uuid` or core `entity.uuid` (see schemas/README.md). Endpoint
   types are an open vocabulary, extended by registry ruling.
 
-## Principles (ruling 2026-12-10)
+## Design home
 
-- **Backward-looking SVO.** Relations exist to trace provenance — "where did
-  this item come from?" Verbs read subject-verb-object and point backward,
-  toward the origin (`file originated_from session`).
-- **Kinds are operators, not nouns.** Keep the table small; each kind carries
-  one specific semantic meaning and is overloadable across endpoint types —
-  the same kind may join File→Session today and File→PageView later; the
-  meaning is the operator, the operands vary. Endpoint types stay an open
-  vocabulary.
-- **`ref` vs relation.** An item's `ref` means "directly follows from": the
-  two items are incontrovertibly linked with no context-passing between apps
-  — a PageView reached by clicking a link in a prior PageView refs it; a Tada
-  task created as another task's follow-on refs it. Refs may carry app-local
-  meaning within an item type or a related-item set. Use a relation when the
-  link needs more specific semantics than plain sequence, or when
-  establishing it requires context-passing between apps.
-- **Causal distance in the provenance family.** Containment (`contained_by`)
-  is the strongest tie: contained items always display with their container
-  (a WhatsApp-shared File and an email attachment can be `duplicate_of` the
-  same blob while `contained_by` different facts). `originated_from` records
-  direct-action distance (obtained through actions that originated directly
-  from the target); `with_context` records context-mediated distance
-  (obtained through activity that merely occurred while the target was in
-  context).
+The provenance-ontology design — the principles (backward-looking SVO,
+kinds-are-operators, ref-vs-relation, causal distance in the provenance
+family), their rationale, and the 2026-12-17 derivation-epistemics ruling —
+lives in `plan/rfc_020_provenance_ontology_v0_1.md` (Part I consolidates
+the ratified 2026-12-10 rulings; Part II is the provisional
+derivation-epistemics ruling). This file remains the kind LEDGER: registry
+table, per-kind notes, first-live-pairings, maintenance rules. Property
+changes to designed kinds still require the kind's own ruling amended
+first (Registry maintenance).
 
 ## Storage split
 
