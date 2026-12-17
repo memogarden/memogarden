@@ -61,6 +61,14 @@ STREAM_DIRS = (("downloads", "downloads"), ("screenshots", "screenshots"))
 # D2: folded into File metadata — never mirrored as a fact.
 EVENTS_SKIP = ("download_captured",)
 
+# Save-page (terrarium, R3/R6): the shell's HTMLComplete save lands the
+# main HTML in downloads/ and Chromium's resources in <picked-stem>_files/
+# beside it — the stem excludes the extension and any ` (i)` unique-target
+# suffix (shell save-planner.cjs planTarget). The sweep drains that bundle
+# one level down (spec P3 §1) and its resources gain contained_by edges to
+# the main File (P3 §3).
+BUNDLE_SUFFIX = "_files"
+
 
 def _iso(epoch: float) -> str:
     return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat()
@@ -120,28 +128,37 @@ class SessionsImporter:
         self._wa_chat_scope_cache = {}
         pending: Path | None = None
         backfills: list[tuple[dict, str]] = []
+        # Save-page containment intents (P3): (session, resource_sha256,
+        # main_sha256) — collected during the walk (fresh AND deduped
+        # resources), resolved and inserted in the post-loop lane below.
+        edge_pairs: list[tuple[str, str, str]] = []
 
         with soil:
             for sdir in self._session_dirs():
                 manifest = self._manifest(sdir)
                 if manifest is None:
                     continue
-                events = self._capture_events(sdir)
+                events, events_by_path = self._capture_events(sdir)
                 for stream, sdir_path in self._stream_dirs(sdir):
-                    for staged in sorted(sdir_path.iterdir()):
-                        if not staged.is_file():
-                            continue
+                    for staged in self._staged_items(sdir_path):
                         if staged.name.endswith(PARTIAL_SUFFIXES):
                             continue
                         digest = self._sha256(staged)
+                        staged_rel = staged.relative_to(sdir_path).as_posix()
+                        edge = self._resource_edge(
+                            manifest["name"], events, events_by_path,
+                            staged_rel, digest)
+                        if edge is not None:
+                            edge_pairs.append(edge)
                         if self._already_drained(soil, manifest["name"], digest):
                             self._discard(staged)
                             continue
                         data = staged.read_bytes()
                         rel_path, store_digest = store.write(data, staged.name)
                         fact = self._fact(
-                            manifest, staged, stream, events,
+                            manifest, staged, stream, events, events_by_path,
                             data=data, digest=store_digest, rel_path=rel_path,
+                            staged_rel=staged_rel,
                         )
                         yield fact
                         # Resuming here means the runtime has committed the
@@ -180,6 +197,15 @@ class SessionsImporter:
             # outer __exit__ commits the backfills.
             for bf_manifest, bf_entity in backfills:
                 self._backfill_relations(soil, bf_manifest, bf_entity)
+            # Save-page containment edges ride the SAME lane (R6, b99de98
+            # deadlock lesson): relation INSERTs must never run inside the
+            # yield loop — the write lock would stay held across later
+            # yields. Post-loop the runtime has committed everything, so
+            # both edge endpoints resolve by (session, sha256) probe —
+            # this run's fresh facts AND facts deduped from earlier runs.
+            for edge_session, resource_digest, main_digest in edge_pairs:
+                self._backfill_containment(
+                    soil, edge_session, resource_digest, main_digest)
         if pending is not None:
             # Normal completion: the last fact was committed before the
             # runtime asked for the item after it (StopIteration).
@@ -590,6 +616,25 @@ class SessionsImporter:
                 yield stream, path
 
     @staticmethod
+    def _staged_items(sdir_path: Path):
+        """Every drainable staged file under a stream dir, deterministic
+        (sorted at every level; a bundle's files walk depth-first in
+        name order).
+
+        Spec P3 §1 (R6): a staged DIRECTORY — the save-page
+        `<stem>_files/` resources bundle — is swept for FILES as staged
+        items of the SAME stream (today `staged.is_file()` skipped it,
+        so HTMLComplete resources were never drained, never acked, and
+        lingered until cull). The walk recurses through nested subdirs
+        (Chromium nests for some sites) but subdirs are never new
+        stream dirs — only regular files yield."""
+        for entry in sorted(sdir_path.iterdir()):
+            if entry.is_dir():
+                yield from sorted(p for p in entry.rglob("*") if p.is_file())
+            elif entry.is_file():
+                yield entry
+
+    @staticmethod
     def _sha256(path: Path) -> str:
         h = hashlib.sha256()
         with path.open("rb") as f:
@@ -598,12 +643,16 @@ class SessionsImporter:
         return h.hexdigest()
 
     @staticmethod
-    def _capture_events(sdir: Path) -> dict[str, dict]:
-        """filename -> latest download_captured event (provenance source)."""
+    def _capture_events(sdir: Path) -> tuple[dict[str, dict], dict[str, dict]]:
+        """filename -> latest download_captured event (provenance source),
+        plus path -> latest event for save-page resources: their `path`
+        (downloads-relative, shell P1 contract) disambiguates same-basename
+        files across nested bundle subdirs."""
         log = sdir / "events.jsonl"
         out: dict[str, dict] = {}
+        by_path: dict[str, dict] = {}
         if not log.is_file():
-            return out
+            return out, by_path
         try:
             with log.open() as f:
                 for line in f:
@@ -613,14 +662,17 @@ class SessionsImporter:
                         continue
                     if rec.get("event") == "download_captured" and rec.get("filename"):
                         out[rec["filename"]] = rec
+                        if rec.get("path"):
+                            by_path[rec["path"]] = rec
         except OSError:
             pass
-        return out
+        return out, by_path
 
     @staticmethod
-    def _already_drained(soil, session: str, digest: str) -> bool:
-        """(session, sha256) instance already extracted? (register B3 —
-        makes at-least-once replay harmless.)"""
+    def _file_uuid(soil, session: str, digest: str) -> str | None:
+        """The drained File fact's uuid for (session, sha256) — the
+        drain's natural-key probe (`_already_drained` reads it the same
+        way)."""
         row = soil._get_connection().execute(
             """SELECT uuid FROM item
                WHERE _type = 'File'
@@ -629,14 +681,148 @@ class SessionsImporter:
                LIMIT 1""",
             (session, digest),
         ).fetchone()
-        return row is not None
+        return row["uuid"] if row else None
+
+    @classmethod
+    def _already_drained(cls, soil, session: str, digest: str) -> bool:
+        """(session, sha256) instance already extracted? (register B3 —
+        makes at-least-once replay harmless.)"""
+        return cls._file_uuid(soil, session, digest) is not None
+
+    # --------------------------------------------------- save-page (P3)
+
+    @classmethod
+    def _resource_edge(
+        cls, session: str, events: dict[str, dict],
+        events_by_path: dict[str, dict], staged_rel: str, digest: str,
+    ) -> tuple[str, str, str] | None:
+        """The containment intent for a staged save-page resource:
+        (session, resource_sha256, main_sha256) — or None for everything
+        that is not a save-page bundle resource.
+
+        Collected BEFORE the dedupe probe (R6 interplay): a byte-identical
+        resource mints no new fact, but the edge from the EXISTING fact's
+        uuid to the (possibly new) main must still be written — both
+        endpoints resolve by the same (session, sha256) probe in the
+        post-loop lane."""
+        main = cls._resource_main_event(events, events_by_path, staged_rel)
+        if main is None:
+            return None
+        main_sha = main.get("sha256")
+        if not main_sha:
+            logger.warning(
+                "save_page main event for %s carries no sha256; "
+                "containment edge skipped", staged_rel)
+            return None
+        return (session, digest, main_sha)
+
+    @staticmethod
+    def _resource_main_event(
+        events: dict[str, dict], events_by_path: dict[str, dict],
+        staged_rel: str,
+    ) -> dict | None:
+        """The save-page main event a staged resource file belongs to.
+
+        Join key (pinned, spec P3 §3): the resource event — matched by
+        the staged file's downloads-relative path — must gate on
+        capture='save_page' + mode='html+assets' and carry a `path`
+        whose first component is the bundle dir `<stem>_files`; the main
+        is the gated, path-less event whose filename stem equals that
+        stem. Fallback correlation: the shared page url (every event of
+        one save carries it). None otherwise — plain downloads and the
+        main's own file never match."""
+        event = events_by_path.get(staged_rel)
+        if not event:
+            return None
+        if (event.get("capture") != "save_page"
+                or event.get("mode") != "html+assets"):
+            return None
+        rel_parts = str(event.get("path", "")).split("/")
+        if len(rel_parts) < 2 or not rel_parts[0].endswith(BUNDLE_SUFFIX):
+            logger.warning(
+                "save_page resource with unusable path %r; no containment "
+                "edge", event.get("path"))
+            return None
+        stem = rel_parts[0][:-len(BUNDLE_SUFFIX)]
+        mains = [
+            rec for filename, rec in sorted(events.items())
+            if (rec is not event
+                and rec.get("capture") == "save_page"
+                and rec.get("mode") == "html+assets"
+                and not rec.get("path"))
+        ]
+        for candidate in mains:
+            if Path(candidate["filename"]).stem == stem:
+                return candidate
+        for candidate in mains:  # fallback: the page url both events share
+            if candidate.get("url") and candidate.get("url") == event.get("url"):
+                return candidate
+        return None
+
+    @staticmethod
+    def _backfill_containment(
+        soil, session: str, resource_digest: str, main_digest: str,
+    ) -> None:
+        """One save-page containment edge: resource File `contained_by`
+        main HTML File (relations.md row 3 — item → item, passive-by,
+        inherits; NO new relation kind, NO schema change, R6).
+
+        Both endpoints resolve by the drain's natural key (session,
+        sha256): a deduped resource (no new fact this run) still edges
+        from the EXISTING fact, and a main drained in an earlier run
+        resolves to its existing fact. UNIQUE(kind, source, target) +
+        the NOT EXISTS probe make reruns no-ops. Runs in the post-loop
+        lane (b99de98 deadlock lesson — see sync())."""
+        conn = soil._get_connection()
+        resource_uuid = SessionsImporter._file_uuid(soil, session,
+                                                    resource_digest)
+        main_uuid = SessionsImporter._file_uuid(soil, session, main_digest)
+        if not resource_uuid or not main_uuid:
+            logger.warning(
+                "containment edge unresolved for session %s "
+                "(resource %s…, main %s…); retried next run",
+                session, resource_digest[:12], main_digest[:12])
+            return
+        if resource_uuid == main_uuid:  # paranoia: never self-contain
+            return
+        held = conn.execute(
+            """SELECT 1 FROM system_relation
+               WHERE kind = 'contained_by'
+                 AND source = ? AND target = ? LIMIT 1""",
+            (resource_uuid, main_uuid),
+        ).fetchone()
+        if held is not None:
+            return
+        soil.create_relation(SystemRelation(
+            uuid=generate_soil_uuid(),
+            kind="contained_by",
+            source=resource_uuid,
+            source_type="item",
+            target=main_uuid,
+            target_type="item",
+            created_at=_days_since_epoch(),
+            evidence=None,
+            metadata=None,
+        ))
 
     def _fact(
         self, manifest: dict, staged: Path, stream: str,
-        events: dict[str, dict], *, data: bytes, digest: str, rel_path: str,
+        events: dict[str, dict], events_by_path: dict[str, dict],
+        *, data: bytes, digest: str, rel_path: str,
+        staged_rel: str | None = None,
     ) -> dict:
         name = manifest["name"]
-        event = events.get(staged.name)
+        # Match key (pinned, spec P3 §2): a save-page resource event is
+        # found by the staged file's downloads-relative path when the
+        # event carries one (`path`, shell P1 contract) — that
+        # disambiguates same-basename files across nested bundle
+        # subdirs; the basename fallback covers mains, plain downloads
+        # and path-less events.
+        event = None
+        if staged_rel is not None:
+            event = events_by_path.get(staged_rel)
+        if event is None:
+            event = events.get(staged.name)
         captured_at = (event or {}).get("captured_at") or _iso(staged.stat().st_mtime)
         now = _iso(time.time())
         mime = (event or {}).get("content_type") or _guess_mime(staged.name)
@@ -669,8 +855,12 @@ class SessionsImporter:
         # object (wa_chat_jid/wa_message_id/…) a scraper armed before
         # clicking a download button — forwarded as a nested object so
         # Message↔File linking can key on it.
+        # `capture`/`mode` (save-page, R4) stamp the writer variant;
+        # `path` (resources only) is the bundle-relative location — the
+        # page url is already in `url` above (R4: no per-resource URL).
         for key in ("url_chain", "mime", "etag", "initiator_origin",
-                    "page_url", "page_title", "tab", "annotations"):
+                    "page_url", "page_title", "tab", "annotations",
+                    "capture", "mode", "path"):
             value = (event or {}).get(key)
             if value is not None:
                 meta[key] = value
@@ -690,13 +880,22 @@ class SessionsImporter:
 
     @staticmethod
     def _discard(staged: Path) -> None:
-        """Delete a drained staged file; prune the dir if it empties.
-        Register F2: zero local retention post-drain."""
+        """Delete a drained staged file; prune emptied parent dirs.
+        Register F2: zero local retention post-drain.
+
+        The prune cascades while parents are empty: a save-page bundle's
+        nested subdirs empty innermost-first, then the `<stem>_files/`
+        bundle dir, then the stream dir itself (flat drains already
+        pruned downloads/). It stops at the session dir, which always
+        holds session.json (drain precondition) — and at any dir still
+        holding undrained files, so nothing undrained is ever touched."""
         try:
             staged.unlink(missing_ok=True)
             parent = staged.parent
-            if parent.exists() and not any(parent.iterdir()):
+            while parent.is_dir() and not any(parent.iterdir()):
+                emptied = parent
                 parent.rmdir()
+                parent = emptied.parent
         except OSError as e:
             logger.warning("could not remove drained staging file %s: %s",
                            staged, e)

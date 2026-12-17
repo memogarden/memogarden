@@ -154,6 +154,19 @@ lifecycle_facts:          # per session
                                 #   parity kind; D2) — never a separate fact.
                                 #   Drain path PROVEN live on UOB (2026-11-18:
                                 #   first real drain, sha256-verified).
+                                #   Save-page writer (2026-12-17, R4): the
+                                #   ≡ menu / Ctrl+S modal / agent save_page
+                                #   verb emit this same event +
+                                #   capture:'save_page' + mode (mhtml | html
+                                #   | html+assets) + annotations? — the
+                                #   retired note:'save_page' instant-save
+                                #   marker is gone. html+assets adds one
+                                #   event per resource file after the main
+                                #   (path = bundle-relative location; url
+                                #   stays the PAGE url — no per-resource
+                                #   URL, Chromium relocates resources in the
+                                #   bundle). Failure emits save_page_failed
+                                #   and never a partial capture.
 
   # Dehydration semantics (§6): SIGTERM close (complete crash-classified
   # snapshot; Chromium marks ALL programmatic closes as crashes — restore
@@ -188,7 +201,10 @@ lifecycle_facts:          # per session
 #                 (blob: downloads attribute to the embedding origin),
 #                 page_url, page_title, tab, annotations (whatsapp-
 #                 attachment slice: pre-arm context object — wa_chat_jid/
-#                 wa_message_id/… — armed before the download-button click)
+#                 wa_message_id/… — armed before the download-button click),
+#                 capture/mode/path (2026-12-17 save-page writer: variant
+#                 stamp + bundle-relative resource location; resource-ness
+#                 derives from path — no per-resource URL)
 #   scoping:      all downloads -> Triage (runtime fail-closed default; D-4);
 #                 Finances scope = manual triage destination; metadata.account
 #                 (session name) stamped for future rules and relabeling
@@ -234,6 +250,16 @@ lifecycle_facts:          # per session
 #                 capabilities — the ENTITY_UPSERTS addition needed a direct
 #                 manifest UPDATE (validation-equivalent; API gap = follow-up).
 #                 Live: dbs+uob entities, 94 relations, rerun noop.
+#   save-page drain (2026-12-17, feat/save-page): modal/verb saves drain
+#                 like downloads — html+assets bundles sweep one dir level
+#                 down (the <stem>_files/ resources dir) and mint File
+#                 facts like downloads; each resource File gains a
+#                 contained_by edge to the page File (relations.md row 3,
+#                 item→item — NO new relation kind, NO schema change;
+#                 byte-identical dedupe still edges from the EXISTING
+#                 fact; edges ride the post-loop backfill lane, never the
+#                 yield loop); ack-delete covers the whole bundle (the
+#                 emptied resources dir prunes).
 
 # ==============================================================================
 # SESSION CONFIG (Core-side entity attributes; future — daemon syncs down)
