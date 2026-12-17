@@ -85,12 +85,15 @@ from __future__ import annotations
 import argparse
 import fcntl
 import hashlib
+import html
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -184,6 +187,50 @@ def is_html_file(html_path: Path) -> bool:
     if head.startswith(b"\xef\xbb\xbf"):
         head = head[3:]
     return head.lstrip().lower().startswith((b"<!doctype html", b"<html"))
+
+
+# SPA bundles keep the story prose inside <iframe srcdoc="…"> attribute
+# values (HTML-escaped markup) the HTML backend never walks. The raw
+# attribute value cannot carry a raw quote (it is escaped), so an
+# attribute-safe regex is enough here; the muse.ai shape
+# (<html>…<iframe … srcdoc="ESCAPED">…</iframe>…</html>, ESCAPED holding
+# &lt; &gt; &amp; &quot; forms) is the target.
+_SRCDOC_IFRAME_RE = re.compile(
+    r"<iframe\b[^>]*?\ssrcdoc\s*=\s*(\"[^\"]*\"|'[^']*')[^>]*>",
+    re.IGNORECASE | re.DOTALL,
+)
+# Strip script/style from the INSERTED fragments only — docling already
+# drops the outer document's script content, but fragments re-inserted
+# from srcdoc would only duplicate noise.
+_FRAGMENT_NOISE_RE = re.compile(
+    r"<script\b.*?</script\s*>|<style\b.*?</style\s*>",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def flatten_html(html_text: str, max_depth: int = 4) -> str:
+    """Unwrap ``<iframe srcdoc="…">`` tags into the markup they carry.
+
+    Each iframe tag carrying a srcdoc attribute is replaced by its
+    HTML-unescaped value (script/style stripped from the inserted
+    fragment), recursively up to ``max_depth`` so srcdoc content that
+    itself embeds srcdoc iframes flattens too; deeper nesting is left
+    as-is. No srcdoc → input returned unchanged. Guard against
+    pathological growth: a pass that inflates the text beyond 8× its
+    input returns that input unchanged.
+    """
+    if max_depth <= 0:
+        return html_text
+
+    def _insert(match: re.Match) -> str:
+        frag = html.unescape(match.group(1)[1:-1])
+        frag = _FRAGMENT_NOISE_RE.sub("", frag)
+        return flatten_html(frag, max_depth - 1)
+
+    out = _SRCDOC_IFRAME_RE.sub(_insert, html_text)
+    if len(out) > 8 * max(len(html_text), 1):
+        return html_text
+    return out
 
 
 def _probe_pdfinfo(pdf_path: Path) -> tuple[int | None, str | None]:
@@ -387,6 +434,15 @@ def ocr_autofile_enabled() -> bool:
         not in ("0", "false", "off", "no")
 
 
+def srcdoc_flatten_enabled() -> bool:
+    """HTML srcdoc unwrap kill switch: DOCLING_SRCDOC_FLATTEN=0 (or
+    false/off/no) converts the store bytes verbatim, pre-flatten
+    behavior. Default ON. Read at seam time (the DOCLING_OCR_AUTOFILE
+    pattern) so tests and the unit's environment can toggle it per run."""
+    return os.environ.get("DOCLING_SRCDOC_FLATTEN", "1").strip().lower() \
+        not in ("0", "false", "off", "no")
+
+
 def mint_ocr_request_guarded(artifact_uuid: str, document_uuid: str | None,
                              file_uuid: str, filename: str,
                              scopes: list[str]) -> None:
@@ -571,6 +627,18 @@ def make_document_fact(soil, resp: dict, file_uuid: str, filename: str,
     if existing is not None:
         return existing["uuid"], dest, len(payload_bytes)
     uuid = generate_soil_uuid()
+    metadata = {
+        "provider": "docling-extractor",
+        "source": source,
+        "derived_from": file_uuid,
+        "engine": (resp.get("engine") or {}).get("name") or "docling",
+        "engine_version": (resp.get("engine") or {}).get("version") or "",
+        "scopes": file_scopes_or_triage(soil, file_uuid, triage),
+    }
+    # Absent-vs-present matters (the pre-flatten chains carry no key at
+    # all) — only flatten-applied conversions set resp["preprocess"].
+    if "preprocess" in resp:
+        metadata["preprocess"] = resp.get("preprocess")
     soil.create_fact(Fact(
         uuid=uuid,
         _type="Document",
@@ -585,14 +653,7 @@ def make_document_fact(soil, resp: dict, file_uuid: str, filename: str,
             "size": len(payload_bytes),
             "pages": resp.get("pages"),
         },
-        metadata={
-            "provider": "docling-extractor",
-            "source": source,
-            "derived_from": file_uuid,
-            "engine": (resp.get("engine") or {}).get("name") or "docling",
-            "engine_version": (resp.get("engine") or {}).get("version") or "",
-            "scopes": file_scopes_or_triage(soil, file_uuid, triage),
-        },
+        metadata=metadata,
         integrity_hash=None,
         fidelity="full",
     ))
@@ -719,10 +780,38 @@ def make_artifact(store_path: Path, fact_uuid: str, sha: str, rel: str,
     if large:
         # scale with page count so a monster conversion can complete
         timeout_s = max(SMALL_TIMEOUT_S, (pages or 0) * LARGE_S_PER_PAGE + 600)
+    # HTML srcdoc unwrap (SPA bundles): story prose lives inside
+    # srcdoc="…" attribute values the HTML backend never walks. When the
+    # flatten changes the text, convert a /tmp copy of the unwrapped
+    # markup — the ORIGINAL store bytes are never modified. The temp is
+    # unlinked on every path (success/exception) via the finally.
+    convert_path = store_path
+    tmp_path: Path | None = None
     try:
-        resp = worker_convert(store_path, timeout_s)
+        if store_path.suffix.lower() == ".html" and srcdoc_flatten_enabled():
+            source_text = store_path.read_text(encoding="utf-8")
+            flat = flatten_html(source_text)
+            if flat != source_text:
+                tmp = tempfile.NamedTemporaryFile(
+                    suffix=".html", delete=False)
+                tmp_path = Path(tmp.name)  # before the write: the finally
+                try:                       # must reach it on ANY failure
+                    tmp.write(flat.encode("utf-8"))
+                finally:
+                    tmp.close()
+                convert_path = tmp_path
+        resp = worker_convert(convert_path, timeout_s)
     except (OSError, RuntimeError, ValueError) as e:
         return FAILED, f"worker unreachable: {e}"
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+    if tmp_path is not None:
+        # honesty marker: this chain converted the unwrapped srcdoc copy
+        resp["preprocess"] = "srcdoc_flatten"
     if resp.get("status") != "ok":
         err = str(resp.get("error", "?"))
         if any(m in err.lower() for m in _TRANSIENT_ERROR_MARKERS):
