@@ -1,0 +1,23 @@
+1d7a652a-6e46-4d94-8344-501a6c3d5762|{"source_id": "01a25000-ef47-70c8-a68b-44ee3fcf64b5", "title": "Yuzu deworming", "kind": "task", "rrule": "FREQ=DAILY;INTERVAL=31", "start_at": "2026-12-27T22:00:00+00:00", "duration": "PT1H", "time_zone": "Asia/Singapore", "notify": null, "tags": [], "source": "tada", "etag": "2026-12-07T18:16", "scopes": ["09566185-b8be-4533-be70-a73a24c08bdd"]}
+337dcd26-a4d6-4f5d-95e3-53e0e47b2d21|{"source_id": "01a22f5e-dab1-715c-a4d4-8fc9d780de64", "title": "Clear expired medications", "kind": "task", "status": "confirmed", "start_at": null, "duration": "PT1H", "time_zone": "Asia/Singapore", "appear_after": "2026-12-07", "notify": null, "focus": false, "tags": [], "recurrence_of": "01a22f5f-01f7-732a-987c-12d408447eee", "follows_from": null, "source": "tada", "etag": "2026-12-03T12:14", "scopes": []}
+3da8cc14-4aa8-4096-8a17-b15bb131abcb|{"source_id": "01a25000-85d5-758a-a384-4986c8e64d24", "title": "Yuzu deworming", "kind": "task", "status": "confirmed", "start_at": "2026-12-27T22:00:00+00:00", "duration": "PT1H", "time_zone": "Asia/Singapore", "appear_after": null, "notify": null, "focus": null, "tags": [], "recurrence_of": "01a25000-ef47-70c8-a68b-44ee3fcf64b5", "follows_from": null, "source": "tada", "etag": "2026-12-07T18:16", "scopes": ["2d58e049-6202-4c57-beeb-83f71ada6a9b"]}
+65b61dd5-adb5-4eea-93b6-09a2ca5965d6|{"source_id": "01a22f62-1b58-7079-b5e6-06fe79ae6da4", "title": "Pay Er Yi", "kind": "task", "rrule": "FREQ=MONTHLY;INTERVAL=1", "start_at": "2026-12-25T01:00:00+00:00", "duration": "PT1H", "time_zone": "Asia/Singapore", "notify": null, "tags": [], "source": "tada", "etag": "2026-12-01T10:14", "scopes": []}
+6b3c114c-0b8a-437a-9ae0-a34282a3b873|{"source_id": "01a22f5d-f571-7338-b5d4-eda4dcd36512", "title": "Check Stashaway returns", "kind": "task", "rrule": "FREQ=MONTHLY;INTERVAL=1", "start_at": "2026-12-01T01:00:00+00:00", "duration": "PT1H", "time_zone": "Asia/Singapore", "notify": null, "tags": [], "source": "tada", "etag": "2026-12-01T10:10", "scopes": []}
+cfb5e60c-e8e9-475d-8769-69cc33caf658|{"source_id": "01a20b12-60d7-734d-8093-98264c53d9d1", "title": "Prep Er Yi salary", "kind": "task", "rrule": "FREQ=MONTHLY;INTERVAL=1", "start_at": "2026-11-24T01:00:00+00:00", "duration": "PT1H", "time_zone": "Asia/Singapore", "notify": null, "tags": [], "source": "tada", "etag": "2026-11-24T09:01", "scopes": ["09566185-b8be-4533-be70-a73a24c08bdd"]}
+fcc925a6-815d-4bef-8758-fb7b4b211f01|{"source_id": "01a22f5f-01f7-732a-987c-12d408447eee", "title": "Clear expired medications", "kind": "task", "rrule": "FREQ=MONTHLY;INTERVAL=1", "start_at": "2026-12-01T01:00:00+00:00", "duration": "PT1H", "time_zone": "Asia/Singapore", "notify": null, "tags": [], "source": "tada", "etag": "2026-12-01T10:11", "scopes": []}
+
+# Dedupe execution log (2026-12-17, operator-approved)
+
+Retired via /mg forget (5): 65b61dd5 Pay Er Yi dup series, fcc925a6 meds
+dup series, 6b3c114c Stashaway dup series, 3da8cc14 Yuzu dup occurrence
+(task, 12-27 materialized), 337dcd26 meds dup occurrence (float).
+Retired via system-API tombstone+supersede (2, RFC-011 scope-gated rows —
+operator authority): 1d7a652a Yuzu dup series, cfb5e60c Prep Er Yi dup
+series. Tombstones: c5ed5165-1f7…, 29fa89b0-532….
+Kept: all 11-19 importer-era originals (richer rules). Left alive:
+Health & Dental checkup ×2 (different months = plausible two checkups),
+same-batch one-off tasks from the 12-01/12-07 batches that were NOT
+occurrences of retired series (none found beyond the two retired ones —
+the other batch tasks were standalone, left for operator review in-app).
+Rollback: pre-state above (verbatim data); un-supersede SQL per the
+earlier repair-log pattern.
