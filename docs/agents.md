@@ -119,6 +119,11 @@ Reading order that orients without the PRD (PRD = when you need the design deep-
 - **Heal when told** — "heal" invokes the standing consistency sweep (the `heal`
   skill; memogarden checklist in the memogarden-healing-process memory). Close the
   loop: record the heal cursor so the next heal starts from a clean delta.
+- **Shared types are not app-owned** — `/mg` queries match by entity type and
+  return every domain's conformers (reads have no app scoping; only the write
+  lane binds `refs.<app_id>`). When consuming a shared type (Recurrence is the
+  first — `schemas/recurrence.yaml` §APP-SCOPE), self-filter by the
+  source-vocab discriminator (`data.kind` allowlist), never `metadata.source`.
 
 ## 6. Findings queue — 2026-11-29 agent-experience survey
 

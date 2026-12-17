@@ -22,6 +22,18 @@ description: >
   occurrences; the type describes the rule, not a sequence.
 
 # ==============================================================================
+# APP-SCOPE — SHARED-TYPE CONVENTION (2026-12-17)
+# ==============================================================================
+# A shared type is NOT app-owned. /mg queries match by type and return every
+# domain's conformers — reads have no app scoping (RFC-011 scopes govern
+# sensitivity, not domain; the WRITE lane's refs.<app_id> binding does not
+# carry over to reads). Consumers MUST self-scope by the source-vocabulary
+# discriminator — data.kind, allowlisting their own vocab (tada: {task,
+# event}) — NEVER metadata.source (a future gcal 'event' conformer would be
+# legitimate tada content). First lesson: tada rendered billy's 'transaction'
+# series as task templates (2026-12-17; fixed tada-side).
+
+# ==============================================================================
 # DATA FIELDS (Source-Agnostic Pattern Model)
 # ==============================================================================
 data:
