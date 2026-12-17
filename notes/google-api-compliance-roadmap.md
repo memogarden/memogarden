@@ -46,13 +46,11 @@ Scope, exactly as ruled:
 - Does NOT apply to **derived artifacts** — those are rightfully the
   user's own, not having been provided by Google.
 
-Implementation to be discussed separately: formalising the schema for
-origin tracing, user consent UX, edge cases, etc. Open discussion
-topics only (no decisions here): how origin/provenance is represented
-on facts; what the consent flow looks like and when it is offered;
-edge cases such as multi-source attribution, amended/superseded fact
-chains, relations between a deleted root and retained derived
-artifacts, and attachment binaries on each ingestion lane.
+Implementation to be discussed separately. Design home: RFC-020 Part
+III (`plan/rfc_020_provenance_ontology_v0_1.md`, §§12–14) — the rule, a
+provisional reading in the provenance ontology's vocabulary, and the
+open questions (origin representation, trigger key, consent UX,
+deletion mechanics, edge cases) live there.
 
 ## Ruling 3 — Cloud service liability (operator ruling, 2026-12-17)
 
@@ -102,11 +100,14 @@ The operator chose to build the guard as its own slice, later:
    instead of walking history).
 2. **Takeout lane:** MBOX with attachment binaries and an iCalendar
    importer, with a simple acquisition-channel marker for cross-lane
-   dedup, to be folded into the origin-tracing schema (Ruling 2's
-   deferred discussion) later.
+   dedup, to be folded into the origin representation designed in
+   RFC-020 Part III later.
 
 ## Related
 
+- RFC-020 Part III (`plan/rfc_020_provenance_ontology_v0_1.md`,
+  §§12–14) — design home for Ruling 2: the grant-revocation rule, its
+  reading in the provenance ontology, and its open questions.
 - memogarden/memogarden#33 — Takeout-only backfill gap (Ruling 1's
   work item; sequencing recorded in the issue, 2026-12-17).
 - `~/sysinfo/GOOGLE-API-CLIENTS.md` ("Agent access policy") — Ruling 4

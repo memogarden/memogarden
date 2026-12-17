@@ -1,7 +1,7 @@
 # RFC-020: Provenance Ontology — the relations design system and derivation epistemics — v0.1
 
-**Status**: two-tier. **Part I** consolidates RATIFIED rulings (the relations principles + causal-distance design, operator ruling 2026-12-10 — previously the registry preamble in schemas/relations.md; consolidated here 2026-12-17, status unchanged: APPROVED). **Part II** (derivation epistemics, applied live 2026-12-17) is DRAFT-provisional pending ratification. The kind LEDGER — registry table, per-kind notes, first-live-pairings, maintenance rules — remains `schemas/relations.md`; this RFC is its design home.
-**Related**: `schemas/relations.md` (the kind ledger — registry table, per-kind notes, first-live-pairings, maintenance rules; `originated_from` first live pairings File→PageView and File→File, 2026-12-17), `schemas/types/facts/file.schema.json` provenanceProfile (DERIVATION variant, provisional), RFC-005 (amend semantics used by the refresh), RFC-010 (agent attribution), RFC-013 (save-page lane), RFC-017 (origin-first classification — the model that rides on this ontology; its inheritance edges ride only `result_of`/`contained_by`; see §10).
+**Status**: three-part. **Part I** consolidates RATIFIED rulings (the relations principles + causal-distance design, operator ruling 2026-12-10 — previously the registry preamble in schemas/relations.md; consolidated here 2026-12-17, status unchanged: APPROVED). **Part II** (derivation epistemics, applied live 2026-12-17) is DRAFT-provisional pending ratification. **Part III** (grant revocation: provenance roots vs derived artifacts; operator ruling 2026-12-17, moved here from `notes/google-api-compliance-roadmap.md`) — the rule is RATIFIED as direction; its vocabulary reading is PROVISIONAL; implementation is open. The kind LEDGER — registry table, per-kind notes, first-live-pairings, maintenance rules — remains `schemas/relations.md`; this RFC is its design home.
+**Related**: `schemas/relations.md` (the kind ledger — registry table, per-kind notes, first-live-pairings, maintenance rules; `originated_from` first live pairings File→PageView and File→File, 2026-12-17), `schemas/types/facts/file.schema.json` provenanceProfile (DERIVATION variant, provisional), RFC-005 (amend semantics used by the refresh), RFC-010 (agent attribution), RFC-013 (save-page lane), RFC-017 (origin-first classification — the model that rides on this ontology; its inheritance edges ride only `result_of`/`contained_by`; see §10), `notes/google-api-compliance-roadmap.md` (Ruling 2 — the grant-revocation rule whose design home is Part III below), memogarden/memogarden#33 (Takeout-only backfill; its "Provenance marking" open question lives in §14).
 
 ---
 
@@ -127,3 +127,33 @@ Open interplay: whether faithful-vs-subjective should ever **gate queue surfaces
 1. Ratify the three-claim vocabulary (§6) as stated?
 2. Should Document facts produced by agents **outside** the docling lane carry the same derivation stamp? (Today only the lane's `preprocess` marker exists.)
 3. Prioritize the artifact store-reference extension (§9)?
+
+## Part III — Grant revocation: provenance roots vs derived artifacts (operator ruling 2026-12-17; implementation open)
+
+*Moved here 2026-12-17 from `notes/google-api-compliance-roadmap.md` (Ruling 2) — this RFC is the provenance design home, so the rule and its open design questions live here. The rule is RATIFIED as direction; nothing implements it yet.*
+
+### 12. The rule (operator, 2026-12-17)
+
+When a source grant is revoked (e.g. a Gmail or Calendar authorization), data marked as coming from that source is to be **deleted**, unless the user gives explicit consent to retain it. It applies to **provenance roots** — the material as provided by the source (e.g. emails from Gmail). It does **not** apply to **derived artifacts** — those are rightfully the user's own, not having been provided by the source.
+
+Why it exists: Google's [Workspace AI Tools Addendum](https://workspace.google.com/terms/ai-tools/) (effective 2027-02-01), clause 2(d) — no retention of user data obtained via a Workspace access tool after the grant is revoked.
+
+Status today: nothing implements it — revoking an account only parks it in `needs_reauth`; nothing ingested is deleted.
+
+### 13. Reading in this ontology's vocabulary (provisional — proposed, not ruled)
+
+A proposed mapping of §12's scope onto §6's claim vocabulary, offered for ratification. **This mapping is a proposal by the agent recording it, not an operator ruling — the operator ruled only §12.**
+
+- A **provenance root** ≈ an item whose claim is *faithful record* (or bare *custody*) of content acquired from the source — Email facts, attachment File facts, calendar event records — where the acquisition path is the assertion.
+- A **derived artifact** ≈ everything downstream — *subjective derivations* (§6), engine outputs (Document facts), belief-layer Artifacts and entities, extracted facts, notes, classifications.
+
+The mechanisms it would build on already exist in this ontology: acquisition provenance in fact metadata (source / provider / account) and `originated_from` edges (§7b) — the edge layer carrying "what was this derived from", the metadata layer "under which grant was the root obtained".
+
+### 14. Open design questions (moved here 2026-12-17; nothing designed)
+
+- **Origin representation.** How a provenance root records the grant it was obtained under (provider + account), and how derived artifacts point back to their roots — metadata, `originated_from`, or both. Includes the cross-lane question from memogarden/memogarden#33: Takeout-acquired and API-acquired facts of the same source are today distinguished only by ad-hoc metadata (`source_file` vs `source: gmail_api`), so dedup, audits, and this rule cannot yet reason across lanes.
+- **Trigger key.** Whether the rule keys on the grant (the OAuth authorization) or on the source (e.g. Gmail regardless of acquisition lane — Takeout-acquired mail).
+- **Consent UX.** What the "explicit consent to retain" flow looks like and when it is offered (at revoke time; per scope; per account).
+- **Deletion mechanics for immutable facts.** Roots are immutable Soil facts and content-addressed bytes: tombstone/supersede semantics for the fact, and byte removal when the same blob is shared across grants or sources (`duplicate_of` / `contained_by`) or lanes.
+- **Edge cases.** Multi-source attribution (one item under two grants); amended/superseded chains (older versions of a root); relations from retained derivations to deleted roots (dangling `originated_from` targets); lossless or near-copy derivations (is OCR text of a revoked attachment still "the user's own"?); index remnants (FTS / embedding rows of deleted roots); backups; calendar entities (Core, mutable) vs facts.
+- **Delivery.** Not scheduled; to be specced as its own slice. Interacts with #33 (acquisition-channel marker).
