@@ -186,8 +186,12 @@ class TestCommitOnTsFixture:
         assert cards[0].ts == "22:04"
 
     def test_every_row_carries_a_ts(self, rows):
-        # commit-on-ts invariant: parse never emits a ts-less row (the
-        # trailing compose-box region is discarded)
+        # legacy-path invariant for THIS fixture: every row closes on a
+        # ts line and the trailing compose-box region is discarded. The
+        # 2026-12-17 R2 relaxation allows ts=None rows ONLY from
+        # structural (author/system/divider) commits — see
+        # test_structured_capture.TestLegacyFallbackPath — which this
+        # fixture contains none of.
         assert rows and all(r.ts for r in rows)
 
     def test_card_rows_survive_the_staging_filter(self, rows):

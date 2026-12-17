@@ -1,0 +1,342 @@
+{
+ "_comment": "REDACTED structure-identical twin of the 2026-12-17 'Luca - Gentleness 2027' live probe (community-era rows). Real names/phones/bodies are dummied; all structural shapes (author blocks, ts-less system rows, ts-less community card, image row, own row with emoji hole, CTA chrome, blank-line body pattern) match the captured pane. The created-group row is fixture-synthesized: the web rehydration window never served it (probe doc §9). Canned query responses replay collect_bubble_records without a live session. Row heads are capped at 300 chars exactly as the shell query verb truncates innerText.",
+ "chat_name": "Redacted Community Group 2027",
+ "subtitle_text": "Contact A, ~ Contact Two, ~ Contact Three, ~ Contact One, +65 9000 0002, You",
+ "pane_text": "~Contact One created group \"Redacted Community Group 2027\".\nYesterday\nMessages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them. Learn more\n~Contact One\n added you to a group in the community: \nRedacted Subgroup 2027\nAs a member, you can join groups in the community and get admin announcements.\nYour profile is visible to admins.\nExplore the community\nContact One\n+65 9000 0001\nDear Parents,\n\n\n\nI am Teacher Redacted One, your child’s form teacher for 2027. We have spoken with your child’s current teacher and learnt a little more about your child in preparation for the new year.\n\n\n\nYour child’s current teacher has also handed over any relevant allergy information and special notes to me. May I just check if there are any new updates or changes that we should be aware of? \n\n\n\nI have created this group chat for us, together with:\n\nCentre Leader Mrs Redacted (90001936)\nMs Redacted Two (90000046)\nTeacher Redacted Three\nChinese Teacher Redacted Four\n\n\nPlease feel free to reach out here if you have any questions or queries.\n\n\nWe look forward to a meaningful and wonderful year with your child!\n\n\nWarm regards,\n\nTeacher Redacted One\n15:38\n~Contact Two\n joined from the community. Send message history\nContact One\n+65 9000 0001\n16:26\nYes, still correct  No updates\n16:30\nContact One\n+65 9000 0001\nRedacted message body nine.\n16:31\nType a message\n",
+ "row_matches": [
+  {
+   "tag": "div",
+   "text": "~Contact One created group \"Redacted Community Group 2027\".",
+   "attrs": {
+    "data-testid": "conv-msg-A1B2C3D4E5F6AABBCCDD0001",
+    "data-id": "A1B2C3D4E5F6AABBCCDD0001"
+   }
+  },
+  {
+   "tag": "div",
+   "text": "Messages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them. Learn more",
+   "attrs": {
+    "data-testid": "conv-msg-A1B2C3D4E5F6AABBCCDD0002",
+    "data-id": "A1B2C3D4E5F6AABBCCDD0002"
+   }
+  },
+  {
+   "tag": "div",
+   "text": "~Contact One\n added you to a group in the community: \nRedacted Subgroup 2027\nAs a member, you can join groups in the community and get admin announcements.\nYour profile is visible to admins.\nExplore the community",
+   "attrs": {
+    "data-testid": "conv-msg-A1B2C3D4E5F6AABBCCDD0003",
+    "data-id": "A1B2C3D4E5F6AABBCCDD0003"
+   }
+  },
+  {
+   "tag": "div",
+   "text": "Contact One\n+65 9000 0001\nDear Parents,\n\n\n\nI am Teacher Redacted One, your child’s form teacher for 2027. We have spoken with your child’s current teacher and learnt a little more about your child in preparation for the new year.\n\n\n\nYour child’s current teacher has also handed over any relevant alle",
+   "attrs": {
+    "data-testid": "conv-msg-A1B2C3D4E5F6AABBCCDD0004",
+    "data-id": "A1B2C3D4E5F6AABBCCDD0004"
+   }
+  },
+  {
+   "tag": "div",
+   "text": "~Contact Two\n joined from the community. Send message history",
+   "attrs": {
+    "data-testid": "conv-msg-A1B2C3D4E5F6AABBCCDD0005",
+    "data-id": "A1B2C3D4E5F6AABBCCDD0005"
+   }
+  },
+  {
+   "tag": "div",
+   "text": "Contact One\n+65 9000 0001\n16:26",
+   "attrs": {
+    "data-testid": "conv-msg-A1B2C3D4E5F6AABBCCDD0006",
+    "data-id": "A1B2C3D4E5F6AABBCCDD0006"
+   }
+  },
+  {
+   "tag": "div",
+   "text": "Yes, still correct  No updates\n16:30",
+   "attrs": {
+    "data-testid": "conv-msg-A1B2C3D4E5F6AABBCCDD0007",
+    "data-id": "A1B2C3D4E5F6AABBCCDD0007"
+   }
+  },
+  {
+   "tag": "div",
+   "text": "Contact One\n+65 9000 0001\nRedacted message body nine.\n16:31",
+   "attrs": {
+    "data-testid": "conv-msg-A1B2C3D4E5F6AABBCCDD0008",
+    "data-id": "A1B2C3D4E5F6AABBCCDD0008"
+   }
+  }
+ ],
+ "struct_matches": {
+  "A1B2C3D4E5F6AABBCCDD0001": [
+   {
+    "tag": "span",
+    "text": "",
+    "attrs": {
+     "data-testid": "system_message"
+    }
+   },
+   {
+    "tag": "h3",
+    "text": "~Contact One\n created group \n\"Redacted Community Group 2027\".",
+    "attrs": {
+     "data-testid": "community-message-card-heading"
+    }
+   }
+  ],
+  "A1B2C3D4E5F6AABBCCDD0002": [
+   {
+    "tag": "span",
+    "text": "",
+    "attrs": {
+     "data-testid": "system_message"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "Learn more",
+    "attrs": {
+     "data-testid": "system-notification-cta-text"
+    }
+   }
+  ],
+  "A1B2C3D4E5F6AABBCCDD0003": [
+   {
+    "tag": "div",
+    "text": "",
+    "attrs": {
+     "data-testid": "subtype-sub_group_participant_add_rich"
+    }
+   },
+   {
+    "tag": "h3",
+    "text": "~Contact One\n added you to a group in the community: \nRedacted Subgroup 2027",
+    "attrs": {
+     "data-testid": "community-message-card-heading"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "~Contact One",
+    "attrs": {
+     "role": "link"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "Redacted Subgroup 2027",
+    "attrs": {
+     "role": "link"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "Explore the community",
+    "attrs": {
+     "data-testid": "system-notification-cta-text"
+    }
+   }
+  ],
+  "A1B2C3D4E5F6AABBCCDD0004": [
+   {
+    "tag": "span",
+    "text": "Contact One",
+    "attrs": {
+     "data-testid": "author",
+     "role": "button",
+     "aria-label": "Maybe Contact One"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "+65 9000 0001",
+    "attrs": {
+     "data-testid": "author"
+    }
+   },
+   {
+    "tag": "div",
+    "text": "15:38",
+    "attrs": {
+     "data-testid": "msg-meta"
+    }
+   },
+   {
+    "tag": "img",
+    "text": "",
+    "attrs": {
+     "alt": "😊",
+     "data-plain-text": "😊"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "",
+    "attrs": {
+     "data-testid": "tail-in",
+     "data-icon": "tail-in"
+    }
+   },
+   {
+    "tag": "div",
+    "text": "",
+    "attrs": {
+     "data-pre-plain-text": "[15:38, 16/12/2026] +65 9000 0001: "
+    }
+   }
+  ],
+  "A1B2C3D4E5F6AABBCCDD0005": [
+   {
+    "tag": "span",
+    "text": "",
+    "attrs": {
+     "data-testid": "subtype-linked_group_join"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "~Contact Two",
+    "attrs": {
+     "role": "link"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "Send message history",
+    "attrs": {
+     "data-testid": "system-notification-cta-text"
+    }
+   }
+  ],
+  "A1B2C3D4E5F6AABBCCDD0006": [
+   {
+    "tag": "span",
+    "text": "Contact One",
+    "attrs": {
+     "data-testid": "author",
+     "role": "button",
+     "aria-label": "Maybe Contact One"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "+65 9000 0001",
+    "attrs": {
+     "data-testid": "author"
+    }
+   },
+   {
+    "tag": "div",
+    "text": "16:26",
+    "attrs": {
+     "data-testid": "msg-meta"
+    }
+   },
+   {
+    "tag": "div",
+    "text": "",
+    "attrs": {
+     "data-testid": "image-thumb",
+     "aria-label": "Open picture",
+     "role": "button"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "",
+    "attrs": {
+     "data-testid": "tail-in",
+     "data-icon": "tail-in"
+    }
+   }
+  ],
+  "A1B2C3D4E5F6AABBCCDD0007": [
+   {
+    "tag": "div",
+    "text": "16:30",
+    "attrs": {
+     "data-testid": "msg-meta"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "",
+    "attrs": {
+     "data-testid": "tail-out",
+     "data-icon": "tail-out"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "",
+    "attrs": {
+     "aria-label": "You:"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "",
+    "attrs": {
+     "aria-label": " Read "
+    }
+   },
+   {
+    "tag": "img",
+    "text": "",
+    "attrs": {
+     "alt": "🙏",
+     "data-plain-text": "🙏"
+    }
+   },
+   {
+    "tag": "div",
+    "text": "",
+    "attrs": {
+     "data-pre-plain-text": "[16:30, 16/12/2026] JS Redacted: "
+    }
+   }
+  ],
+  "A1B2C3D4E5F6AABBCCDD0008": [
+   {
+    "tag": "span",
+    "text": "Contact One",
+    "attrs": {
+     "data-testid": "author",
+     "role": "button",
+     "aria-label": "Maybe Contact One"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "+65 9000 0001",
+    "attrs": {
+     "data-testid": "author"
+    }
+   },
+   {
+    "tag": "div",
+    "text": "16:31",
+    "attrs": {
+     "data-testid": "msg-meta"
+    }
+   },
+   {
+    "tag": "span",
+    "text": "",
+    "attrs": {
+     "data-testid": "tail-in",
+     "data-icon": "tail-in"
+    }
+   },
+   {
+    "tag": "div",
+    "text": "",
+    "attrs": {
+     "data-pre-plain-text": "[16:31, 16/12/2026] +65 9000 0001: "
+    }
+   }
+  ]
+ }
+}
