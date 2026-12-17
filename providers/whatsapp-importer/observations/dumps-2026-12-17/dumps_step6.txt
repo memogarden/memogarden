@@ -1,0 +1,161 @@
+===== ALL testids (pane open) =====
+{
+ "count": 274,
+ "returned": 274,
+ "truncated": false,
+ "values": {
+  "wa-web-main-screen": 1,
+  "chatlist-header": 2,
+  "navbar-primary-section": 1,
+  "navbar-calls-nux-anchor": 1,
+  "hatch-navbar-icon": 1,
+  "hatch-navbar-icon-image": 1,
+  "navbar-footer-section": 1,
+  "drawer-fullscreen": 1,
+  "drawer-left": 1,
+  "drawer-middle": 1,
+  "drawer-title-body": 1,
+  "wa-wordmark": 1,
+  "new-chat-prefetch-wrapper": 1,
+  "chat-list-search-container": 1,
+  "chat_list_filters_row": 1,
+  "filter-button": 9,
+  "chat_list_filter_menu_portal": 1,
+  "chat-butterbar": 1,
+  "chatlist-panel-archived-button": 1,
+  "cell-frame-container": 22,
+  "cell-frame-title": 22,
+  "icon-unread-count": 3,
+  "chat-list": 1,
+  "list-item-3": 1,
+  "subgroup-identity": 4,
+  "cell-frame-label": 4,
+  "cell-frame-primary-detail": 21,
+  "chat-list-timestamp": 21,
+  "cell-frame-secondary": 21,
+  "last-msg-status": 21,
+  "list-item-4": 1,
+  "chat-msg-symbol": 8,
+  "list-item-5": 1,
+  "list-item-6": 1,
+  "list-item-7": 1,
+  "list-item-8": 1,
+  "list-item-9": 1,
+  "list-item-10": 1,
+  "list-item-11": 1,
+  "list-item-12": 1,
+  "list-item-13": 1,
+  "context-btn": 1,
+  "list-item-14": 1,
+  "subtype-subgroup_admin_triggered_invite_auto_add": 1,
+  "list-item-15": 1,
+  "list-item-16": 1,
+  "list-item-17": 2,
+  "list-item-18": 2,
+  "list-item-19": 2,
+  "list-item-20": 1,
+  "chatlist-e2e-message": 1,
+  "conversation-panel-wrapper": 1,
+  "conversation-panel-file-drop-surface": 1,
+  "conversation-background-default_chat_wallpaper": 1,
+  "conversation-header": 1,
+  "conversation-info-header": 1,
+  "conversation-header-avatar": 1,
+  "conversation-info-header-button": 1,
+  "conversation-info-header-content": 1,
+  "conversation-info-header-chat-title-name": 1,
+  "conversation-info-header-chat-title": 1,
+  "chat-subtitle": 1,
+  "selectable-text": 12,
+  "conversation-panel-body": 1,
+  "conversation-panel-messages": 1,
+  "conv-msg-3EB018B9A4531BB768C8": 1,
+  "msg-notification-container": 3,
+  "system_message": 1,
+  "system-notification-cta-text": 2,
+  "conv-msg-21613535931797403698": 1,
+  "subtype-sub_group_participant_add_rich": 1,
+  "community-message-card-heading": 1,
+  "group-chat-profile-picture": 3,
+  "conv-msg-AC211A28A90D1C991C4C9F1B88C1849C": 1,
+  "msg-container": 4,
+  "tail-in": 3,
+  "author": 6,
+  "msg-meta": 4,
+  "addon-bubble-container": 4,
+  "conv-msg-15679846011797408790": 1,
+  "subtype-linked_group_join": 1,
+  "conv-msg-ACD14AE84343BA97BC64294A1E50F9C8": 1,
+  "image-thumb": 1,
+  "media-url-provider": 1,
+  "conv-msg-AC4CD96468A0D2B52794AE7E3077203E": 1,
+  "tail-out": 1,
+  "conv-msg-AC7144A2119466D7E9220958DBF7D08A": 1,
+  "compose-box": 1,
+  "chat_thread_expressions_button_slot": 1,
+  "chat_thread_expressions_button_wrapper": 1,
+  "chat_thread_sticker_suggestion_overlay": 1,
+  "conversation-compose-box-input": 1,
+  "drawer-right": 1
+ }
+}
+
+===== ALL roles =====
+{
+ "count": 125,
+ "returned": 125,
+ "truncated": false,
+ "values": {
+  "status": 1,
+  "textbox": 2,
+  "group": 2,
+  "none": 10,
+  "grid": 1,
+  "row": 28,
+  "gridcell": 63,
+  "button": 11,
+  "link": 4,
+  "": 3
+ }
+}
+
+===== conv-msg rows (#32) =====
+{
+ "count": 7,
+ "returned": 7,
+ "truncated": false,
+ "values": {
+  "conv-msg-3EB018B9A4531BB768C8": 1,
+  "conv-msg-21613535931797403698": 1,
+  "conv-msg-AC211A28A90D1C991C4C9F1B88C1849C": 1,
+  "conv-msg-15679846011797408790": 1,
+  "conv-msg-ACD14AE84343BA97BC64294A1E50F9C8": 1,
+  "conv-msg-AC4CD96468A0D2B52794AE7E3077203E": 1,
+  "conv-msg-AC7144A2119466D7E9220958DBF7D08A": 1
+ }
+}
+
+===== document-thumb =====
+{
+ "count": 0,
+ "returned": 0,
+ "truncated": false,
+ "values": {}
+}
+
+===== data-id =====
+{
+ "count": 7,
+ "returned": 7,
+ "truncated": false,
+ "values": {
+  "3EB018B9A4531BB768C8": 1,
+  "21613535931797403698": 1,
+  "AC211A28A90D1C991C4C9F1B88C1849C": 1,
+  "15679846011797408790": 1,
+  "ACD14AE84343BA97BC64294A1E50F9C8": 1,
+  "AC4CD96468A0D2B52794AE7E3077203E": 1,
+  "AC7144A2119466D7E9220958DBF7D08A": 1
+ }
+}
+

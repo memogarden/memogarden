@@ -23,7 +23,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .parse import CHAT_FILTERS, ChatEntry, resolve_ts_label
+from .parse import CHAT_FILTERS, ChatEntry, actor_stripped, resolve_ts_label
 
 STAGING_SCHEMA = "whatsapp.stage.v1"
 
@@ -42,7 +42,7 @@ class StagingMessage:
     chat_jid: str                     # "...@s.whatsapp.net" | "...@g.us"
     chat_name: str
     chat_type: str                    # "direct" | "group"
-    native_id: str | None             # data-id; null in v1 (content parsing)
+    native_id: str | None             # data-id (live again — probe 2026-12-17); null in text land
     sender_jid: str | None
     sender_name: str
     ts: str | None                    # ISO-ish as shown; None when unparseable
@@ -54,6 +54,11 @@ class StagingMessage:
     edited: bool = False
     reactions: list[dict] = field(default_factory=list)
     attachments: list[dict] = field(default_factory=list)
+    # system rows only (robustness slice 2026-12-17): the row's OWN as-shown
+    # ts (None for the ts-less rows). ``ts`` carries the R2 neighborhood for
+    # sent_at; the dedup key uses THIS field so scan-to-scan neighborhood
+    # drift cannot re-key a ts-less system row (R7).
+    system_ts: str | None = None
     content_hash: str = ""
 
     def compute_hash(self) -> str:
@@ -92,6 +97,7 @@ class StagingMessage:
             "edited": self.edited,
             "reactions": self.reactions,
             "attachments": self.attachments,
+            "system_ts": self.system_ts,
             "content_hash": self.content_hash,
         }
 
@@ -104,7 +110,22 @@ class StagingMessage:
 def heuristic_key(msg: StagingMessage) -> tuple:
     """The v1 dedup key — (chat, sender, ts, body-prefix). v2 replaces this
     with native_id (RFC-016 §7.4); the key shape is designed so the swap
-    is local to this function."""
+    is local to this function.
+
+    System rows (R7, 2026-12-17): ``(chat, "system", system_ts or None,
+    actor-stripped body[:64])``. The ACTOR of a system row flip-flops
+    between ``~Name`` and ``+Phone`` renders across scans (live: the
+    Luca twins ``soil_1f3addcc``/``soil_7185ad68``), so the key strips
+    it (body from the first system starter on); the ts component is the
+    row's OWN ``system_ts`` (None for the ts-less rows) — the
+    neighborhood ``ts`` would drift scan-to-scan as the mounted window
+    moves and re-key the same logical row. Known accepted limit: two
+    DIFFERENT actors in system rows that strip to the same body within
+    one neighborhood share a key (keep-latest collapses them; R7's
+    letter, noted in the probe doc)."""
+    if msg.kind == "system":
+        return (msg.chat_jid, "system", msg.system_ts or None,
+                actor_stripped(msg.body)[:64])
     prefix = (msg.body or "")[:64]
     return (msg.chat_jid, msg.sender_name, msg.ts, prefix)
 

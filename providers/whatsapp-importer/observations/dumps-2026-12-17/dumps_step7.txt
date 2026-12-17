@@ -1,0 +1,544 @@
+===== header chat-subtitle =====
+[
+ {
+  "tag": "div",
+  "text": "Maomao, ~ Dias Chris, ~ HJ, ~ Irene, +65 9694 1936, You",
+  "attrs": {
+   "data-testid": "chat-subtitle"
+  }
+ }
+]
+
+===== header title =====
+[
+ {
+  "tag": "span",
+  "text": "Luca - Gentleness 2027",
+  "attrs": {
+   "data-testid": "conversation-info-header-chat-title"
+  }
+ }
+]
+
+===== row[0] 3EB018B9A4531BB768C8 HTML =====
+[
+ {
+  "tag": "div",
+  "text": "Messages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them. Learn more",
+  "attrs": {
+   "data-testid": "conv-msg-3EB018B9A4531BB768C8",
+   "data-id": "3EB018B9A4531BB768C8"
+  },
+  "html": "<div tabindex=\"-1\" class=\"x1n2onr6 xscbp6u\" data-id=\"3EB018B9A4531BB768C8\" data-testid=\"conv-msg-3EB018B9A4531BB768C8\"><div class=\"x78zum5 xdt5ytf\" data-virtualized=\"false\"><div><div class=\"x1hx0egp x78zum5 x1q0g3np xl56j7k xvc5jky x11t971q x18b33ah x1yuel0x xvvywth x1la26m9 x17u5etd x2xivva x1c1uobl x14reth5 xyri2b xw1h0kw focusable-list-item\" role=\"button\"><span class=\"\"></span><div data-testid=\"msg-notification-container\" class=\"x1n2onr6 x1liijdw xu342n7 xelbjmh x16pgt24 x1s0q3zl x9f619 x1rg5ohu x1c4vz4f x2lah0s xdl72j9 x13a8xbf xdod15v x193iq5w x123j3cw xpdmqnj x10b6aqq x1g0dm76 x2b8uid xbqjg82 x1syykee\"><div class=\"x1liijdw xu342n7 xelbjmh x16pgt24 x1n2onr6 x12xzxwr false false\"><div><span><div role=\"button\"><span data-testid=\"system_message\" class=\"xhslqc4 x1pg5gke xjb2p0i xo1l8bm xl2ypbo x1ic7a3i xaopwdm\"><div class=\"x1rg5ohu x1gslohp x2fvf9 x16dsc37 xhslqc4\"><span aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" height=\"12\" width=\"12\" preserveAspectRatio=\"xMidYMid meet\" class=\"\" fill=\"currentColor\"><title>ic-lock-filled</title><path fill=\"currentColor\" d=\"M6 22c-.55 0-1.02-.2-1.41-.59-.4-.39-.59-.86-.59-1.41V10c0-.55.2-1.02.59-1.41C4.98 8.19 5.45 8 6 8h1V6c0-1.38.49-2.56 1.46-3.54A4.82 4.82 0 0 1 12 1c1.38 0 2.56.49 3.54 1.46A4.82 4.82 0 0 1 17 6v2h1c.55 0 1.02.2 1.41.59.4.39.59.86.59 1.41v10c0 .55-.2 1.02-.59 1.41-.39.4-.86.59-1.41.59H6Zm6-5c.55 0 1.02-.2 1.41-.59.4-.39.59-.86.59-1.41 0-.55-.2-1.02-.59-1.41-.39-.4-.86-.59-1.41-.59-.55 0-1.02.2-1.41.59-.4.39-.59.86-.59 1.41 0 .55.2 1.02.59 1.41.39.4.86.59 1.41.59ZM9 8h6V6c0-.83-.3-1.54-.88-2.13A2.9 2.9 0 0 0 12 3c-.83 0-1.54.3-2.13.88A2.9 2.9 0 0 0 9 6v2Z\"></path></svg></span></div><span dir=\"ltr\" class=\"x13faqbe xnpuxes\" style=\"min-height: 0px;\">Messages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them</span>. <span class=\"x1pg5gke xjb2p0i x1s688f x1xwy06 xl2ypbo x1ic7a3i\"><span data-testid=\"system-notification-cta-text\">Learn more</span></span></span></div></span><"
+ }
+]
+
+===== row[0] 3EB018B9A4531BB768C8 text =====
+[
+ {
+  "tag": "div",
+  "text": "Messages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them. Learn more",
+  "attrs": {
+   "data-testid": "conv-msg-3EB018B9A4531BB768C8"
+  }
+ }
+]
+
+===== row[0] 3EB018B9A4531BB768C8 author =====
+[]
+
+===== row[0] 3EB018B9A4531BB768C8 msg-meta =====
+[]
+
+===== row[0] 3EB018B9A4531BB768C8 imgs =====
+[]
+
+===== row[0] 3EB018B9A4531BB768C8 roles =====
+[
+ {
+  "tag": "div",
+  "text": "Messages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them. Learn more",
+  "attrs": {
+   "role": "button"
+  }
+ },
+ {
+  "tag": "div",
+  "text": "Messages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them. Learn more",
+  "attrs": {
+   "role": "button"
+  }
+ }
+]
+
+===== row[1] 21613535931797403698 HTML =====
+[
+ {
+  "tag": "div",
+  "text": "~Irene\n added you to a group in the community: \n2027 Nursery - Gentleness\nAs a member, you can join groups in the community and get admin announcements.\nYour profile is visible to admins.\nExplore the community",
+  "attrs": {
+   "data-testid": "conv-msg-21613535931797403698",
+   "data-id": "21613535931797403698"
+  },
+  "html": "<div tabindex=\"-1\" class=\"x1n2onr6 xscbp6u\" data-id=\"21613535931797403698\" data-testid=\"conv-msg-21613535931797403698\"><div class=\"x78zum5 xdt5ytf\" data-virtualized=\"false\"><div><div class=\"x1hx0egp x78zum5 x1q0g3np xl56j7k xvc5jky x11t971q x18b33ah x1yuel0x xvvywth x1la26m9 x17u5etd x2xivva x1c1uobl x14reth5 xyri2b xw1h0kw focusable-list-item\"><span class=\"\"></span><div data-testid=\"msg-notification-container\" class=\"x1n2onr6 x1iyt1tq x1liijdw xu342n7 xelbjmh x16pgt24 x1s0q3zl x9f619 x1bvqhpb x1rg5ohu x1c4vz4f x2lah0s xdl72j9 x13a8xbf xdod15v x193iq5w x2b8uid xexx8yu x18d9i69 x1c1uobl xyri2b\"><div class=\"x1liijdw xu342n7 xelbjmh x16pgt24 x1n2onr6 x12xzxwr false false\"><div><div class=\"x6ikm8r x10wlt62 xlyipyv\" data-testid=\"subtype-sub_group_participant_add_rich\"><div class=\"xb0esv5 xyo0t3i x1xrf6ya xvpt6g3\"><div class=\"x1c4vz4f xs83m0k xdl72j9 x1g77sc7 x78zum5 xozqiw3 x1oa3qoh x12fk4p8 xeuugli x2lwn1j xl56j7k x1q0g3np x6s0dn4\"><div class=\"x1n2onr6 x1c9tyrk xeusxvb x1pahc9y x1ertn4p xqf2s3x x16ye13r x5lhr3w\" style=\"--x-height: 49px; --x-width: 49px;\"><div class=\"x10l6tqk x13vifvy x1o0tod x78zum5 x6s0dn4 xl56j7k xh8yej3 x5yr21d\"><span aria-hidden=\"true\"><svg viewBox=\"-8 -8 40 40\" height=\"212\" width=\"212\" preserveAspectRatio=\"xMidYMid meet\" class=\"xh8yej3 x5yr21d x1c9tyrk xeusxvb x1pahc9y x1ertn4p x4u6w88 x1g40iwv xby4qiw xxedggd x1l5hh2\" fill=\"currentColor\"><title>ic-group-filled</title><path fill=\"currentColor\" d=\"M1 17.2c0-.57.15-1.09.44-1.56a2.9 2.9 0 0 1 1.16-1.09 13.76 13.76 0 0 1 9.65-1.16c1.07.26 2.12.64 3.15 1.16.48.25.87.61 1.16 1.09.3.47.44 1 .44 1.56v.8c0 .55-.2 1.02-.59 1.41-.39.4-.86.59-1.41.59H3c-.55 0-1.02-.2-1.41-.59-.4-.39-.59-.86-.59-1.41v-.8ZM18.45 20a3.65 3.65 0 0 0 .55-2v-1a4 4 0 0 0-.61-2.11 5.4 5.4 0 0 0-1.74-1.74 12.61 12.61 0 0 1 4.5 1.4c.6.33 1.06.7 1.38 1.11.31.41.47.86.47 1.34v1c0 .55-.2 1.02-.59 1.41-.39.4-.86.59-1.41.59h-2.55ZM9 12a3.9 3.9 0 0 1-2.83-1.18A3.85 3.85 0 0 1 5 8c0-1.1.4-2.04 1.17-2.83A3.85 3.85 0 0 1 9 4c1.1 0 2.04.4 2.82 1."
+ }
+]
+
+===== row[1] 21613535931797403698 text =====
+[
+ {
+  "tag": "div",
+  "text": "~Irene\n added you to a group in the community: \n2027 Nursery - Gentleness\nAs a member, you can join groups in the community and get admin announcements.\nYour profile is visible to admins.\nExplore the community",
+  "attrs": {
+   "data-testid": "conv-msg-21613535931797403698"
+  }
+ }
+]
+
+===== row[1] 21613535931797403698 author =====
+[]
+
+===== row[1] 21613535931797403698 msg-meta =====
+[]
+
+===== row[1] 21613535931797403698 imgs =====
+[]
+
+===== row[1] 21613535931797403698 roles =====
+[
+ {
+  "tag": "span",
+  "text": "~Irene",
+  "attrs": {
+   "role": "link"
+  }
+ },
+ {
+  "tag": "span",
+  "text": "2027 Nursery - Gentleness",
+  "attrs": {
+   "role": "link"
+  }
+ }
+]
+
+===== row[2] AC211A28A90D1C991C4C9F1B88C1849C HTML =====
+[
+ {
+  "tag": "div",
+  "text": "Irene\n+65 9027 1699\nDear Parents,\n\n\n\nI am Teacher Irene Santhou, your child’s form teacher for 2027. We have spoken with your child’s current teacher and learnt a little more about your child in preparation for the new year.\n\n\n\nYour child’s current teacher has also handed over any relevant allergy i",
+  "attrs": {
+   "data-testid": "conv-msg-AC211A28A90D1C991C4C9F1B88C1849C",
+   "data-id": "AC211A28A90D1C991C4C9F1B88C1849C"
+  },
+  "html": "<div tabindex=\"-1\" class=\"x1n2onr6 xscbp6u\" data-id=\"AC211A28A90D1C991C4C9F1B88C1849C\" data-testid=\"conv-msg-AC211A28A90D1C991C4C9F1B88C1849C\"><div class=\"x78zum5 xdt5ytf\" data-virtualized=\"false\"><div><div class=\"x78zum5 xdt5ytf x1hx0egp x1h3r9g6 x1ld4j5a x1q6425o x1h2wzp9 x13bx8za xgmf7it xcjqink xg7f59e xxfb629 x141l45o x1n33gsf xa25jmb xg5uraw xt5wqpu x1utqab1 x1ijczrz xqxqsie x10amw33 x1cy8zhl focusable-list-item x1klvx2g xahtqtb\"><span class=\"\"></span><div data-testid=\"msg-container\" class=\"x1liijdw xu342n7 xelbjmh x16pgt24 x14ug900 x1c4vz4f x2lah0s xdl72j9 x12lqup9 x17fgdl5 x1n2onr6 x1gx27l9 x14fraq8 x2nxwck xb3dwbw\"><span data-testid=\"tail-in\" aria-hidden=\"true\" data-icon=\"tail-in\" class=\"x1lliihq x18gnavp x10l6tqk x13vifvy x1xc55vz xupqr0c x7hj1vm x1l1cedg\"><svg viewBox=\"0 0 8 13\" height=\"13\" width=\"8\" preserveAspectRatio=\"xMidYMid meet\" version=\"1.1\" x=\"0px\" y=\"0px\" enable-background=\"new 0 0 8 13\"><title>tail-in</title><path class=\"x5eawxs\" fill=\"#0000000\" d=\"M1.533,3.568L8,12.193V1H2.812 C1.042,1,0.474,2.156,1.533,3.568z\"></path><path fill=\"currentColor\" d=\"M1.533,2.568L8,11.193V0L2.812,0C1.042,0,0.474,1.156,1.533,2.568z\"></path></svg></span><div class=\"xu342n7 xelbjmh x16pgt24 x1n2onr6 x12xzxwr x1ew7x2d x1bczwif xgdw1sx\"><div><div><div class=\"x9f619 x1hx0egp x1yrsyyn xf159sx xwib8y2 x7coems\"><div class=\"x193iq5w xj9w6cj x19v9tvf xk50ysn x78zum5 x1xt2dww x446drw\" role=\"\"><span data-testid=\"author\" role=\"button\" tabindex=\"0\" aria-label=\"Maybe Irene\" dir=\"auto\" class=\"x1lliihq x12tqqkd x11lfxj5 x98rzlu xlyipyv xuxw1ft x6ikm8r x10wlt62 x7edwua xt0b8zv xtnn1bt x9v5kkp xmw7ebm xrdum7p xbrszos xea3l6g x18isctg x2q3nzr x1iyjqo2 x6ikm8r x10wlt62 x1n2onr6 xlyipyv xuxw1ft x1ypdohk xt0b8zv xnpuxes\" style=\"min-height: 0px;\">Irene</span><span class=\"x1ncwhqj x1lliihq xuxw1ft x11t971q x1okw0bk x1fcty0u xhslqc4 xt0b8zv\" data-testid=\"author\">+65 9027 1699</span></div><div></div><div class=\"copyable-text\" data-pre-plain-text=\"[15:38, 16/12/2026] +65 9027 1699: \"><div cla"
+ }
+]
+
+===== row[2] AC211A28A90D1C991C4C9F1B88C1849C text =====
+[
+ {
+  "tag": "div",
+  "text": "Irene\n+65 9027 1699\nDear Parents,\n\n\n\nI am Teacher Irene Santhou, your child’s form teacher for 2027. We have spoken with your child’s current teacher and learnt a little more about your child in preparation for the new year.\n\n\n\nYour child’s current teacher has also handed over any relevant allergy i",
+  "attrs": {
+   "data-testid": "conv-msg-AC211A28A90D1C991C4C9F1B88C1849C"
+  }
+ }
+]
+
+===== row[2] AC211A28A90D1C991C4C9F1B88C1849C author =====
+[
+ {
+  "tag": "span",
+  "text": "Irene",
+  "attrs": {
+   "data-testid": "author",
+   "aria-label": "Maybe Irene",
+   "dir": "auto"
+  }
+ },
+ {
+  "tag": "span",
+  "text": "+65 9027 1699",
+  "attrs": {
+   "data-testid": "author"
+  }
+ }
+]
+
+===== row[2] AC211A28A90D1C991C4C9F1B88C1849C msg-meta =====
+[
+ {
+  "tag": "div",
+  "text": "15:38",
+  "attrs": {
+   "data-testid": "msg-meta"
+  }
+ }
+]
+
+===== row[2] AC211A28A90D1C991C4C9F1B88C1849C imgs =====
+[
+ {
+  "tag": "img",
+  "attrs": {
+   "alt": "😊",
+   "data-testid": "selectable-text",
+   "src": "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+   "class": "b83 emoji wa  xnpuxes selectable-text copyable-text"
+  }
+ }
+]
+
+===== row[2] AC211A28A90D1C991C4C9F1B88C1849C roles =====
+[
+ {
+  "tag": "div",
+  "text": "Irene\n+65 9027 1699",
+  "attrs": {
+   "role": ""
+  }
+ },
+ {
+  "tag": "span",
+  "text": "Irene",
+  "attrs": {
+   "role": "button",
+   "aria-label": "Maybe Irene"
+  }
+ }
+]
+
+===== row[3] 15679846011797408790 HTML =====
+[
+ {
+  "tag": "div",
+  "text": "~Dias Chris\n joined from the community. Send message history",
+  "attrs": {
+   "data-testid": "conv-msg-15679846011797408790",
+   "data-id": "15679846011797408790"
+  },
+  "html": "<div tabindex=\"-1\" class=\"x1n2onr6 xscbp6u\" data-id=\"15679846011797408790\" data-testid=\"conv-msg-15679846011797408790\"><div class=\"x78zum5 xdt5ytf\" data-virtualized=\"false\"><div><div class=\"x1hx0egp x78zum5 x1q0g3np xl56j7k xvc5jky x11t971q x18b33ah x1yuel0x xvvywth x1la26m9 x17u5etd x2xivva x1c1uobl x14reth5 xyri2b xw1h0kw focusable-list-item\"><span class=\"\"></span><div data-testid=\"msg-notification-container\" class=\"x1n2onr6 x1iyt1tq x1liijdw xu342n7 xelbjmh x16pgt24 x1s0q3zl x9f619 x1bvqhpb x1rg5ohu x1c4vz4f x2lah0s xdl72j9 x13a8xbf xdod15v x193iq5w x123j3cw xpdmqnj x10b6aqq x1g0dm76 x2b8uid\"><div class=\"x1liijdw xu342n7 xelbjmh x16pgt24 x1n2onr6 x12xzxwr false false\"><div><div class=\"x6ikm8r x10wlt62 xlyipyv\" role=\"link\" tabindex=\"0\"><span data-testid=\"subtype-linked_group_join\" class=\"xhslqc4 x1pg5gke xjb2p0i xo1l8bm xl2ypbo x1ic7a3i xaopwdm\"><div class=\"x1c4vz4f x3nfvp2 xuce83p x1bft6iq x1i7k8ik xq9mrsl x6s0dn4\"><div class=\"x78zum5\"><span role=\"link\" dir=\"auto\" class=\"x1rg5ohu x1ypdohk xt0b8zv xnpuxes\" style=\"min-height: 0px;\">~Dias Chris</span></div></div> joined from the community. <span class=\"x1pg5gke xjb2p0i x1s688f x1xwy06 xl2ypbo x1ic7a3i xuxw1ft\"><span data-testid=\"system-notification-cta-text\">Send message history</span></span></span></div><span class=\"\"></span><div class=\"x10l6tqk xyc4j8s xceh6e4\"></div></div></div><div class=\"x1c4vz4f xs83m0k xdl72j9 x1g77sc7 x78zum5 xozqiw3 x1oa3qoh x12fk4p8 xeuugli x2lwn1j x1nhvcw1 x1q0g3np x6s0dn4 xken49m xexx8yu x18d9i69 x135b78x x11lfxj5 x10l6tqk xwa60dl xfvs6mw\"></div></div></div></div></div></div>"
+ }
+]
+
+===== row[3] 15679846011797408790 text =====
+[
+ {
+  "tag": "div",
+  "text": "~Dias Chris\n joined from the community. Send message history",
+  "attrs": {
+   "data-testid": "conv-msg-15679846011797408790"
+  }
+ }
+]
+
+===== row[3] 15679846011797408790 author =====
+[]
+
+===== row[3] 15679846011797408790 msg-meta =====
+[]
+
+===== row[3] 15679846011797408790 imgs =====
+[]
+
+===== row[3] 15679846011797408790 roles =====
+[
+ {
+  "tag": "div",
+  "text": "~Dias Chris\n joined from the community. Send message history",
+  "attrs": {
+   "role": "link"
+  }
+ },
+ {
+  "tag": "span",
+  "text": "~Dias Chris",
+  "attrs": {
+   "role": "link"
+  }
+ }
+]
+
+===== row[4] ACD14AE84343BA97BC64294A1E50F9C8 HTML =====
+[
+ {
+  "tag": "div",
+  "text": "Irene\n+65 9027 1699\n16:26",
+  "attrs": {
+   "data-testid": "conv-msg-ACD14AE84343BA97BC64294A1E50F9C8",
+   "data-id": "ACD14AE84343BA97BC64294A1E50F9C8"
+  },
+  "html": "<div tabindex=\"-1\" class=\"x1n2onr6 xscbp6u\" data-id=\"ACD14AE84343BA97BC64294A1E50F9C8\" data-testid=\"conv-msg-ACD14AE84343BA97BC64294A1E50F9C8\"><div class=\"x78zum5 xdt5ytf\" data-virtualized=\"false\"><div><div class=\"x78zum5 xdt5ytf x1hx0egp x1h3r9g6 x1ld4j5a x1q6425o x1h2wzp9 x13bx8za xgmf7it xcjqink xg7f59e xxfb629 x141l45o x1n33gsf xa25jmb xg5uraw xt5wqpu x1utqab1 x1ijczrz xqxqsie x10amw33 x1cy8zhl focusable-list-item x1klvx2g xahtqtb\"><span class=\"\"></span><div data-testid=\"msg-container\" class=\"x1liijdw xu342n7 xelbjmh x16pgt24 x14ug900 x1c4vz4f x2lah0s xdl72j9 x12lqup9 x17fgdl5 x1n2onr6\"><span data-testid=\"tail-in\" aria-hidden=\"true\" data-icon=\"tail-in\" class=\"x1lliihq x18gnavp x10l6tqk x13vifvy x1xc55vz xupqr0c x7hj1vm x1l1cedg\"><svg viewBox=\"0 0 8 13\" height=\"13\" width=\"8\" preserveAspectRatio=\"xMidYMid meet\" version=\"1.1\" x=\"0px\" y=\"0px\" enable-background=\"new 0 0 8 13\"><title>tail-in</title><path class=\"x5eawxs\" fill=\"#0000000\" d=\"M1.533,3.568L8,12.193V1H2.812 C1.042,1,0.474,2.156,1.533,3.568z\"></path><path fill=\"currentColor\" d=\"M1.533,2.568L8,11.193V0L2.812,0C1.042,0,0.474,1.156,1.533,2.568z\"></path></svg></span><div class=\"xu342n7 xelbjmh x16pgt24 x1n2onr6 x12xzxwr x1ew7x2d x1bczwif xgdw1sx false false\"><div><div class=\"x9f619 x13nahy2 xyqdw3p x1im30kd xg8j3zb x1djpfga x1n2onr6 x1vjfegm\"><div><div class=\"xs9asl8 x25sj25 xyqdw3p x11lfxj5\"><div class=\"x193iq5w xj9w6cj x19v9tvf xk50ysn x78zum5 x1xt2dww x446drw\" role=\"\"><span data-testid=\"author\" role=\"button\" tabindex=\"0\" aria-label=\"Maybe Irene\" dir=\"auto\" class=\"x1lliihq x12tqqkd x11lfxj5 x98rzlu xlyipyv xuxw1ft x6ikm8r x10wlt62 x7edwua xt0b8zv xtnn1bt x9v5kkp xmw7ebm xrdum7p xbrszos xea3l6g x18isctg x2q3nzr x1iyjqo2 x6ikm8r x10wlt62 x1n2onr6 xlyipyv xuxw1ft x1ypdohk xt0b8zv xnpuxes\" style=\"min-height: 0px;\">Irene</span><span class=\"x1ncwhqj x1lliihq xuxw1ft x11t971q x1okw0bk x1fcty0u xhslqc4 xt0b8zv\" data-testid=\"author\">+65 9027 1699</span></div><div></div></div><div role=\"button\" tabindex=\"0\" data-testid="
+ }
+]
+
+===== row[4] ACD14AE84343BA97BC64294A1E50F9C8 text =====
+[
+ {
+  "tag": "div",
+  "text": "Irene\n+65 9027 1699\n16:26",
+  "attrs": {
+   "data-testid": "conv-msg-ACD14AE84343BA97BC64294A1E50F9C8"
+  }
+ }
+]
+
+===== row[4] ACD14AE84343BA97BC64294A1E50F9C8 author =====
+[
+ {
+  "tag": "span",
+  "text": "Irene",
+  "attrs": {
+   "data-testid": "author",
+   "aria-label": "Maybe Irene",
+   "dir": "auto"
+  }
+ },
+ {
+  "tag": "span",
+  "text": "+65 9027 1699",
+  "attrs": {
+   "data-testid": "author"
+  }
+ }
+]
+
+===== row[4] ACD14AE84343BA97BC64294A1E50F9C8 msg-meta =====
+[
+ {
+  "tag": "div",
+  "text": "16:26",
+  "attrs": {
+   "data-testid": "msg-meta"
+  }
+ }
+]
+
+===== row[4] ACD14AE84343BA97BC64294A1E50F9C8 imgs =====
+[
+ {
+  "tag": "img",
+  "attrs": {
+   "src": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEABsbGxscGx4hIR4qLSgtKj04MzM4PV1CR0JHQl2NWGdYWGdYjX2Xe3N7l33gsJycsOD/2c7Z//////////////8BGxsbGxwbHiEhHiotKC0qPTgzMzg9XUJHQkdCXY1YZ1hYZ1iNfZd7c3uXf",
+   "class": "x15kfjtz x1c4vz4f x2lah0s xdl72j9 x1df5jli"
+  }
+ },
+ {
+  "tag": "img",
+  "attrs": {
+   "src": "blob:https://web.whatsapp.com/b790b958-35ed-4790-b98a-8d0e45c12ca0",
+   "class": "x15kfjtz x1c4vz4f x2lah0s xdl72j9 x127lhb5 x4afe7t xa3vuyk x10e4vud"
+  }
+ }
+]
+
+===== row[4] ACD14AE84343BA97BC64294A1E50F9C8 roles =====
+[
+ {
+  "tag": "div",
+  "text": "Irene\n+65 9027 1699",
+  "attrs": {
+   "role": ""
+  }
+ },
+ {
+  "tag": "span",
+  "text": "Irene",
+  "attrs": {
+   "role": "button",
+   "aria-label": "Maybe Irene"
+  }
+ },
+ {
+  "tag": "div",
+  "attrs": {
+   "role": "button",
+   "aria-label": "Open picture"
+  }
+ },
+ {
+  "tag": "div",
+  "attrs": {
+   "role": "button",
+   "aria-label": "Forward media"
+  }
+ }
+]
+
+===== row[5] AC4CD96468A0D2B52794AE7E3077203E HTML =====
+[
+ {
+  "tag": "div",
+  "text": "Yes, still correct  No updates\n16:30",
+  "attrs": {
+   "data-testid": "conv-msg-AC4CD96468A0D2B52794AE7E3077203E",
+   "data-id": "AC4CD96468A0D2B52794AE7E3077203E"
+  },
+  "html": "<div tabindex=\"-1\" class=\"x1n2onr6 xscbp6u\" data-id=\"AC4CD96468A0D2B52794AE7E3077203E\" data-testid=\"conv-msg-AC4CD96468A0D2B52794AE7E3077203E\"><div class=\"x78zum5 xdt5ytf\" data-virtualized=\"false\"><div><div class=\"x78zum5 xdt5ytf x1hx0egp x1h3r9g6 x1ld4j5a x1q6425o x1h2wzp9 x13bx8za xgmf7it xcjqink xg7f59e xxfb629 x141l45o x1n33gsf xa25jmb xg5uraw xt5wqpu x1utqab1 x1ijczrz xqxqsie x10amw33 xuk3077 focusable-list-item x1klvx2g xahtqtb\"><span class=\"\"></span><div data-testid=\"msg-container\" class=\"x1liijdw xu342n7 xelbjmh x16pgt24 x14ug900 x1c4vz4f x2lah0s xdl72j9 x12lqup9 x17fgdl5 x1n2onr6 x1gx27l9 x14fraq8 x2nxwck xb3dwbw\"><span data-testid=\"tail-out\" aria-hidden=\"true\" data-icon=\"tail-out\" class=\"x1lliihq x18gnavp x10l6tqk x13vifvy x1xc55vz xupqr0c xgvahye x1fa4crm\"><svg viewBox=\"0 0 8 13\" height=\"13\" width=\"8\" preserveAspectRatio=\"xMidYMid meet\" version=\"1.1\" x=\"0px\" y=\"0px\" enable-background=\"new 0 0 8 13\"><title>tail-out</title><path class=\"x5eawxs\" d=\"M5.188,1H0v11.193l6.467-8.625 C7.526,2.156,6.958,1,5.188,1z\"></path><path fill=\"currentColor\" d=\"M5.188,0H0v11.193l6.467-8.625C7.526,1.156,6.958,0,5.188,0z\"></path></svg></span><div class=\"x1liijdw xelbjmh x16pgt24 x1n2onr6 x12xzxwr x1g5lz36 x17un8ov xgdw1sx\"><div><span aria-label=\"You:\"></span><div><div class=\"x9f619 x1hx0egp x1yrsyyn xf159sx xwib8y2 x7coems\"><div class=\"copyable-text\" data-pre-plain-text=\"[16:30, 16/12/2026] JS Ng: \"><div class=\"x1n2onr6 x1mzt3pk x126k92a x6ikm8r x10wlt62\"><span data-testid=\"selectable-text\" class=\"x1f6kntn xjb2p0i x8r4c90 xo1l8bm x1ic7a3i xaopwdm x12xpedu xnpuxes selectable-text copyable-text\" dir=\"ltr\" style=\"min-height: 0px;\"><span class=\"\">Yes, still correct <img crossorigin=\"anonymous\" alt=\"🙏\" draggable=\"false\" data-testid=\"selectable-text\" class=\"b88 emoji wa  xnpuxes selectable-text copyable-text\" data-plain-text=\"🙏\" tabindex=\"-1\" src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7\" style=\"background-position: -60px -60px;\"> No updates</s"
+ }
+]
+
+===== row[5] AC4CD96468A0D2B52794AE7E3077203E text =====
+[
+ {
+  "tag": "div",
+  "text": "Yes, still correct  No updates\n16:30",
+  "attrs": {
+   "data-testid": "conv-msg-AC4CD96468A0D2B52794AE7E3077203E"
+  }
+ }
+]
+
+===== row[5] AC4CD96468A0D2B52794AE7E3077203E author =====
+[]
+
+===== row[5] AC4CD96468A0D2B52794AE7E3077203E msg-meta =====
+[
+ {
+  "tag": "div",
+  "text": "16:30",
+  "attrs": {
+   "data-testid": "msg-meta"
+  }
+ }
+]
+
+===== row[5] AC4CD96468A0D2B52794AE7E3077203E imgs =====
+[
+ {
+  "tag": "img",
+  "attrs": {
+   "alt": "🙏",
+   "data-testid": "selectable-text",
+   "src": "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+   "class": "b88 emoji wa  xnpuxes selectable-text copyable-text"
+  }
+ }
+]
+
+===== row[5] AC4CD96468A0D2B52794AE7E3077203E roles =====
+[
+ {
+  "tag": "div",
+  "text": "16:30",
+  "attrs": {
+   "role": "button"
+  }
+ }
+]
+
+===== row[6] AC7144A2119466D7E9220958DBF7D08A HTML =====
+[
+ {
+  "tag": "div",
+  "text": "Irene\n+65 9027 1699\nThank you for replying.\n16:31",
+  "attrs": {
+   "data-testid": "conv-msg-AC7144A2119466D7E9220958DBF7D08A",
+   "data-id": "AC7144A2119466D7E9220958DBF7D08A"
+  },
+  "html": "<div tabindex=\"-1\" class=\"x1n2onr6 xscbp6u\" data-id=\"AC7144A2119466D7E9220958DBF7D08A\" data-testid=\"conv-msg-AC7144A2119466D7E9220958DBF7D08A\"><div class=\"x78zum5 xdt5ytf\" data-virtualized=\"false\"><div><div class=\"x78zum5 xdt5ytf x1hx0egp x1h3r9g6 x1ld4j5a x1q6425o x1h2wzp9 x13bx8za xgmf7it xcjqink xg7f59e xxfb629 x141l45o x1n33gsf xa25jmb xg5uraw xt5wqpu x1utqab1 x1ijczrz xqxqsie x10amw33 x1cy8zhl focusable-list-item x1klvx2g xahtqtb\"><span class=\"\"></span><div data-testid=\"msg-container\" class=\"x1liijdw xu342n7 xelbjmh x16pgt24 x14ug900 x1c4vz4f x2lah0s xdl72j9 x12lqup9 x17fgdl5 x1n2onr6 x1gx27l9 x14fraq8 x2nxwck xb3dwbw\"><span data-testid=\"tail-in\" aria-hidden=\"true\" data-icon=\"tail-in\" class=\"x1lliihq x18gnavp x10l6tqk x13vifvy x1xc55vz xupqr0c x7hj1vm x1l1cedg\"><svg viewBox=\"0 0 8 13\" height=\"13\" width=\"8\" preserveAspectRatio=\"xMidYMid meet\" version=\"1.1\" x=\"0px\" y=\"0px\" enable-background=\"new 0 0 8 13\"><title>tail-in</title><path class=\"x5eawxs\" fill=\"#0000000\" d=\"M1.533,3.568L8,12.193V1H2.812 C1.042,1,0.474,2.156,1.533,3.568z\"></path><path fill=\"currentColor\" d=\"M1.533,2.568L8,11.193V0L2.812,0C1.042,0,0.474,1.156,1.533,2.568z\"></path></svg></span><div class=\"xu342n7 xelbjmh x16pgt24 x1n2onr6 x12xzxwr x1ew7x2d x1bczwif xgdw1sx\"><div><div><div class=\"x9f619 x1hx0egp x1yrsyyn xf159sx xwib8y2 x7coems\"><div class=\"x193iq5w xj9w6cj x19v9tvf xk50ysn x78zum5 x1xt2dww x446drw\" role=\"\"><span data-testid=\"author\" role=\"button\" tabindex=\"0\" aria-label=\"Maybe Irene\" dir=\"auto\" class=\"x1lliihq x12tqqkd x11lfxj5 x98rzlu xlyipyv xuxw1ft x6ikm8r x10wlt62 x7edwua xt0b8zv xtnn1bt x9v5kkp xmw7ebm xrdum7p xbrszos xea3l6g x18isctg x2q3nzr x1iyjqo2 x6ikm8r x10wlt62 x1n2onr6 xlyipyv xuxw1ft x1ypdohk xt0b8zv xnpuxes\" style=\"min-height: 0px;\">Irene</span><span class=\"x1ncwhqj x1lliihq xuxw1ft x11t971q x1okw0bk x1fcty0u xhslqc4 xt0b8zv\" data-testid=\"author\">+65 9027 1699</span></div><div></div><div class=\"copyable-text\" data-pre-plain-text=\"[16:31, 16/12/2026] +65 9027 1699: \"><div cla"
+ }
+]
+
+===== row[6] AC7144A2119466D7E9220958DBF7D08A text =====
+[
+ {
+  "tag": "div",
+  "text": "Irene\n+65 9027 1699\nThank you for replying.\n16:31",
+  "attrs": {
+   "data-testid": "conv-msg-AC7144A2119466D7E9220958DBF7D08A"
+  }
+ }
+]
+
+===== row[6] AC7144A2119466D7E9220958DBF7D08A author =====
+[
+ {
+  "tag": "span",
+  "text": "Irene",
+  "attrs": {
+   "data-testid": "author",
+   "aria-label": "Maybe Irene",
+   "dir": "auto"
+  }
+ },
+ {
+  "tag": "span",
+  "text": "+65 9027 1699",
+  "attrs": {
+   "data-testid": "author"
+  }
+ }
+]
+
+===== row[6] AC7144A2119466D7E9220958DBF7D08A msg-meta =====
+[
+ {
+  "tag": "div",
+  "text": "16:31",
+  "attrs": {
+   "data-testid": "msg-meta"
+  }
+ }
+]
+
+===== row[6] AC7144A2119466D7E9220958DBF7D08A imgs =====
+[]
+
+===== row[6] AC7144A2119466D7E9220958DBF7D08A roles =====
+[
+ {
+  "tag": "div",
+  "text": "Irene\n+65 9027 1699",
+  "attrs": {
+   "role": ""
+  }
+ },
+ {
+  "tag": "span",
+  "text": "Irene",
+  "attrs": {
+   "role": "button",
+   "aria-label": "Maybe Irene"
+  }
+ }
+]
+
+===== system_message nodes =====
+[
+ {
+  "tag": "span",
+  "text": "Messages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them. Learn more",
+  "attrs": {
+   "data-testid": "system_message",
+   "class": "xhslqc4 x1pg5gke xjb2p0i xo1l8bm xl2ypbo x1ic7a3i xaopwdm"
+  }
+ }
+]
+
+===== msg-notification-container =====
+[
+ {
+  "tag": "div",
+  "text": "Messages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them. Learn more",
+  "attrs": {
+   "data-testid": "msg-notification-container"
+  }
+ },
+ {
+  "tag": "div",
+  "text": "~Irene\n added you to a group in the community: \n2027 Nursery - Gentleness\nAs a member, you can join groups in the community and get admin announcements.\nYour profile is visible to admins.\nExplore the community",
+  "attrs": {
+   "data-testid": "msg-notification-container"
+  }
+ },
+ {
+  "tag": "div",
+  "text": "~Dias Chris\n joined from the community. Send message history",
+  "attrs": {
+   "data-testid": "msg-notification-container"
+  }
+ }
+]
+

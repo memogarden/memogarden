@@ -79,6 +79,40 @@ SENDER_COLON_RE = re.compile(r"^:\s*$")
 REPLY_ARROW_RE = re.compile(r"^\"(.+)\"$")
 EDITED_RE = re.compile(r"^Edited\d{1,2}:\d{2}\s*")
 
+# --- system-row vocabulary (R1, robustness slice 2026-12-17) ---
+# Structured records carry an explicit system flag (probe 2026-12-17:
+# msg-notification-container / subtype-* / system_message nodes); this
+# phrase list is the TEXT-LAND fallback + the actor-stripped dedup
+# anchor (R7). Curated from the brief + the live probe.
+SYSTEM_STARTERS = (
+    "created group",
+    "added you to a group in the community",
+    "joined from the community",
+    "joined this group",
+    "changed the subject",
+    "changed this group's icon",
+    "left",
+    "Messages and calls are end-to-end encrypted",
+    "Welcome to the community",
+)
+# Actor-prefixed system lines: "~Irene created group …" /
+# "+65 9027 1699 added you to …" (the actor flips between name and
+# phone forms across scans — the R7 twins).
+ACTOR_SYSTEM_RE = re.compile(
+    r"^(?:~\S[^\n]{0,60}|\+\d[\d\s()-.]{4,18}\d)\s+"
+    r"(?:created group|added you to a group in the community"
+    r"|joined from the community|joined this group|changed the subject"
+    r"|changed this group's icon|left)\b"
+)
+# Action-link/button chrome (probe 2026-12-17): stripped from bodies
+# wherever it renders as a standalone line (text land) or a CTA node
+# (structured land).
+CTA_LINES = ("Explore the community", "Send message history", "Learn more")
+# Author-phone detection for mid-buffer author blocks (R3): STRICT
+# leading-plus form (probe: author phones always carry the country
+# code; body text can contain bare "(96941936)" without it).
+STRICT_PHONE_RE = re.compile(r"^\+\d{1,4}[\s-]?\d{3,4}[\s-]?\d{3,4}$")
+
 KINDS = ("text", "image", "file", "audio", "sticker", "location", "system", "tombstone")
 
 
@@ -93,6 +127,11 @@ class ParsedRow:
     reactions: list[dict] = field(default_factory=list)
     attachments: list[dict] = field(default_factory=list)
     tombstone_of: str | None = None  # native id of the deleted message (v2)
+    # robustness slice 2026-12-17:
+    native_id: str | None = None    # data-id / conv-msg id (live again — probe)
+    system_ts: str | None = None    # a system row's OWN ts (R7 key component);
+                                    # None for the ts-less rows (ts carries the
+                                    # R2 neighborhood for sent_at instead)
 
 
 @dataclass
@@ -177,6 +216,36 @@ def resolve_ts_label(label: str | None, today: dt.date | None = None) -> str | N
 # DOM shift — fixture failure here means the signature moved.
 CHAT_NAME_CLASS_SIG = "xnpuxes"
 
+
+def is_system_text(text: str) -> bool:
+    """R1 text-land system detection (the structured record flag is the
+    primary signal; this is the fallback): a standalone system starter,
+    or an actor-prefixed one ("~Irene created group …" /
+    "+65 9027 1699 added you to …"). False positives on user prose that
+    opens with these phrases are accepted — the phrase list is the
+    documented fallback, not the primary path (probe doc §Body pipeline)."""
+    s = text.strip()
+    if not s:
+        return False
+    for starter in SYSTEM_STARTERS:
+        if s.startswith(starter):
+            return True
+    return bool(ACTOR_SYSTEM_RE.match(s))
+
+
+def actor_stripped(body: str) -> str:
+    """R7 dedup component: the body from its first system starter on —
+    the actor (flip-flopping ~Name ↔ +Phone across scans) drops out, so
+    the same logical system row hashes to one key regardless of actor
+    form. Bodies with no starter return unchanged (collapsed)."""
+    s = " ".join((body or "").split())
+    cut = len(s)
+    for starter in SYSTEM_STARTERS:
+        pos = s.find(starter)
+        if pos >= 0:
+            cut = min(cut, pos)
+    return s[cut:] if cut < len(s) else s
+
 CHAT_FILTERS = frozenset({
     "All", "Unread", "Groups", "Favourites", "More lists", "Archived",
     "Chats", "Calls", "Status", "Channels", "Communities", "Meta AI",
@@ -259,8 +328,109 @@ def parse_chat_list(text: str) -> list[ChatEntry]:
     return entries
 
 
+# Structured-path media node → message kind (probe 2026-12-17 §Node
+# vocabulary; document-thumb cards ride the legacy ATTACH path shapes).
+MEDIA_NODE_KINDS = {"image-thumb": "image", "document-thumb": "file"}
+
+
+def rows_from_bubble_records(env: dict) -> list[ParsedRow]:
+    """Map a ``collect_bubble_records`` capture envelope (v2 structured
+    path) to ParsedRows — the primary parse path (R9; the legacy
+    ``parse_message_pane`` stays as the fallback).
+
+    Per record: system rows keep kind "system" + ``sender "system"`` and
+    never merge into user bubbles (R1); own direction → sender "You"
+    (R4); media rows mint kind + attachment stubs from the node anchor
+    even without bytes (R5); emoji alts are already re-injected walk-side
+    (R6). ts handling: a record's ``ts_text`` is its OWN as-shown ts
+    (system rows: ``system_ts``, the R7 key component); ``ts`` carries
+    the R2 neighborhood — the last-seen ts at the row's position, so a
+    ts-less system row's fact renders with its neighborhood time. The
+    belt-and-braces system check (a walk-classified user row whose body
+    matches a system starter) covers unprobed system shapes that render
+    without a ``subtype-*``/``system_message`` node.
+    """
+    rows: list[ParsedRow] = []
+    last_ts: str | None = None  # R2 neighborhood: last-seen ts, in order
+    for rec in env.get("records") or []:
+        body = rec.get("body") or ""
+        wa_id = rec.get("wa_id")
+        rtype = rec.get("type") or "user"
+        ts_text = rec.get("ts_text")
+
+        if rtype == "system" or (rtype == "user" and is_system_text(body)):
+            row = ParsedRow(
+                kind="system",
+                sender="system",
+                # sent_at = neighborhood ts (R2); own ts rides system_ts
+                ts=last_ts,
+                system_ts=ts_text,
+                body=" ".join(body.split()),
+                native_id=wa_id,
+            )
+            rows.append(row)
+            if ts_text:
+                last_ts = ts_text
+            continue
+
+        # reaction-shaped user rows (legacy safety net; probe window had
+        # none — reaction rows never render in the bottom window)
+        m = REACTED_RE.match(body.splitlines()[0].strip()) if body else None
+        if m:
+            row = ParsedRow(kind="text", sender=None, ts=ts_text or last_ts,
+                            body=body, native_id=wa_id)
+            row.reactions.append({"actor": m.group(1), "emoji": None})
+            rows.append(row)
+            if ts_text:
+                last_ts = ts_text
+            continue
+
+        if TOMBSTONE_RE.match(body.strip()):
+            rows.append(ParsedRow(kind="tombstone", sender=None,
+                                  ts=ts_text or last_ts,
+                                  body=body.strip(), native_id=wa_id))
+            if ts_text:
+                last_ts = ts_text
+            continue
+
+        media = rec.get("media") or []
+        kind = "text"
+        stubs: list[dict] = []
+        for node in media:
+            kind = MEDIA_NODE_KINDS.get(node.get("node") or "", kind)
+            stubs.append({"node": node.get("node"),
+                          "aria_label": node.get("aria_label")})
+
+        edited = False
+        head_m = EDITED_RE.match(body) if body else None
+        if head_m:
+            edited = True
+            body = EDITED_RE.sub("", body, count=1).strip()
+
+        if rec.get("direction") == "out":
+            sender = "You"          # R4: structured direction flag
+        else:
+            sender = rec.get("author") or "unknown"
+
+        rows.append(ParsedRow(
+            kind=kind,
+            sender=sender,
+            ts=ts_text or last_ts,
+            edited=edited,
+            body=body,
+            attachments=stubs,
+            native_id=wa_id,
+        ))
+        if ts_text:
+            last_ts = ts_text
+    return rows
+
+
 def parse_message_pane(text: str) -> list[ParsedRow]:
-    """Parse the open chat's message pane from page text.
+    """Parse the open chat's message pane from page text (LEGACY
+    fallback — the structured ``rows_from_bubble_records`` walk is the
+    primary path since the 2026-12-17 robustness slice; R9 keeps this
+    parser for empty/churn walk results and deploy skew).
 
     Commit-on-ts grammar (live-verified 2026-12-16, memogarden#32
     whole-page probe): each bubble streams as [author-name, author-phone,
@@ -270,11 +440,19 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
     A document card (FILENAME line directly before an ATTACH_META line)
     commits in place — lines after the meta (captions, follow-up texts)
     belong to the NEXT row, which lands on the same ts (the #32 quotation
-    card and its follow-up text are two rows on one 11:44). Date
-    dividers neither open nor close anything — the pre-#32 reset on
-    DATE_RE dropped every post-divider bubble (the lost quotation card).
-    The trailing buffer after the last ts (in practice the compose box)
-    is discarded, never flushed.
+    card and its follow-up text are two rows on one 11:44).
+
+    Robustness slice (R1–R3, 2026-12-17): buffers now ALSO close on
+    structural boundaries — an author block anywhere in the stream (R3,
+    guarded by the strict leading-plus phone shape), a system line (R1,
+    phrase-list detection — system rows become their own ``kind=system``
+    rows, with a held actor line consumed as the actor), a day divider,
+    and the e2e banner. Such ts-less commits take the NEIGHBORHOOD ts
+    (last-seen ts; R2) and may carry ``ts=None`` at the window head. The
+    trailing buffer after the last structural boundary (the compose box)
+    is still discarded, never flushed. Text-land limits remain: media
+    bubbles are invisible (R5 needs the structured path), own direction
+    stays ``unknown`` (R4), emoji stay lost (R6).
     """
     lines = [ln for ln in (l.rstrip() for l in text.splitlines())]
     rows: list[ParsedRow] = []
@@ -284,6 +462,7 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
     pending_quote: str | None = None
     in_quote = False
     started = False              # first divider/ts seen — pane header is over
+    last_ts: str | None = None   # R2 neighborhood: last-seen ts in the stream
 
     def _commit(row: ParsedRow, ts: str | None) -> None:
         """Commit a buffered bubble when it carries content; ts-only or
@@ -302,35 +481,56 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
             buf_last = held
         held = None
 
-    for ln in lines:
+    i = 0
+    n = len(lines)
+    while i < n:
+        ln = lines[i]
         stripped = ln.strip()
         if not stripped:
+            i += 1
             continue
+        nxt = lines[i + 1].strip() if i + 1 < n else ""
 
         if DATE_RE.match(stripped):
-            # divider: neither opens nor closes a message (#32) — skip;
-            # drop a held author line (a pane header can sit right before
-            # a divider in multi-section captures)
+            # divider: v1 skipped it (#32); R2 upgrades it to a structural
+            # commit boundary — a ts-less buffer closes here with the
+            # neighborhood ts. A held line still drops (a pane header can
+            # sit right before a divider in multi-section captures).
             started = True
             held = None
+            _commit(buf, last_ts)
+            buf = ParsedRow()
+            buf_last = None
             pending_quote = None
+            i += 1
             continue
 
         if NOISE_RE.match(stripped):
+            i += 1
             continue
 
         if stripped.startswith(BANNER_PREFIXES):
-            continue  # e2e banner lines are pane chrome, never body
+            # e2e banner lines are pane chrome, never body (v1 kept) —
+            # but they render as their own notification row between
+            # messages, so they CLOSE a ts-less buffer (R2).
+            _commit(buf, last_ts)
+            buf = ParsedRow()
+            buf_last = None
+            pending_quote = None
+            i += 1
+            continue
 
         if in_quote:
             if stripped == '"':
                 in_quote = False
             else:
                 buf.quote = (buf.quote + "\n" + stripped) if buf.quote else stripped
+            i += 1
             continue
 
         if TS_RE.match(stripped):
             started = True
+            last_ts = stripped
             # the ts CLOSES the buffered message (sent_at = closing ts,
             # #32); first stamp rows committed mid-bubble (cards,
             # tombstones, reactions) with this same ts
@@ -342,11 +542,18 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
             buf = ParsedRow()
             buf_last = None
             pending_quote = None
+            i += 1
             continue
 
         if not started:
             # pane-header chrome before the first divider (chat name,
             # participants, "Click here…") — never message content
+            i += 1
+            continue
+
+        if stripped in CTA_LINES:
+            # action-link/button chrome (probe 2026-12-17) — dropped
+            i += 1
             continue
 
         m = SENDER_COLON_RE.match(stripped)
@@ -354,8 +561,10 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
             if held is not None:
                 buf.sender = held  # group shape: "<name>", ":", body
                 held = None
+                i += 1
                 continue
             if buf.sender is not None and not buf.body:
+                i += 1
                 continue  # author-header ":" after a consumed name+phone
 
         m = TOMBSTONE_RE.match(stripped)
@@ -367,6 +576,7 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
             _commit(buf, None)
             buf = ParsedRow(kind="tombstone", body=stripped)
             buf_last = stripped
+            i += 1
             continue
 
         m = ATTACH_META_RE.match(stripped)
@@ -387,6 +597,7 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
                 _commit(buf, None)
                 buf = ParsedRow()
                 buf_last = None
+                i += 1
                 continue
             # a meta line without a filename before it is plain text —
             # falls through to the body handling
@@ -400,6 +611,7 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
             buf.kind = "file"
             buf.attachments.append(
                 {"filename": m.group(1), "pages": int(m.group(2))})
+            i += 1
             continue
 
         m = REACTED_RE.match(stripped)
@@ -413,6 +625,7 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
             buf_last = None
             pending_quote = m.group(1)
             in_quote = False
+            i += 1
             continue
 
         if stripped == '"':
@@ -421,11 +634,13 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
                 in_quote = True
                 if buf.quote is None:
                     buf.quote = ""
+            i += 1
             continue
 
         m = REPLY_ARROW_RE.match(stripped)
         if m and buf.quote is None:
             buf.quote = m.group(1)
+            i += 1
             continue
 
         # F4: WhatsApp "Edited<time>" markers lead edited bodies — flag
@@ -435,6 +650,7 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
             buf.edited = True
             stripped = EDITED_RE.sub("", stripped, count=1).strip()
             if not stripped:
+                i += 1
                 continue
 
         if buf.kind == "text" and not buf.body and not buf.attachments \
@@ -443,6 +659,54 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
             # dump) — dropping it keeps an author-only header buffer
             # committing empty (the ts that closes the header opens
             # nothing)
+            i += 1
+            continue
+
+        if is_system_text(stripped):
+            # R1: system rows never merge into user bubbles. The held
+            # line (if any) is this row's ACTOR — "~Dias Chris" precedes
+            # " joined from the community. …" on the next line, and the
+            # actor flips between ~Name and +Phone forms across scans.
+            started = True
+            if held is not None:
+                actor = held
+                held = None
+                buf = ParsedRow(kind="system")
+                buf.body = actor + "\n" + stripped
+                buf_last = stripped
+            elif buf.kind == "system":
+                buf.body += "\n" + stripped
+                buf_last = stripped
+            else:
+                # interrupted content commits with the neighborhood ts
+                _flush_held()
+                _commit(buf, last_ts)
+                buf = ParsedRow(kind="system")
+                buf.body = stripped
+                buf_last = stripped
+            i += 1
+            continue
+
+        if (started and held is None and buf.sender is None
+                and pending_quote is None
+                and (buf.body or buf.attachments or buf.kind != "text")
+                and len(stripped) <= 60
+                and (STRICT_PHONE_RE.match(nxt) or SENDER_COLON_RE.match(nxt))):
+            # R2/R3: an author block ANYWHERE in the stream starts a new
+            # row — the buffered content closes with the neighborhood ts
+            # (the ts-less commit the pre-slice parser lacked). The
+            # author line(s) are chrome (R3) and are consumed: name here,
+            # phone line skipped when it follows. Guarded by the STRICT
+            # leading-plus phone shape so body text like "(96941936)"
+            # cannot masquerade as an author block.
+            _commit(buf, last_ts)
+            buf = ParsedRow()
+            buf_last = None
+            pending_quote = None
+            buf.sender = stripped
+            if nxt and STRICT_PHONE_RE.match(nxt):
+                i += 1  # consume the phone line as chrome
+            i += 1
             continue
 
         # author block (new order: name, phone, … precede the body): hold
@@ -452,8 +716,10 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
                 and buf.quote is None and buf.kind == "text":
             if stripped == "You":
                 buf.sender = "You"  # own-message author marker
+                i += 1
                 continue
             held = stripped
+            i += 1
             continue
 
         if held is not None and not buf.body:
@@ -465,6 +731,24 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
             if SENDER_COLON_RE.match(stripped) or PHONE_RE.match(stripped):
                 buf.sender = held
                 held = None
+                i += 1
+                continue
+            if (STRICT_PHONE_RE.match(nxt) or SENDER_COLON_RE.match(nxt)) \
+                    and len(stripped) <= 60:
+                # R2/R3: the held line was the PREVIOUS row's body head
+                # and THIS line + the next form an author block — commit
+                # the held row (neighborhood ts) and open the author's
+                # row with the chrome consumed
+                buf.body = held
+                buf_last = held
+                held = None
+                _commit(buf, last_ts)
+                buf = ParsedRow()
+                buf_last = None
+                buf.sender = stripped
+                if nxt and STRICT_PHONE_RE.match(nxt):
+                    i += 1  # consume the phone line as chrome
+                i += 1
                 continue
             _flush_held()
             # fall through: this line continues the body
@@ -480,9 +764,11 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
         else:
             buf.body = stripped
         buf_last = stripped
+        i += 1
 
-    # trailing buffer (after the last ts — the compose box) is DISCARDED
-    # (#32 pin); rows still missing a ts belong to that trailing region
-    # too (mid-bubble commits never got stamped) — drop them so every
-    # emitted row carries a ts by construction.
-    return [r for r in rows if r.ts is not None]
+    # The trailing buffer (after the last structural boundary — in
+    # practice the compose box) is DISCARDED: it never hit a commit
+    # point. Committed rows MAY carry ts=None now (R2): a ts-less
+    # structural commit at the window head, before any ts was seen, is a
+    # real row whose sent_at falls back to the capture date.
+    return rows

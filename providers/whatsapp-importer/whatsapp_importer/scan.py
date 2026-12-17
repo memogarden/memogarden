@@ -31,12 +31,22 @@ from pathlib import Path
 
 from memogarden_sessions.bridge_agent import BridgeAgent, BridgeError
 
+# Structured bubble-record walk (robustness slice 2026-12-17, R9 chain +
+# fallback): the sessions checkout must carry ``bubble_records`` — when
+# it doesn't (deploy skew, bare test env) the legacy text parser below
+# stays the only path, exactly as before this slice.
+try:
+    from memogarden_sessions.bubble_records import collect_bubble_records
+except ImportError:  # pragma: no cover - deploy-skew guard
+    collect_bubble_records = None
+
 from .parse import (
     CHAT_FILTERS,
     CHAT_NAME_CLASS_SIG,
     ChatEntry,
     chat_rows_from_snapshot,
     parse_chat_list,
+    rows_from_bubble_records,
 )
 from .staging import (
     StagingMessage,
@@ -104,6 +114,27 @@ def _fuzzy_pattern(name_n: str) -> "re.Pattern[str] | None":
     if len(skeleton) < 4:
         return None
     return re.compile("[^\\n]{0,3}".join(re.escape(ch) for ch in skeleton))
+
+
+def _pane_header_idx(text: str, name_n: str) -> int:
+    """The pane header renders the chat name as its OWN line, after the
+    chat list. Pane rows may ALSO carry the name — a "created group"
+    system row quotes it INSIDE a longer line ('~Irene created group
+    "G".', live 2026-12-17 fixture catch) — so the v1 bare rfind lands
+    MID-PANE on such windows and silently drops everything above it.
+    The header is the last WHOLE-LINE occurrence; -1 when no whole-line
+    form exists (the caller's fuzzy skeleton fallback follows, and a
+    pane that never shows the header stays a skip-and-retry)."""
+    needle = "\n" + name_n + "\n"
+    idx = text.rfind(needle)
+    if idx >= 0:
+        return idx + 1
+    if text.startswith(name_n + "\n") or text == name_n:
+        return 0
+    idx = text.rfind("\n" + name_n)
+    if idx >= 0 and idx + 1 + len(name_n) == len(text):
+        return idx + 1  # header is the final line (empty pane)
+    return -1
 
 
 def dom_state(agent: BridgeAgent, session: str, tab: int) -> str:
@@ -428,6 +459,7 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     name_n = _norm(chat_name)
     fpat = _fuzzy_pattern(name_n)  # emoji-image fallback (header shows only
     text = None                    # the name's text characters)
+    raw_text = None                # un-normalized page text (FE0F intact)
     prev = None
     for _ in range(8):
         time.sleep(1)
@@ -438,6 +470,7 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
                                           and fpat.search(candidate_n))
         if named and candidate_n == prev:
             text = candidate_n
+            raw_text = candidate
             break
         prev = candidate_n
     if text is None:
@@ -456,8 +489,8 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
     # wearing message shapes). When the header never names the clicked
     # chat, the pane is stale/foreign/still-loading — parse nothing:
     # visible failure beats silent misattribution; the next tick retries.
-    header_idx = text.rfind(name_n)
-    if header_idx <= 0:
+    header_idx = _pane_header_idx(text, name_n)
+    if header_idx < 0:
         # emoji-as-image fallback (live 2026-12-10): the header may render
         # only the name's text characters — match the character skeleton
         pat = _fuzzy_pattern(name_n)
@@ -474,7 +507,49 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
         logger.info("pane header matched fuzzily for %r (emoji-image name)",
                     chat_name)
     text = text[header_idx:]
-    rows = parse_message_pane(text)
+    # RAW pane slice for the structured walk (bodies must keep FE0F etc.;
+    # the normalized slice stays the legacy parser's input — byte-for-byte
+    # as before this slice). Anchored on the same whole-line header rule
+    # with the fuzzy skeleton fallback.
+    raw_pane = None
+    if raw_text is not None:
+        raw_idx = _pane_header_idx(raw_text, name_n)
+        if raw_idx < 0:
+            rpat = _fuzzy_pattern(name_n)
+            rlast = None
+            if rpat is not None:
+                for mo in rpat.finditer(raw_text):
+                    rlast = mo
+            raw_idx = rlast.start() if rlast is not None else -1
+        if raw_idx >= 0:
+            raw_pane = raw_text[raw_idx:]
+
+    # Structured walk first (R9 chain + fallback): per-row records carry
+    # the system flag, direction, author block, media nodes and emoji
+    # alts the text dump provably loses (probe 2026-12-17). Legacy
+    # fallback fires on walk absence (deploy skew), bridge failure,
+    # unmounted rows, or unanchorable heads (empty/churn).
+    rows = None
+    chat_type = None
+    if collect_bubble_records is not None and raw_pane:
+        try:
+            env = collect_bubble_records(agent, session, tab,
+                                         pane_text=raw_pane)
+        except (BridgeError, AttributeError) as e:
+            logger.warning("bubble-record walk failed for %r: %s — legacy "
+                           "fallback", chat_name, e)
+            env = None
+        if env and env.get("ok") and env.get("records"):
+            rows = rows_from_bubble_records(env)
+            chat_type = env.get("chat_type") or None
+            logger.info("structured walk: %d record(s) for %r (chat_type=%s)",
+                        len(rows), chat_name, chat_type)
+        elif env is not None:
+            logger.info("structured walk empty for %r (%s) — legacy fallback",
+                        chat_name, env.get("reason"))
+    if rows is None:
+        rows = parse_message_pane(text)
+    scan_chat.last_chat_type = chat_type
     out: list[StagingMessage] = []
     for r in rows:
         if not staging_eligible(r):
@@ -484,8 +559,12 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
         m = StagingMessage(
             chat_jid=chat_name,  # v1 identity: display name; v2: real JID
             chat_name=chat_name,
-            chat_type="direct",  # v1 default; group detection rides sender rows in v2
-            native_id=None,  # v1: data-id unreachable until sessions#2 (now live!)
+            # R8: the walk's header-subline probe decides group-ness;
+            # legacy fallback keeps the v1 default
+            chat_type=chat_type or "direct",
+            # data-id is live again (probe 2026-12-17) — structured rows
+            # carry it; text-land rows stay null
+            native_id=r.native_id,
             sender_jid=None,
             sender_name=r.sender or "",
             ts=r.ts,
@@ -494,7 +573,8 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
             body=r.body,
             tombstone_of=r.tombstone_of,
             quote_preview=r.quote,
-            attachments=r.attachments,  # ATTACH_RE stubs (filename, pages) — dropped before staging until 2026-12-02; Message facts + File↔Message linking key on these
+            attachments=r.attachments,  # ATTACH_RE stubs (filename, pages) / structured media stubs — Message facts + File↔Message linking key on these
+            system_ts=r.system_ts,  # R7: the row's OWN ts for the dedup key
         )
         m.compute_hash()
         out.append(m)
@@ -514,6 +594,7 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
 
 scan_chat.real_clicks = False  # --real-clicks flips this in scan()
 scan_chat.last_pane = None  # per-tick pane dedup (reset in scan())
+scan_chat.last_chat_type = None  # R8: the walk's chat_type per chat (reset in scan())
 
 
 def _manifest_state(session: str) -> str | None:
@@ -949,6 +1030,7 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
             drains = None if positional_slice else []
 
         messages: list[StagingMessage] = []
+        chat_types: dict[str, str] = {}  # R8: walk chat_type per scanned chat
         scanned_at = dt.datetime.now(dt.UTC).isoformat()
         # #32 D4 (ruling 2026-12-16): make selector death visible. Per-chat
         # 0-row passes are normal (most chats hold no docs) — only a
@@ -961,6 +1043,7 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
             refs = _row_refs(agent, session, tab) if positional_slice else {}
             scan_chat.real_clicks = real_clicks
             scan_chat.last_pane = None  # per-tick pane dedup
+            scan_chat.last_chat_type = None  # R8 per-chat walk result
             if chat:
                 target: list = [chat]
             elif positional_slice:
@@ -1016,6 +1099,9 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
                                    name)
                     msgs, ok = [], False
                 messages.extend(msgs)
+                ct = getattr(scan_chat, "last_chat_type", None)
+                if ct:
+                    chat_types[name] = ct
                 if download_attachments and msgs:
                     # the pass ran for this chat (download_chat_attachments
                     # resets last_matched at entry, so a pass that died on
@@ -1048,6 +1134,13 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
                     "download pass matched 0 attachment rows across %d "
                     "scanned chats — selector chain dead? (DOM drift; "
                     "--dl-selector overrides)", dl_passes)
+        # R8: the staged chat entities carry the walk's chat_type (a
+        # ConversationLog upserted "direct" self-corrects to "group" on
+        # the first post-deploy drain of that chat)
+        for c in staged_chats or []:
+            ct = chat_types.get(c.get("chat_jid"))
+            if ct:
+                c["chat_type"] = ct
         return write_staging(staging_dir, messages, scanned_at,
                              chats=staged_chats, drains=drains)
     finally:

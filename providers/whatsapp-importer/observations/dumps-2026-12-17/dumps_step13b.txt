@@ -1,0 +1,39 @@
+===== hdr [data-testid="chat-subtitle"] =====
+[]
+
+===== hdr [data-testid="conversation-info-header"] span =====
+[
+ {
+  "tag": "span",
+  "text": "Weng Keong Tay",
+  "attrs": {
+   "data-testid": "conversation-info-header-chat-title",
+   "dir": "auto"
+  }
+ }
+]
+
+===== hdr [data-testid="conversation-info-header"] div[dir] =====
+[]
+
+===== hdr header span[dir="auto"] =====
+[
+ {
+  "tag": "span",
+  "text": "Weng Keong Tay",
+  "attrs": {
+   "data-testid": "conversation-info-header-chat-title",
+   "dir": "auto"
+  }
+ }
+]
+
+===== group chat-subtitle =====
+{
+ "tag": "div",
+ "text": "2027 Nursery - Gentleness",
+ "attrs": {
+  "data-testid": "chat-subtitle"
+ }
+}
+

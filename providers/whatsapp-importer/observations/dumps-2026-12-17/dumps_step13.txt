@@ -1,0 +1,63 @@
+===== card [data-testid="community-message-card-heading"] =====
+[
+ {
+  "tag": "h3",
+  "text": "~Irene\n added you to a group in the community: \n2027 Nursery - Gentleness",
+  "attrs": {
+   "data-testid": "community-message-card-heading"
+  },
+  "html": "<h3 data-testid=\"community-message-card-heading\"><span class=\"x140p0ai x1gufx9m x1s928wv xhkezso x1gmr53x x1cpjm7i x1fgarty x1943h6x x193iq5w xeuugli x13faqbe x1vvkbs x1lliihq x1fj9vlw x14ug900 x1hx0egp x1f6kntn xjb2p0i x1s688f x1xwy06 x8r4c90 x1ic7a3i x12xpedu\" style=\"--x-fontSize: 14px; --x-lineHeight: 9.9531px; --x-8dd7yt: -0.0137em; --x-hxtmnb: 0.0137em;\"><div class=\"x1c4vz4f x3nfvp2 xuce83p x1bft6iq x1i7k8ik xq9mrsl x6s0dn4\"><div class=\"x78zum5\"><span role=\"link\" dir=\"auto\" class=\"x1rg5ohu x1ypdohk xt0b8zv xnpuxes\" style=\"min-height: 0px;\">~Irene</span></div></div> added you to a group in the community: <div class=\"x1c4vz4f x3nfvp2 xuce83p x1bft6iq x1i7k8ik xq9mrsl x6s0dn4\"><div class=\"x78zum5\"><span role=\"link\" dir=\"auto\" class=\"x1rg5ohu x1ypdohk xt0b8zv xnpuxes\" style=\"min-height: 0px;\">2027 Nursery - Gentleness</span></div></div></span></h3>"
+ }
+]
+
+===== card [data-testid="subtype-subgroup_admin_triggered_invite_auto_add"] =====
+[]
+
+===== card span[role='link'] =====
+[
+ {
+  "tag": "span",
+  "text": "~Irene",
+  "attrs": {
+   "role": "link"
+  },
+  "html": "<span role=\"link\" dir=\"auto\" class=\"x1rg5ohu x1ypdohk xt0b8zv xnpuxes\" style=\"min-height: 0px;\">~Irene</span>"
+ },
+ {
+  "tag": "span",
+  "text": "2027 Nursery - Gentleness",
+  "attrs": {
+   "role": "link"
+  },
+  "html": "<span role=\"link\" dir=\"auto\" class=\"x1rg5ohu x1ypdohk xt0b8zv xnpuxes\" style=\"min-height: 0px;\">2027 Nursery - Gentleness</span>"
+ }
+]
+
+===== card [data-testid="system-notification-cta-text"] =====
+[]
+
+===== direct rows =====
+[
+ {
+  "attrs": {
+   "data-testid": "conv-msg-3EB0BC1D3A8FF35CA45ACE",
+   "data-id": "3EB0BC1D3A8FF35CA45ACE"
+  },
+  "text": "Hi Jun Siang, I just received my new corporate card as the current card will expire in Oct. Will need to update card details for our Railway subscription.\n09:46"
+ },
+ {
+  "attrs": {
+   "data-testid": "conv-msg-AC95ABE314180356056BF1DD025E6780",
+   "data-id": "AC95ABE314180356056BF1DD025E6780"
+  },
+  "text": "Weng Keong Tay\nHi Jun Siang, I just received my new corporate card as the current card will expire in Oct. Will need to update card details for our Railway subscription.\nOkay noted, I'll look for you "
+ },
+ {
+  "attrs": {
+   "data-testid": "conv-msg-3A889B0421B20FE02018",
+   "data-id": "3A889B0421B20FE02018"
+  },
+  "text": "Morning Jun Siang. The Mac Studio on your table has been tagged. For info pls.\n10:48"
+ }
+]
+
