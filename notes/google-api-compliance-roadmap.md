@@ -1,6 +1,6 @@
 # Google API compliance — roadmap notes
 
-Operator directives (2026-12-17, roadmap note): three rulings on how
+Operator directives (2026-12-17, roadmap note): four rulings on how
 MemoGarden positions itself against Google's developer regime as the
 Workspace AI Tools Addendum takes effect. They set direction only —
 implementation design is deliberately not done here.
@@ -70,10 +70,48 @@ Implication, in the operator's words: users must **BYOD** — bring
 their own device — since processing on any device owned by MemoGarden
 becomes a data liability.
 
+## Ruling 4 — Agents reach Google Workspace via MemoGarden only (operator ruling, 2026-12-17)
+
+Chosen option, verbatim: **"via Memogarden only"**. AI agents never call
+Google for Workspace data themselves: no scoped REST scripts, and no
+Google MCP or CLI for agents. The REST importers (`gmail-importer`,
+`gcal-importer`) run only from the timer-driven provider runtime, and
+provider-run triggers are to be closed to agent keys (not built yet).
+
+This supersedes, for Google Workspace data, the 2026-10-27 interim
+fallback ("a scoped script") in the operator's system-info inventory
+(`~/sysinfo/GOOGLE-API-CLIENTS.md`, "Agent access policy"). Effective
+from the Addendum date, 2027-02-01.
+
+Enabling requirement, in the operator's words: **"By 1 Feb deadline we
+must have near-realtime sync with providers (within 30s)"** —
+near-real-time provider sync within 30 s by 2027-02-01. Status: NOT met
+today — the importers run on an hourly timer (`memogarden-ingest.timer`);
+direction not yet decided (fast polling vs Google push notifications).
+Tracked in this note only (operator's choice 2026-12-17: no separate
+issue).
+
+## Sequencing for #33 — guard first, then build (operator ruling, 2026-12-17)
+
+The operator chose to build the guard as its own slice, later:
+
+1. **Guard slice (step 1, its own session — not built yet):** make it
+   impossible for a newly linked mailbox or calendar to start an API
+   backfill; existing accounts untouched. Mechanism to be specced when
+   the slice is scheduled (candidate: new links start from link time
+   instead of walking history).
+2. **Takeout lane:** MBOX with attachment binaries and an iCalendar
+   importer, with a simple acquisition-channel marker for cross-lane
+   dedup, to be folded into the origin-tracing schema (Ruling 2's
+   deferred discussion) later.
+
 ## Related
 
 - memogarden/memogarden#33 — Takeout-only backfill gap (Ruling 1's
-  work item).
+  work item; sequencing recorded in the issue, 2026-12-17).
+- `~/sysinfo/GOOGLE-API-CLIENTS.md` ("Agent access policy") — Ruling 4
+  supersedes its 2026-10-27 "scoped script" fallback for Google
+  Workspace data from 2027-02-01.
 - `providers/mbox-importer/` (Takeout MBOX lane, local-only),
   `providers/gmail-importer/`, `providers/gcal-importer/` (API lanes,
   incremental).
