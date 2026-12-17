@@ -265,6 +265,12 @@ billy's starting posture too (0.24s pages, §5).
   the pattern, extract appkit to a shared package/route so ports become
   configuration (entity types, fact filters, ref key, projection) — the
   client-platform spec's P14 shape.
+  **Ruling (operator, 2026-12-17):** R2 stands — billy's delta + retire
+  port is IN-PLACE (`billy-delta-retire-spec.md`, this directory); the
+  shared-appkit consolidation is deferred to a deliberate later
+  refactor, not triggered by app count alone. The tada sync
+  investigation's convergence recommendation remains the design target
+  when that refactor is called.
 - **Parallel paging.** Explicitly OUT of the pattern (P-b): sequential
   is the correctness posture (stable chunk boundaries against a shifting
   offset window; the server has no snapshot isolation). If deep
