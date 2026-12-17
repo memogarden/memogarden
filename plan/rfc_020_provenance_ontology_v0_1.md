@@ -142,7 +142,9 @@ Status today: nothing implements it — revoking an account only parks it in `ne
 
 ### 13. Reading in this ontology's vocabulary (provisional — proposed, not ruled)
 
-A proposed mapping of §12's scope onto §6's claim vocabulary, offered for ratification. **This mapping is a proposal by the agent recording it, not an operator ruling — the operator ruled only §12.**
+provisional(2026-12-17): the vocabulary mapping below is proposed, not ruled.
+
+A proposed mapping of §12's scope onto §6's claim vocabulary. **This mapping is a proposal by the agent recording it, not an operator ruling — the operator ruled only §12.**
 
 - A **provenance root** ≈ an item whose claim is *faithful record* (or bare *custody*) of content acquired from the source — Email facts, attachment File facts, calendar event records — where the acquisition path is the assertion.
 - A **derived artifact** ≈ everything downstream — *subjective derivations* (§6), engine outputs (Document facts), belief-layer Artifacts and entities, extracted facts, notes, classifications.
