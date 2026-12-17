@@ -127,6 +127,15 @@ other sync-state chip and shows applied/total, self-clearing in
 Billy: adapt the Topbar sync chip
 (`packages/web/src/components/Topbar.tsx:236–276`,
 `data-testid="sync-status-chip"` at `:268`) (spec P4).
+**Copy ruling (operator, 2026-12-17):** user-facing chip copy is
+DE-JARGONIZED — `syncing … (40/193)`, never "hydrating 40/193 pages"
+(jargon scares casual users; recorded in the sysinfo
+visual-interaction-guide §4 with the Settings-gated debug-surface
+direction). Ports ship plain copy from day one; the tada chip
+(`hydrating 211 days · 1000/11393`) is pre-ruling and should get the
+same treatment at the next touch. Technical detail (pages, entity
+types, phase names) belongs in a Settings-gated debug surface, not the
+chip.
 
 **P-g. Transport: timeout + bounded transient-only retry; page cap 100.**
 Every page fetch: `AbortSignal.timeout(15s)` + up to 3 retries
