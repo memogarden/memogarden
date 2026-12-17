@@ -140,6 +140,83 @@ assemble structurally and skip the stream.
    re-parked (manifest verified `dehydrated`). Both awt claims
    heartbeated during the work.
 
+## ADDENDUM — live-verification findings (2026-12-17, post-merge tick)
+
+The targeted tick ran the merged code end-to-end but produced a
+DEGRADED bundle (`scan-2026-12-17T095547.097766+0000.json`: 7 junk
+messages under Luca's jid, senders empty, chat_type direct). Root
+causes — **both environmental, both now guarded**:
+
+1. **The pane never opened.** The manual `--chat` tick used this
+   report's original command, which LACKED `--real-clicks`. A synthetic
+   click returns `ok:True` but cannot activate a WhatsApp row
+   (sessions#28), so the pane never rendered; the chat list alone
+   "named" the chat, the whole-line header rule found the name in its
+   LIST ROW, and the slice became the LIST TAIL — neighbor chats'
+   previews parsed as messages wearing the clicked chat's jid (the
+   pre-slice 12-01 mis-scrape shape). The bundle's bodies are list
+   previews ('KN\nKelvin Ng', 'This message was deleted\nPin Yang Lee',
+   'Photo"\nTeresa Chee', …).
+2. **The walk was absent at tick time.** The systemd unit's PYTHONPATH
+   points at the PRIMARY sessions checkout, which did not carry
+   `bubble_records` until the sessions merge — `collect_bubble_records`
+   was None and the tick degraded to the legacy parser SILENTLY (the
+   "structured walk: …" line logs at INFO, invisible under systemd's
+   no-logging-config default). The v2-looking fields in the bundle
+   (system/tombstone kinds) are the text-land R1 fixes, not the walk.
+3. **Junk facts minted:** the parent reports the drain succeeded — 7
+   junk Message facts now exist under `Luca - Gentleness 2027`
+   (senders unknown, list-preview bodies). HEAL-LANE: retire them via
+   the sanctioned junk-retire flow (cf. `tools/backfill_retire_junk.py`,
+   the 12-01 precedent) once the corrected tick has re-drained the chat.
+
+### Fixes on the branch (follow-up commit)
+
+- **Pane-open gate** (`scan_chat`): after the click+settle, one
+  `query('[data-testid="conversation-panel-body"]')` — absent pane →
+  skip-and-retry at WARNING, in every mode (gate is a plain
+  BridgeAgent.query, independent of the walk module). A pane body with
+  ZERO conv-msg rows (walk `ok=False "no conv-msg rows mounted"`) also
+  skips — never parse chrome.
+- **Visibility:** walk-unavailable (skew) logs at WARNING once per
+  tick; the legacy-fallback reasons stay INFO (correct-path noise).
+  `--chat` help now states the `--real-clicks` requirement.
+- **Legacy hardening found by the fixture:** date dividers (and
+  banner/system/author-block boundaries) now reset `in_quote` — an
+  unclosed quote used to swallow the rest of the window into quote
+  fields (pre-existing v1 wart, exposed by the fixture).
+- **Fixture 2** (`tests/fixtures/listtail_window_20261217_redacted.json`,
+  REDACTED shape-twin of the live bundle): pins (a) the gate — the
+  list-tail window stages NOTHING with the walk present AND absent;
+  (b) the belt — walk zero-rows skips with the pane gate passed;
+  (c) characterization — the same text through the legacy parser
+  reproduces the bundle's exact 7 junk shapes (kinds system/text/text/
+  file/tombstone/text/text, all senders empty), documenting what a
+  gate regression would mint.
+
+Per-gap verdicts on the reported hypotheses: pre-plain-text absence on
+quote/deleted/photo rows is by-design and load-bearing NOWHERE in the
+walk (bodies come from the pane stream; only `sent_at_full` uses it) —
+not a cause; head-anchor slicing is window-generic (it anchors whatever
+is mounted) — not a cause; the chat-subtitle race did not occur (the
+pane was CLOSED, so `chat_type: "direct"` was the walk-absent default,
+not a stale subtitle read); the window difference was the pane never
+opening, not a scroll-position delta.
+
+### CORRECTED targeted-tick command (replaces deploy step 3 below)
+
+```bash
+cd ~/memogarden/providers/whatsapp-importer
+PYTHONPATH=".:$HOME/memogarden/memogarden-sessions" \
+  ~/memogarden/memogarden-api/.venv/bin/python -m whatsapp_importer.scan \
+  --chat "Luca - Gentleness 2027" --session whatsapp --real-clicks
+```
+
+`--real-clicks` is REQUIRED (the hourly unit runs it; without it the
+new pane gate skip-and-retries every chat — visible as `pane never
+opened … skipping chat this tick` warnings). Suites after the fixes:
+importer `166 passed in 0.93s`, sessions `87 passed in 4.57s`.
+
 ## Expected post-merge deploy steps (parent-gated; NOT executed here)
 
 1. Merge `feat/wa-bubble-records` → `main` (memogarden-sessions) and
