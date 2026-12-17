@@ -1149,8 +1149,19 @@ curl -X POST http://localhost:8080/mg \
 | `filters` | object | No | `_type` narrows the entity type. Any other key is a **data-field equality** filter (#27): plain or dotted keys address `entity.data` (dotted segments become nested JSON paths), composable with `_type` and each other. Filtering runs in the WHERE clause — before pagination, and the count shares the predicate. |
 | `start_index` | integer | No | Pagination start index (default: 0) |
 | `count` | integer | No | Max results per page (default: 20, max 100) |
+| `since_seq` | integer | No | Delta-walk sync cursor (P4 slice C). Restricts results to uuids `core.change_log` touched after this seq, composing with all filters/visibility/pagination; the response then also carries `vanished` + `next_seq` (below). Omit for a legacy full query. |
 
 Superseded entities are excluded by default (`superseded_by IS NULL`).
+
+**Delta pulls** (request carried `since_seq`) add two fields to the
+response — `results` are the changed **live** rows; `vanished` lists
+prefixed uuids in the change range whose current row is **not live**
+(superseded or hard-deleted), scoped to the query's filters — the
+client's drop list (upsert results, drop vanished → converge);
+`next_seq` is `core.change_log` `MAX(seq)` at query time (0 for an empty
+feed) — stamp it as the next pull's cursor. An empty range answers from
+the watermark alone (fast path). Legacy pulls (no `since_seq`) omit both
+fields entirely.
 
 **Response:**
 ```json
@@ -1186,6 +1197,14 @@ curl -X POST http://localhost:8080/mg \
 ```
 
 Superseded facts are excluded by default (`superseded_by IS NULL`).
+
+Each returned fact row also carries `relations`: the fact's
+`system_relation` edges as `[{relation_type, target}, …]` — one batched
+query per page over `idx_sysrel_source` (P4 slice C F fold-in); `[]`
+when the fact has no edges. Targets are prefixed per their
+`target_type` (`item` → `soil_`, `entity` → `core_`). The same delta
+pull semantics as entity queries apply to fact queries (`since_seq` →
+`vanished` + `next_seq`, cursor over `soil.change_log`).
 
 ---
 
