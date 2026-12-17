@@ -8,25 +8,50 @@ to reads; the new `cfut_` user tokens; even the Global API Key in both
 X-Auth-Key and Bearer form). The dashboard's rule editor is the manual
 alternative — but the deployed worker (below) made it unnecessary.
 
-**Deployed**: account worker `mg-host-consolidation-redirect`
-(version `51ca64c6-b392-438f-944d-b6835792a97b`, 2026-12-16 — adds billy),
-routes:
+**Access era closed 2026-12-17**: all 4 CF Access apps deleted (missy ×3
++ operator; account apps 4→0); tunnel ingress lines for missy/operator
+removed; old origins dead (missy.service retired, :7431 freed; console
+platform surface is /operator on :7400).
+
+**Deployed (v2)**: account worker `mg-host-consolidation-redirect`
+(version `f720d57e-24fc-4ecd-8d71-a2c120e9811f`, 2026-12-17 — missy
+path-mapping + operator hostnames; v1 `51ca64c6-b392-438f-944d-b6835792a97b`
+2026-12-16 added billy and live-verified readly/artilab 301s + sw.js
+bypass REVALIDATED), routes (9):
 - `readly.ngjunsiang.me/*` → 301 `https://mg.ngjunsiang.me{path}{query}`
 - `artilab.ngjunsiang.me/*` → 301 (same)
-- `mg.ngjunsiang.me/apps/{readly,artilab,tada,billy}/sw.js` → origin
-  passthrough with edge-cache bypass (`cf cacheTtl 0` +
+- `missy.ngjunsiang.me/*` → 301
+  `https://mg.ngjunsiang.me/apps/missy{path}{query}` — old missy deep
+  links were ROOT-level (`/log/<uuid>`, `/message/<uuid>`, `/search`;
+  chat messages in the wild link to them), so path-preserving would 404;
+  they map under `/apps/missy/` instead (`/` → `/apps/missy/`). Query
+  always preserved. Defensive: a path already under `/apps/missy`
+  redirects as-is (no double prefix).
+- `operator.ngjunsiang.me/*` → 301 path+query PRESERVING to
+  `https://mg.ngjunsiang.me{path}{query}` (console paths identical;
+  `/console/*` chains to `/operator/*` on the platform)
+- `mg.ngjunsiang.me/apps/{readly,artilab,tada,billy,missy}/sw.js` →
+  origin passthrough with edge-cache bypass (`cf cacheTtl 0` +
   `Cache-Control: no-cache`)
 
-Live-verified 12-16: readly 301 with `?x=1` query preserved; artilab 301;
-sw.js served 200 with `cache-control: no-cache` + `cf-cache-status:
-REVALIDATED` (no 4h HIT); launcher on mg untouched (worker route is
-sw.js-path-scoped). Billy's sw.js bypass landed 2026-12-16 ~14:50 with
-the same REVALIDATED signature (re-verified against readly's headers).
+Live-verified 2026-12-17 (v2, curl -sI at the edge):
+- missy `/` → 301 `/apps/missy/`; `/log/abc` → 301 `/apps/missy/log/abc`;
+  `/message/abc` → 301 `/apps/missy/message/abc`; `/search?q=x` → 301
+  `/apps/missy/search?q=x` (query preserved); `/manifest.webmanifest` →
+  301 `/apps/missy/manifest.webmanifest`
+- operator `/console/triage` → 301 `/console/triage`; `/` → 301 `/`
+  (launcher)
+- `mg/apps/missy/sw.js` → 200 + `cache-control: no-cache` +
+  `cf-cache-status: REVALIDATED` (no 4h HIT)
+- `mg/apps/missy/` → 200; `mg/` → 200 launcher (worker routes scoped to
+  sw.js paths; launcher untouched)
 Rollback: `npx wrangler delete` in
 `~/.local/state/cf-consolidation/worker/` (deploy dir; source below is
 canonical). Note: worker route patterns allow wildcards only at the
 START of the hostname and END of the path — per-app exact sw.js routes,
-not mid-path wildcards.
+not mid-path wildcards. Route changes propagate per-POP over ~1 min
+(v2 deploy: some routes briefly served pre-worker responses before
+converging).
 
 ---
 
@@ -44,10 +69,17 @@ IDB resets per-origin (accepted 12-16).
 ## Deployed worker source (canonical)
 
 ```js
-// mg-host consolidation (12-16 ruling):
+// mg-host consolidation v2 (2026-12-17):
 // 1. readly/artilab old hosts -> 301 to mg (path + query preserved)
-// 2. mg /apps/*/sw.js -> origin passthrough with edge-cache bypass
+// 2. missy old host -> 301 to mg under /apps/missy/ (deep links were
+//    ROOT-level: /log/<uuid>, /message/<uuid>, /search — chat messages
+//    in the wild link to them, so path-preserving would 404)
+// 3. operator old host -> 301 to mg (path + query preserved; console
+//    paths identical, /console/* chains to /operator/* on the platform)
+// 4. mg /apps/*/sw.js -> origin passthrough with edge-cache bypass
 //    (kills the parked "edge caches sw.js 4h" gotcha for all platform apps)
+// Access era closed 2026-12-17: all 4 CF Access apps deleted (account apps 0);
+// tunnel ingress for missy/operator removed; old origins dead.
 // Full rollback: npx wrangler delete (in this directory).
 export default {
   async fetch(request) {
@@ -59,13 +91,20 @@ export default {
       headers.set("Cache-Control", "no-cache");
       return new Response(resp.body, { status: resp.status, headers });
     }
+    if (url.hostname === "missy.ngjunsiang.me") {
+      // Defensive: already-prefixed paths redirect as-is (no double /apps/missy).
+      if (url.pathname === "/apps/missy" || url.pathname.startsWith("/apps/missy/")) {
+        return Response.redirect("https://mg.ngjunsiang.me" + url.pathname + url.search, 301);
+      }
+      return Response.redirect("https://mg.ngjunsiang.me/apps/missy" + url.pathname + url.search, 301);
+    }
     const target = "https://mg.ngjunsiang.me" + url.pathname + url.search;
     return Response.redirect(target, 301);
   },
 };
 ```
 
-wrangler.toml `routes`: the six patterns listed under **Deployed** above
+wrangler.toml `routes`: the nine patterns listed under **Deployed** above
 (wildcards only at hostname start / path end — hence exact per-app sw.js
 routes).
 
