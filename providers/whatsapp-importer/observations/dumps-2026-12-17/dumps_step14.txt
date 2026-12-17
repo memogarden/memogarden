@@ -1,0 +1,90 @@
+===== list rows =====
+[
+ {
+  "text": "Archived\n8"
+ },
+ {
+  "text": "61 CSSB Community\n15:15\n2 unread messages\n61CSSB IPPT Task Force\n2\nHilary\n: \nI'll do a WhatsApp group call. I'll brief the later."
+ },
+ {
+  "text": "禄家回忆\n14:11\nKiah Miao\n: \n我们回到家里了"
+ },
+ {
+  "text": "Pre-Nursery (2026): Goodness 1\n13:48\n~Teacher Jie Ying\n: \nDear Parents, Attached is a letter on arrival and pick-up from 21 December 2026.  Thank you!"
+ },
+ {
+  "text": "ML\nMaomao Lim \n12:44\nat pick up"
+ },
+ {
+  "text": "61 CSSB Community\n11:56\n1 unread message\nS3 Handover\n1\nChristian\n: \n@Hilary Teo shit I forgot to confirm with you.. can help me do a call up 15 Jan st"
+ },
+ {
+  "text": "Blossom Engr\n08:33\nYou reacted  to:\n \n\"\nOk fine.  Next round will be on Mar 2027. Thanks\""
+ },
+ {
+  "text": "Recipes to try\nYesterday\nMaomao\n: \nHow to prepare the lily bulb for cooking"
+ },
+ {
+  "text": "1069_Voyage\nYesterday\nYou\n: \nIf not we may need this one for bathroom"
+ },
+ {
+  "text": "Pre-Nursery (2026): Goodness 1\nYesterday\nLuca - Goodness 2026\n~Teacher Jie Ying\n: \nGreat! Thank you Luca's daddy"
+ },
+ {
+  "text": "Wen Hui Vincent Chee\nYesterday\nYes she told me, and thank you so much for dropping the boxes and the thoughtful notes!"
+ },
+ {
+  "text": "2027 Nursery - Gentleness\nYesterday\nLuca - Gentleness 2027\n~Irene\n: \nThank you for replying."
+ },
+ {
+  "text": "2027 Nursery - Gentleness\nYesterday\nWelcome to the community!"
+ },
+ {
+  "text": "+65 9027 1699\nYesterday\nWhatsApp group invite"
+ },
+ {
+  "text": "Weng Keong Tay\nYesterday\nYou reacted  to:\n \n\"\nMorning Jun Siang. The Mac Studio on your table has been tagged. For info pls.\""
+ },
+ {
+  "text": "Gregory Chee\nTuesday\nThat's great, see you all then"
+ },
+ {
+  "text": "Kiah Suang Chee\nTuesday\nYou reacted  to:\n \n\"\nPhoto\""
+ },
+ {
+  "text": "Teresa Chee\nTuesday\nYou reacted  to:\n \n\"\n好的，我就不客气啦，到时见一起迎接2027年新的开始会更好\""
+ },
+ {
+  "text": "+65 8539 3262\nTuesday\nYou reacted  to:\n \n\"\nInvoice - (IBEC-26-1205).pdf • 1 page\""
+ },
+ {
+  "text": "KN\nKelvin Ng\nTuesday\nThis message was deleted"
+ },
+ {
+  "text": "Pin Yang Lee\nTuesday\nAww man, too bad we'll miss you  have a good break in Msia!"
+ },
+ {
+  "text": "Kiah Niah Chee\nMonday\nYou reacted  to:\n \n\"\nYes. Correct. Thank you so much for offering to help \""
+ }
+]
+
+===== rows with chat-msg-symbol =====
+[
+ "禄家回忆",
+ "Pre-Nursery (2026): Goodness 1",
+ "Recipes to try",
+ "+65 9027 1699",
+ "Weng Keong Tay",
+ "Kiah Suang Chee",
+ "+65 8539 3262",
+ "KN"
+]
+
+===== rows with subgroup-identity =====
+[
+ "61 CSSB Community",
+ "61 CSSB Community",
+ "Pre-Nursery (2026): Goodness 1",
+ "2027 Nursery - Gentleness"
+]
+
