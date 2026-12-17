@@ -51,7 +51,9 @@ incident (2026-11-26-memogarden-docling-documents-ingest.md).
      (phase 4) does NOT auto-file — the existing vacuous corpus is
      backfill_vacuous_ocr.py's job (--dry default, --wet writes).
   8. HTML (2026-12-17): text/html mint, no pdfinfo probe (worker reports
-     pages itself), quarantine reason `not_html`.
+     pages itself), quarantine reason `not_html`. srcdoc iframes are
+     unwrapped pre-conversion (DOCLING_SRCDOC_FLATTEN=0 disables;
+     preprocess marker on the Document fact).
 ```
 
 Scope note on the gate: a File-fact amend (operator scope edit via the
