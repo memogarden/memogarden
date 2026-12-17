@@ -58,6 +58,11 @@ from .staging import (
 
 logger = logging.getLogger(__name__)
 
+# Structural "a message pane is open" signal (live 2026-12-17: the pane
+# body testid exists only when a conversation is open — the list-only
+# census shows no conversation-* testids; probe doc §Pane chrome).
+PANE_BODY_SELECTOR = '[data-testid="conversation-panel-body"]'
+
 SESSIONS_ROOT = Path(
     os.environ.get("MEMOGARDEN_SESSIONS_ROOT")
     or Path.home() / ".local" / "share" / "memogarden" / "sessions"
@@ -475,6 +480,25 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
         prev = candidate_n
     if text is None:
         return [], False  # pane never settled on this chat
+    # Pane-open gate (live finding 2026-12-17, the degraded --chat tick):
+    # the synthetic click returns ok:True but CANNOT open the pane
+    # (sessions#28) — the chat list alone "names" the chat, the slice
+    # lands on the LIST ROW, and neighbor chats' previews parse as
+    # messages wearing the clicked chat's jid (7 junk facts minted
+    # before this gate). The pane body testid is the structural
+    # "a conversation is open" check; absent → nothing to scrape.
+    # Skip-and-retry beats misattribution. FakeAgents/old shells without
+    # the query verb keep the legacy behavior (gate passes).
+    try:
+        gate = agent.query(session, tab, PANE_BODY_SELECTOR, limit=1)
+        if isinstance(gate, dict) and not gate.get("matches"):
+            logger.warning(
+                "pane never opened for %r (no %s after click) — skipping "
+                "chat this tick (synthetic click? pass --real-clicks)",
+                chat_name, PANE_BODY_SELECTOR)
+            return [], False
+    except (BridgeError, AttributeError):
+        pass  # query unavailable — pre-gate behavior
     scan_chat.last_pane = text
     # Slice to the message pane: the content verb returns BOTH panes, and
     # the chat list's preview rows parse as messages (live finding: every
@@ -544,6 +568,15 @@ def scan_chat(agent: BridgeAgent, session: str, tab: int, chat_name: str,
             chat_type = env.get("chat_type") or None
             logger.info("structured walk: %d record(s) for %r (chat_type=%s)",
                         len(rows), chat_name, chat_type)
+        elif env is not None and not env.get("ok") \
+                and env.get("reason") == "no conv-msg rows mounted":
+            # the pane body gate passed but zero message rows mounted
+            # (empty/new chat, or the pane closed mid-tick) — legacy
+            # would only parse chrome; nothing to stage
+            logger.warning(
+                "structured walk found no message rows for %r — skipping "
+                "chat this tick", chat_name)
+            return [], False
         elif env is not None:
             logger.info("structured walk empty for %r (%s) — legacy fallback",
                         chat_name, env.get("reason"))
@@ -1044,6 +1077,17 @@ def scan(session: str, staging_dir: Path, max_chats: int = 50,
             scan_chat.real_clicks = real_clicks
             scan_chat.last_pane = None  # per-tick pane dedup
             scan_chat.last_chat_type = None  # R8 per-chat walk result
+            if collect_bubble_records is None:
+                # live 2026-12-17: the PYTHONPATH skew (sessions branch
+                # not merged) silently degraded every tick to the legacy
+                # parser — make it visible at WARNING (INFO never shows
+                # under systemd's no-logging-config default)
+                logger.warning(
+                    "structured walk unavailable this tick "
+                    "(memogarden_sessions has no bubble_records — sessions "
+                    "branch not merged or PYTHONPATH skew?): legacy text "
+                    "parser only; system rows/author/emoji/chat_type "
+                    "degrade")
             if chat:
                 target: list = [chat]
             elif positional_slice:
@@ -1158,7 +1202,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--max-chats", type=int, default=50)
     ap.add_argument("--chat", default=None,
-                    help="scan only this exact chat display name")
+                    help="scan only this exact chat display name. The "
+                         "pane must actually open: pass --real-clicks "
+                         "too (sessions#28 — a synthetic click returns "
+                         "ok:True but cannot activate a WhatsApp row; "
+                         "the hourly unit runs both flags)")
     ap.add_argument("--discover-chats-only", action="store_true",
                     help="scroll the chat list to stage all chats without "
                          "scraping message panes (fast, zero-popup)")

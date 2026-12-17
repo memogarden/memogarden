@@ -496,8 +496,12 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
             # commit boundary — a ts-less buffer closes here with the
             # neighborhood ts. A held line still drops (a pane header can
             # sit right before a divider in multi-section captures).
+            # Live 2026-12-17 (fixture 2): the divider also BOUNDS a quote
+            # block — v1 left in_quote set, so an unclosed quote swallowed
+            # every following line into quote fields.
             started = True
             held = None
+            in_quote = False
             _commit(buf, last_ts)
             buf = ParsedRow()
             buf_last = None
@@ -513,6 +517,7 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
             # e2e banner lines are pane chrome, never body (v1 kept) —
             # but they render as their own notification row between
             # messages, so they CLOSE a ts-less buffer (R2).
+            in_quote = False
             _commit(buf, last_ts)
             buf = ParsedRow()
             buf_last = None
@@ -668,6 +673,7 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
             # " joined from the community. …" on the next line, and the
             # actor flips between ~Name and +Phone forms across scans.
             started = True
+            in_quote = False
             if held is not None:
                 actor = held
                 held = None
@@ -703,6 +709,7 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
             buf = ParsedRow()
             buf_last = None
             pending_quote = None
+            in_quote = False
             buf.sender = stripped
             if nxt and STRICT_PHONE_RE.match(nxt):
                 i += 1  # consume the phone line as chrome
@@ -745,6 +752,7 @@ def parse_message_pane(text: str) -> list[ParsedRow]:
                 _commit(buf, last_ts)
                 buf = ParsedRow()
                 buf_last = None
+                in_quote = False
                 buf.sender = stripped
                 if nxt and STRICT_PHONE_RE.match(nxt):
                     i += 1  # consume the phone line as chrome

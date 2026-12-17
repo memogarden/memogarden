@@ -1,0 +1,12 @@
+{
+ "_comment": "REDACTED shape-twin of the 2026-12-17 09:55Z degraded targeted tick (bundle scan-2026-12-17T095547): the synthetic click could not open the pane (sessions#28), the whole-line header rule found the chat name in its LIST ROW, and the list tail parsed as 7 junk messages wearing the clicked chat's jid (native_id/system_ts null, chat_type direct, senders empty — pure legacy output; the walk module was also absent: sessions branch unmerged, PYTHONPATH skew). Pins the pane-open gate: this window must stage NOTHING. The reconstruction starts at the observed slice head (the list row of the clicked chat); the seven shapes reproduce the live bundle's kind sequence (system, text, text, file, tombstone, text, text) and bodies modulo redaction.",
+ "chat_name": "Redacted Community Group 2027",
+ "list_tail": "Redacted Community Group 2027\n~Contact One\n: \nThank you for replying.\nRedacted Subgroup 2027\nYesterday\nWelcome to the community!\n+65 9000 0001\nYesterday\nWhatsApp group invite\nWeng Redacted\nYesterday\nPhoto\"\nTeresa Redacted\nTuesday\nInvoice - (IBEC-26-1205).pdf • 1 page\"\nKN\nKelvin Redacted\nTuesday\nThis message was deleted\nPin Yang Redacted\nTuesday\nAww man, too bad we'll miss you  have a good break in Msia!\nKiah Niah Redacted\nMonday\nRedacted message body ten.\"\n15:02\nType a message\n",
+ "junk_shapes": {
+  "system_welcome": "Welcome to the community!\n+65 9000 0001",
+  "file_author_bleed": "KN\nKelvin Redacted",
+  "tombstone_author_bleed": "This message was deleted\nPin Yang Redacted",
+  "text_author_bleed": "Aww man, too bad we'll miss you  have a good break in Msia!\nKiah Niah Redacted",
+  "text_author_bleed2": "Redacted message body ten.\""
+ }
+}

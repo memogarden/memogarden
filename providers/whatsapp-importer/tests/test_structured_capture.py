@@ -64,6 +64,9 @@ class FakeWalkAgent:
             return {"matches": [{"tag": "span",
                                  "text": self.fx["subtitle_text"],
                                  "attrs": {"data-testid": "chat-subtitle"}}]}
+        if "conversation-panel-body" in selector:
+            # the pane-open gate: these fixtures run with a live pane
+            return {"matches": [{"tag": "div"}]}
         if 'conv-msg-' in selector and ":is(" in selector:
             # div[data-testid="conv-msg-<id>"] :is(...)
             wid = selector.split("conv-msg-", 1)[1].split('"')[0]
@@ -532,3 +535,121 @@ class TestChatTypeStagedChats:
         assert by_name["Chat A"]["chat_type"] == "group"   # walk verdict
         assert by_name["Chat B"]["chat_type"] == "direct"  # v1 default
         assert by_name["Chat C"]["chat_type"] == "direct"  # never scanned
+
+
+LISTTAIL = json.loads(
+    (FIXTURES / "listtail_window_20261217_redacted.json").read_text(
+        encoding="utf-8"))
+
+
+class TestListTailWindow:
+    """Live 2026-12-17 09:55Z degradation (fixture 2): the --chat tick
+    ran WITHOUT --real-clicks, the synthetic click could not open the
+    pane (sessions#28), and the chat LIST tail parsed as 7 junk
+    messages wearing the clicked chat's jid (bundle scan-…095547:
+    native_id/system_ts null, chat_type direct, senders empty — the
+    walk module was ALSO absent on the tick's PYTHONPATH). Pins the
+    pane-open gate: this window stages NOTHING, in every mode."""
+
+    def _agent(self, pane_open):
+        class GateAgent:
+            """Serves the list-tail text; the pane-body gate matches
+            only when the pane is open (it is not, here)."""
+
+            def __init__(self):
+                self.clicks = 0
+
+            def click(self, session, tab, target, real_click=False):
+                self.clicks += 1
+                return {"ok": True}
+
+            def content(self, session, tab):
+                return {"text": "Chat List\n16:47\npreview\n" + CHAT
+                        + "\n" + LISTTAIL["list_tail"]}
+
+            def query(self, session, tab, selector, limit=50, attrs=None,
+                      html=False):
+                if selector == "whatsapp_importer.scan.PANE_BODY_SELECTOR":
+                    raise AssertionError("selector passed verbatim")
+                if "conversation-panel-body" in selector:
+                    return {"matches": [{"tag": "div"}]} if pane_open                         else {"matches": []}
+                if selector.startswith('div[data-testid^="conv-msg-"]'):
+                    return {"matches": []}
+                raise AssertionError(f"unexpected selector {selector!r}")
+
+        return GateAgent()
+
+    @pytest.fixture(autouse=True)
+    def _reset(self, monkeypatch):
+        monkeypatch.setattr("whatsapp_importer.scan.time.sleep",
+                            lambda s: None)
+        scan_chat.real_clicks = False
+        scan_chat.last_pane = None
+        scan_chat.last_chat_type = None
+        yield
+        scan_chat.last_pane = None
+        scan_chat.last_chat_type = None
+
+    def test_pane_gate_skips_list_tail_window(self):
+        # walk present, pane closed: skip-and-retry, zero staged rows
+        agent = self._agent(pane_open=False)
+        out, ok = scan_chat(agent, "whatsapp", 1, CHAT)
+        assert (out, ok) == ([], False)
+        assert agent.clicks == 1
+
+    def test_pane_gate_independent_of_walk(self, monkeypatch):
+        # the gate is a plain BridgeAgent.query — it fires even when the
+        # walk module is absent (the live tick's exact skew)
+        monkeypatch.setattr("whatsapp_importer.scan.collect_bubble_records",
+                            None)
+        agent = self._agent(pane_open=False)
+        out, ok = scan_chat(agent, "whatsapp", 1, CHAT)
+        assert (out, ok) == ([], False)
+
+    def test_pane_open_parses_legacy_when_walk_absent(self, monkeypatch):
+        # belt: with the pane OPEN the gate passes and the legacy parser
+        # runs exactly as before the slice
+        monkeypatch.setattr("whatsapp_importer.scan.collect_bubble_records",
+                            None)
+        agent = self._agent(pane_open=True)
+        out, ok = scan_chat(agent, "whatsapp", 1, CHAT)
+        assert ok is True
+        assert out  # the list-tail text still parses (fallback fidelity)
+
+    def test_walk_zero_rows_skips_even_with_pane_open(self, monkeypatch):
+        # belt: pane body present but zero message rows mounted (empty
+        # chat or pane closed mid-walk) → skip, never parse chrome
+        def zero_rows(agent, session, tab, pane_text=None, **kw):
+            return {"ok": False, "reason": "no conv-msg rows mounted",
+                    "chat_type": None, "header_subtitle": None,
+                    "records": []}
+
+        monkeypatch.setattr("whatsapp_importer.scan.collect_bubble_records",
+                            zero_rows)
+
+        class OpenPaneAgent(self._agent(pane_open=True).__class__):
+            pass
+
+        agent = self._agent(pane_open=True)
+        out, ok = scan_chat(agent, "whatsapp", 1, CHAT)
+        assert (out, ok) == ([], False)
+
+    def test_legacy_junk_characterization(self):
+        # WHY the gate exists: the same list-tail text through the
+        # legacy parser produces exactly the bundle's junk shapes —
+        # empty senders, neighbor authors inside bodies, a system row
+        # from a neighbor chat's preview. Pinned as characterization
+        # (the gate keeps it out of staging; this documents what a
+        # gate regression would mint).
+        rows = parse_message_pane(LISTTAIL["list_tail"])
+        assert rows, "junk shapes must still parse (fallback fidelity)"
+        assert all(r.sender is None for r in rows)
+        bodies = [r.body for r in rows]
+        shapes = LISTTAIL["junk_shapes"]
+        assert shapes["system_welcome"] in bodies
+        assert shapes["file_author_bleed"] in bodies
+        assert shapes["tombstone_author_bleed"] in bodies
+        assert shapes["text_author_bleed"] in bodies
+        kinds = {r.kind for r in rows}
+        assert "system" in kinds and "file" in kinds \
+            and "tombstone" in kinds
