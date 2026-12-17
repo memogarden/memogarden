@@ -75,6 +75,10 @@ handful of rows.
    freely during implementation; the semantic contract is: results +
    vanished + next_seq, and applying `{upsert results, drop vanished}` to
    the previous state converges to truth (given no older seq remains).
+   **RATIFIED by the operator 2026-12-17 (AUQ): this design + the §5 valve
+   stand as written** (vanished list derived from change_log; valve at
+   >half probe total → full walk; no tombstone table, no vanished
+   pagination).
 4. Tests: delta correctness vs a full walk (fixture: seed, walk delta from
    0 == full answer; then mutate/amend/forget and delta from next_seq ==
    only the changes); pagination with since_seq; cross-plane (entity +
@@ -95,6 +99,14 @@ handful of rows.
 6. The probe stays the liveness gate; ADD the cursor stamp next to it
    (session IDB meta): `{probe, lastSeq}` — stamp advances only after a
    COMPLETED delta/full apply (same rule as today).
+   **RATIFIED by the operator 2026-12-17 (AUQ): NO probe-v2.** The stamp
+   gains `lastSeq` only; probe sensitivity stays `{total, newestUuid}`
+   (tada-source-scoped). Ruled-out alternative (analysis 2026-12-17):
+   change_log maxSeq in the stamp is per-plane GLOBAL — importer
+   heartbeats move it constantly → false-positive delta pulls every 60 s
+   tick; a scoped maxSeq would need a change_log-by-uuid scan (no index).
+   In-place-amend blindness stays rare + self-healing; E (SSE) is the
+   terminal sensitivity fix.
 
 ### tada web
 
