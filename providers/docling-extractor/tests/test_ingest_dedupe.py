@@ -220,7 +220,7 @@ def test_double_ingest_mints_one_chain_and_second_pass_is_noop(h):
 
     assert h.counts() == (1, 1, 1)  # exactly ONE live chain per sha256
     assert h.conversions == 1       # second pass did not reconvert
-    assert ing.pending_new_pdfs() == []  # no per-minute refire
+    assert ing.pending_new_documents() == []  # no per-minute refire
 
 
 def test_two_different_pdfs_ingest_two_chains(h):
@@ -273,7 +273,7 @@ def test_superseded_history_reappearance_does_not_reingest(h):
     assert h.run() == 0
     assert h.counts() == (0, 0, 0)   # nothing re-minted (CSS20 gate)
     assert h.conversions == 1
-    assert ing.pending_new_pdfs() == []  # and it left the watch
+    assert ing.pending_new_documents() == []  # and it left the watch
 
 
 # ---------------------------------------------------------------------------

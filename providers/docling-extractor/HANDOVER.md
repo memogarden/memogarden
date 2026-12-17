@@ -9,7 +9,7 @@ incident (2026-11-26-memogarden-docling-documents-ingest.md).
 ## Pipeline (as of 2026-12-01)
 
 ```
-~/Documents/*.pdf (watch, minute timer memogarden-docling-ingest.{service,timer}, flock)
+~/Documents/*.{pdf,html} (watch, minute timer memogarden-docling-ingest.{service,timer}, flock)
   0. CONTENT DEDUPE GATE (issue #21, 2026-12-01, keyed on sha256):
      a live Document+Artifact chain (any fact version) for the sha →
      DUP — the file just moves to the mirror, NOTHING is minted (never
@@ -50,6 +50,8 @@ incident (2026-11-26-memogarden-docling-documents-ingest.md).
      (kill switch, read at seam time). The document-mint backfill
      (phase 4) does NOT auto-file — the existing vacuous corpus is
      backfill_vacuous_ocr.py's job (--dry default, --wet writes).
+  8. HTML (2026-12-17): text/html mint, no pdfinfo probe (worker reports
+     pages itself), quarantine reason `not_html`.
 ```
 
 Scope note on the gate: a File-fact amend (operator scope edit via the

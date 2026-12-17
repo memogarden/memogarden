@@ -179,7 +179,7 @@ def test_watch_gate_global_live_chain_mints_nothing(h):
     assert h.run() == 0
     assert h.counts() == (0, 0, 1)   # no new File fact, no Document, no Artifact
     assert h.conversions == 0
-    assert ing.pending_new_pdfs() == []  # the file still left the watch dir
+    assert ing.pending_new_documents() == []  # the file still left the watch dir
 
 
 def test_reused_fact_with_retired_chain_does_not_remint(h, capsys):

@@ -172,6 +172,20 @@ def is_pdf_file(pdf_path: Path) -> bool:
         return False
 
 
+def is_html_file(html_path: Path) -> bool:
+    """Quick content check (a UTF-8 BOM and leading whitespace may precede
+    the markup). Rejects PDFs, images, or binary blobs misnamed ``.html``
+    without invoking pdfinfo or the Docling worker."""
+    try:
+        with html_path.open("rb") as f:
+            head = f.read(1024)
+    except OSError:
+        return False
+    if head.startswith(b"\xef\xbb\xbf"):
+        head = head[3:]
+    return head.lstrip().lower().startswith((b"<!doctype html", b"<html"))
+
+
 def _probe_pdfinfo(pdf_path: Path) -> tuple[int | None, str | None]:
     """Run ``pdfinfo`` once to extract page count and detect user-password
     encryption. Owner-only restrictions (empty open password) exit 0 with a
@@ -215,6 +229,19 @@ def inspect_pdf(pdf_path: Path) -> tuple[int | None, str | None]:
     if page_count is not _DEFAULT_PAGE_COUNT:
         return page_count(pdf_path), None
     return _probe_pdfinfo(pdf_path)
+
+
+def inspect_document(store_path: Path) -> tuple[int | None, str | None]:
+    """Validate a store copy by suffix: PDFs (and unknown suffixes) go
+    through inspect_pdf; HTML gets the content check only — no pdfinfo
+    probe (HTML has no page concept, the worker reports pages itself).
+    ``permanent_reason`` is non-None only for unconvertible content
+    (``not_html`` on the HTML lane)."""
+    if store_path.suffix.lower() == ".html":
+        if not is_html_file(store_path):
+            return None, "not_html"
+        return None, None
+    return inspect_pdf(store_path)
 
 
 def failed_file_path() -> Path:
@@ -273,9 +300,10 @@ def record_failed_sha(
     tmp.replace(path)
 
 
-def pending_new_pdfs() -> list[Path]:
+def pending_new_documents() -> list[Path]:
     return sorted(
-        p for p in WATCH_DIR.rglob("*.pdf")
+        p for pattern in ("*.pdf", "*.html")
+        for p in WATCH_DIR.rglob(pattern)
         if p.is_file() and DONE_DIR not in p.parents
     )
 
@@ -485,7 +513,8 @@ def worker_convert(pdf_path: Path, timeout_s: int) -> dict:
 
 
 def store_copy(src: Path, sha: str) -> Path:
-    dest = STORE_ROOT / sha[0:2] / sha[2:4] / f"{sha}.pdf"
+    ext = src.suffix.lower() or ".pdf"
+    dest = STORE_ROOT / sha[0:2] / sha[2:4] / f"{sha}{ext}"
     if not dest.exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
@@ -807,6 +836,7 @@ def ingest_new_file(src: Path, triage: str) -> tuple[str, str | None, str, Path]
         return DUP, fact_uuid, sha, rel
 
     if not fact_uuid:
+        ext = src.suffix.lower() or ".pdf"
         with get_soil() as soil:
             fact = create_email_item(
                 _type="File",
@@ -815,11 +845,12 @@ def ingest_new_file(src: Path, triage: str) -> tuple[str, str | None, str, Path]
                 fidelity="full",
                 data={
                     "filename": src.name,
-                    "mime_type": "application/pdf",
+                    "mime_type": "text/html" if ext == ".html"
+                    else "application/pdf",
                     "size": src.stat().st_size,
                     "sha256": sha,
                     "title": src.stem,
-                    "content_path": f"{sha[0:2]}/{sha[2:4]}/{sha}.pdf",
+                    "content_path": f"{sha[0:2]}/{sha[2:4]}/{sha}{ext}",
                 },
                 metadata={
                     "provider": "docling",
@@ -1115,7 +1146,7 @@ def main(argv: list[str] | None = None) -> int:
     failed_map = load_failed_shas()
 
     if args.dry_run:
-        candidates = pending_new_pdfs()
+        candidates = pending_new_documents()
         pending = missing_candidates(
             extra_sources=extra_sources,
             extra_accounts=extra_accounts,
@@ -1156,9 +1187,9 @@ def main(argv: list[str] | None = None) -> int:
     artifacts_deduped = 0
 
     # Phase 1 — fresh files: new documents ALWAYS go first
-    candidates = pending_new_pdfs()
+    candidates = pending_new_documents()
     if candidates:
-        log(f"{len(candidates)} PDF(s) pending in {WATCH_DIR}")
+        log(f"{len(candidates)} document(s) pending in {WATCH_DIR}")
     for src in candidates:
         try:
             if src.stat().st_size > MAX_SINGLE_FILE_BYTES:
@@ -1174,8 +1205,9 @@ def main(argv: list[str] | None = None) -> int:
             if status == DUP:
                 dups += 1
                 continue
-            store_path = STORE_ROOT / sha[0:2] / sha[2:4] / f"{sha}.pdf"
-            pages, perm_err = inspect_pdf(store_path)
+            ext = src.suffix.lower() or ".pdf"
+            store_path = STORE_ROOT / sha[0:2] / sha[2:4] / f"{sha}{ext}"
+            pages, perm_err = inspect_document(store_path)
             if perm_err:
                 record_failed_sha(
                     failed_map, sha=sha, reason=perm_err, detail=perm_err,
@@ -1229,7 +1261,7 @@ def main(argv: list[str] | None = None) -> int:
     deadline = (time.monotonic() + DRAIN_BUDGET_S) if DRAIN_BUDGET_S > 0 else None
     checked = 0
     for f in pending:
-        fresh = pending_new_pdfs()
+        fresh = pending_new_documents()
         if fresh:
             log(f"DRAIN-PAUSED: {len(fresh)} new document(s) arrived — "
                 f"{len(pending) - checked} pending file(s) deferred to next tick")
@@ -1243,7 +1275,7 @@ def main(argv: list[str] | None = None) -> int:
         checked += 1
         src_tag = f.get("source") or "documents_watch"
         try:
-            pages, perm_err = inspect_pdf(f["store_path"])
+            pages, perm_err = inspect_document(f["store_path"])
             if perm_err:
                 record_failed_sha(
                     failed_map, sha=f["sha"], reason=perm_err, detail=perm_err,
@@ -1294,7 +1326,7 @@ def main(argv: list[str] | None = None) -> int:
         log(f"IDLE: {len(large_missing)} large document(s) queued "
             f"(> {MAX_PAGES} pages); pausing if new files arrive")
         for f in large_missing:
-            fresh = pending_new_pdfs()
+            fresh = pending_new_documents()
             if fresh:
                 log(f"IDLE-PAUSED: {len(fresh)} new document(s) arrived — "
                     "large queue deferred to the next tick")
@@ -1336,7 +1368,7 @@ def main(argv: list[str] | None = None) -> int:
         deadline = time.monotonic() + DOCUMENT_BACKFILL_BUDGET_S
         minted = 0
         for f in backlog:
-            fresh = pending_new_pdfs()
+            fresh = pending_new_documents()
             if fresh:
                 log(f"DOC-BACKFILL-PAUSED: {len(fresh)} new document(s) "
                     "arrived — backlog deferred to the next tick")
