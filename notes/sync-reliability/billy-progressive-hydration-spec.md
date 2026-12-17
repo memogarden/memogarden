@@ -474,16 +474,19 @@ consolidation gate. ALL of:
    worktree is the habit): `npm run build` + `npm run build:webapp -w
    @billy/web`, then `npm run package:app -- --out
    /tmp/billy-hydration-pkg`.
-3. Stage + atomic copy: `rm -rf /tmp/billy-apps-staging && mkdir -p
-   /tmp/billy-apps-staging && cp -r /tmp/billy-hydration-pkg/billy
-   /tmp/billy-apps-staging/` → verify staging contents
-   (`memogarden.app.yaml` version 0.1.1, `dist-webapp/index.html`) →
-   atomically swap into the apps root:
-   `mv ~/.local/share/memogarden/apps/billy
-   ~/.local/share/memogarden/apps/billy.prev-0.1.0 && cp -r
-   /tmp/billy-apps-staging/billy ~/.local/share/memogarden/apps/billy`
-   (the platform rescans apps_dir on mtime; a restart of
-   memogarden.service only if the launcher doesn't pick it up).
+3. Stage + atomic copy: verify the package
+   (`memogarden.app.yaml` version 0.1.1, `dist-webapp/index.html`
+   referencing the new hashed bundle) → atomically swap into the apps
+   root, moving the prev OUTSIDE the apps root (as executed 12-17: a
+   `billy.prev-0.1.0` dir INSIDE the root would be registry-loaded as
+   an app whose slug≠dirname — `mv
+   ~/.local/share/memogarden/apps/billy
+   ~/.local/share/memogarden/apps-retired/billy.prev-0.1.0 && cp -r
+   /tmp/billy-hydration-pkg/billy
+   ~/.local/share/memogarden/apps/billy`)
+   (the platform rescans apps_dir on the ROOT's mtime — install/
+   uninstall moves it, per-file edits don't (`api/apps.py:254–268`);
+   no service restart needed — verified live 12-17).
 4. Verify (phone or desktop browser against
    `https://mg.ngjunsiang.me/apps/billy/`):
    - `index.html` references the NEW hashed bundle (diff the
