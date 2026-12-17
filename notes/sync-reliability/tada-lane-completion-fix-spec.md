@@ -4,6 +4,15 @@ Staged 2026-12-17 morning. Ratified by operator AUQ (repair-now ✓, lift the
 TickTick freeze ✓, build after C lands ✓). Diagnosis is LIVE-CONFIRMED —
 see `repair-20261217/repair-log.md` (same dir; the data repair is DONE, so
 this slice is prevention-only, no data migration needed).
+**BUILD TRIGGERED 2026-12-17 ~13:15 — the operator re-hit it live on the
+phone** ("Set up Christmas tree" done at 13:04 → resurrected in AFLOAT;
+repaired via /mg forget, routine now). C has LANDED (tada `f28ae11` →
+`90d4c06`): the line refs below are from the PRE-C tree and are STALE for
+session-lane.ts (the delta flow wrapped around them) — locate by FUNCTION
+name (`translateMutation`, `taskPayload`, `recurrencePayload` in
+session-lane.ts; `entityToTemplate`/`entityToItem` in mg.ts, which now
+also carry the kind gate). mg.ts's source_status mapping spot is the
+projection-side seam this slice adds.
 
 ## The defect (one line per gap)
 
