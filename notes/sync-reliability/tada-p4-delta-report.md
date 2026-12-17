@@ -82,3 +82,25 @@ semantics + valve, probe-v2 with three pinned conditions, freeze lift.
   freeze lift + create-side adopt follow-up; NOW UNBLOCKED (C landed).
 - Operator: device reloads pick up delta sync + bypass + notes-on-rails;
   cf-teardown token rotation/disposal.
+
+## ADDENDUM (parent-verified 2026-12-17 evening, found via the billy port)
+
+**DEFECT in shipped tada — the entity-plane delta probe is first-type
+filtered.** `appkit/src/session/replica.ts:650` (and the sentinel
+harvest `:690`) probe with `type: this.entityTypes[0]` — a change to
+ONLY a non-first entity type (e.g. a Recurrence-only amend: the new
+series-end `source_status:'ended'` stamp) reads as QUIET on the entity
+plane, the cursor stamps PAST it, and the device never delta-converges
+it until something forces a full walk (build deploy / heritage / valve /
+epoch). Probe-mismatch full walks still catch total/newestUuid changes
+(new + retired series heal that way), so the user-visible class =
+in-place amends to non-first types go stale till the next full walk —
+resurrection-class UX (an ended series stays claimable on other
+devices). New/retired rows still converge via the {total, newestUuid}
+walk probe. Found by the billy lane (its per-TYPE probes are the fix
+shape); verified parent-side against tada main. **Fix slice candidate
+(size S-M): per-type delta probes in appkit (the billy design delta #1),
+or widen the probe query to the plane's full type set — either removes
+the blind spot; pair with a test: Recurrence-only change ⇒ entity-plane
+delta tick fires.** The P6 SSE lane (in flight) does NOT cover this —
+its scope is triggers; do not absorb the fix there silently.
