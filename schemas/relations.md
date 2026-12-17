@@ -332,8 +332,12 @@ kind-as-operator principle with a generalization mandate).
   `contained_by`; 42 edges migrated in place 2026-12-10; screenshots and
   SessionEvent/PageVisit facts stay `contained_by` as the session's own
   content — the attachment-in-email test holds for a session's diary).
-  Anticipated pairings: File → PageView (clicked into existence from a
-  page), File → Email (obtained by following a link in an email) — and the
+  First live pairings: File → PageView (2026-12-17 — muse.ai save-page
+  bundles `originated_from` the session-history PageVisit of the share
+  URL) and File → File (agent-generated bundle derivations: translation
+  chain EN → JP, fixed → EN; minted by
+  scripts/mint_savepage_provenance_20261217.py). Still anticipated:
+  File → Email (obtained by following a link in an email) — and the
   contrast the hierarchy makes visible: two `duplicate_of` files can be
   `contained_by` a Message while another traces through an
   `originated_from` chain from an Email.

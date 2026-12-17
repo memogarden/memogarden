@@ -54,6 +54,15 @@ incident (2026-11-26-memogarden-docling-documents-ingest.md).
      pages itself), quarantine reason `not_html`. srcdoc iframes are
      unwrapped pre-conversion (DOCLING_SRCDOC_FLATTEN=0 disables;
      preprocess marker on the Document fact).
+  9. Chain refresh (2026-12-17): the minted-once guard blocks re-extraction
+     for a fact EVEN after its chains are retired (no liveness filter — the
+     2026-12-09 duplicate-bug invariant). Re-extraction recipe (applied via
+     scripts/refresh_savepage_chains_20261217.py): amend the File fact (the
+     new uuid dodges the guard; metadata merge carries any honesty stamps)
+     → forget the Artifacts → the heal re-mints → supersede the stale
+     Documents with the healed successors. Provenance edges referencing the
+     old fact uuid need in-place retargeting (migrate-script UPDATE, not
+     mint+retire).
 ```
 
 Scope note on the gate: a File-fact amend (operator scope edit via the
