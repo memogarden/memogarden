@@ -98,6 +98,26 @@ notifications active until pulled; no TTL/purge found.
   physical phone; code mechanism is as described but on-device behavior
   can't be confirmed from here.
 
+## 3b. Waking off-home (flight / hotel), verified 2026-12-17
+
+- Resume/hibernate is safe: processes freeze and resume — gunicorn keeps its
+  loopback sockets (no re-bind), cloudflared retries forever and reconnects
+  when internet returns.
+- Loopback surface works offline: http://127.0.0.1:7400/apps/<slug>/ serves
+  the shell live from the local api (200 verified for plain/localhost/
+  memogarden.localhost Hosts; first visit per origin works — no SW needed
+  while the local api is up). Writes drain same-origin into local core.db
+  immediately; phone convergence later lands in the same Core (no split
+  truth). Fresh IdP login mid-flight will NOT complete (accounts.memogarden.net
+  unreachable) — log in before wheels-up.
+- THE TRAP — reboot off-home: MEMOGARDEN_BINDS includes 192.168.1.49:8600
+  (unit Environment=); gunicorn.conf.py:36-42 passes the list straight to
+  gunicorn, which exits on a failed bind → memogarden.service dead, loopback
+  surface included. Recovery (runs api without the LAN bind):
+  `cd ~/memogarden/memogarden-api && MEMOGARDEN_BINDS=127.0.0.1:7400,127.0.0.1:8600 MEMOGARDEN_VERB=run .venv/bin/gunicorn --config gunicorn.conf.py --chdir . api.main:app`
+  Post-trip fix candidate: make binds skip unbindable addresses with a
+  warning instead of exiting.
+
 ## 4. Recommendation
 
 Use **/apps/tada/ in the phone browser** as the primary tada surface:
