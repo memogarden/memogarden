@@ -64,9 +64,9 @@ From `~/sysinfo/incidents/2026-12-23-memogarden-stale-lan-bind-crashloop.md`
 - PWA offline-first rollout (12-04): 4 PWAs upgraded + offline-verified; 3
   durable SW invariants.
 
-## Adequacy review (in flight)
+## Adequacy review (landed 2026-12-24)
 
-`notes/offline-first-review/` — per-surface adequacy reports + a deduplicated
-worklist across existing issues/roadmap (session of 2026-12-24, branch
-`docs/offline-first-review-2026-12`). The planning session starts from that
-review.
+`notes/offline-first-review/` — four per-surface adequacy reports + the
+deduplicated, priority-ordered worklist (`00-synthesis.md`: 40 items, P0 =
+OF-01 bind crash-loop class, 10 operator rulings owed). Planning session
+starts from `00-synthesis.md` §7 (entry paths).
