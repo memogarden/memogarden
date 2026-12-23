@@ -13,6 +13,7 @@ This document provides context and guidelines for AI assistants (Claude, GPT, et
 3. **Mutable Snapshot, Immutable Memory** - Current state can change, but all changes are logged via deltas
 4. **Document-Centric Traceability** - Transactions link to immutable artifacts in Soil (emails, invoices, statements)
 5. **Agent-First Design** - Humans and agents use the same APIs
+6. **Offline-First Is the Default Stance** - Every feature we propose, discuss, or implement must keep working offline: no app may dead-end with "you must be connected to the internet"; offline changes queue locally and sync later; the server itself must survive network loss (loopback fallback posture, opportunistic catch-up, online binds return only on a stable connection). Sole exception: apps that are pure proxies for live online services. Details: `notes/offline-first-stance.md`
 
 ## Repository Structure
 
@@ -311,6 +312,6 @@ If stuck or unsure:
 
 ---
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-24
 **For**: AI agents working on MemoGarden
 **Maintained by**: Project contributors
