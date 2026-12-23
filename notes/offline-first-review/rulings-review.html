@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline-First Review — Operator Rulings for Annotation</title>
+<style>
+:root{
+  --ink:#1b1b18;
+  --muted:#63625c;
+  --line:#d9d7d0;
+  --soft:#f5f4ef;
+  --accent:#1e4e79;
+  --codebg:#efeee8;
+  --red:#9c3428;
+  --green:#2f6b46;
+  --amber:#9a6a10;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  background:#fbfaf7;
+  color:var(--ink);
+  font:16px/1.6 Georgia,'Times New Roman',Times,serif;
+}
+.wrap{max-width:46rem;margin:0 auto;padding:2.75rem 1.25rem 4.5rem}
+p,li{max-width:72ch}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid #b9cbd9}
+h1,h2,h3,.sans,th,.statusbar,.subtitle,.part,.lbl,.gid,.meta,.footnote,
+.btn,.chip,.pchip,.toolprog,.savedok,.toolstatus,.idbwarn,.rid{
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+}
+h1{font-size:1.62rem;line-height:1.25;margin:0 0 .4rem}
+.subtitle{color:var(--muted);font-size:.98rem;margin:.2rem 0 0}
+.statusbar{
+  border:1.5px dashed var(--accent);
+  background:#eef3f8;
+  padding:.7rem .95rem;
+  border-radius:6px;
+  font-size:.88rem;
+  letter-spacing:.02em;
+  margin:1.2rem 0 0;
+}
+.statusbar strong{letter-spacing:.06em}
+.meta{color:var(--muted);font-size:.85rem;margin:.6rem 0 0}
+nav.toc{
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:#ffffff;
+  padding:.7rem 1rem .7rem 2.4rem;
+  margin:1.7rem 0 0;
+}
+nav.toc p.toctitle{
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);
+  margin:.2rem 0 .5rem;max-width:none;
+}
+nav.toc li{margin:.28rem 0;font-size:.94rem}
+section{margin-top:2.7rem}
+h2{
+  font-size:1.22rem;color:var(--accent);
+  border-bottom:2px solid var(--line);
+  padding-bottom:.35rem;margin:0 0 1rem;
+}
+h3{font-size:1.02rem;margin:1.5rem 0 .5rem}
+.defcard{
+  border:1px solid var(--line);
+  border-left:4px solid var(--accent);
+  background:#ffffff;
+  border-radius:4px;
+  padding:.85rem 1rem;
+  margin:.95rem 0;
+}
+.defcard h3{margin:0 0 .5rem}
+.defcard p{margin:0}
+code{
+  font-family:ui-monospace,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;
+  font-size:.85em;
+  background:var(--codebg);
+  padding:.1em .35em;
+  border-radius:3px;
+  overflow-wrap:anywhere;
+}
+.tablewrap{overflow-x:auto;margin:1.05rem 0 0}
+table{
+  border-collapse:collapse;
+  width:100%;
+  font-size:.875rem;
+  line-height:1.5;
+}
+th{
+  background:var(--soft);
+  text-align:left;
+  font-size:.72rem;
+  text-transform:uppercase;
+  letter-spacing:.05em;
+  color:var(--muted);
+  border:1px solid var(--line);
+  padding:.5rem .6rem;
+  vertical-align:bottom;
+}
+td{border:1px solid var(--line);padding:.6rem .68rem;vertical-align:top}
+tbody tr:nth-child(even) td{background:#fafaf6}
+.numcol{width:2.1rem}
+.surcol{width:9.5rem}
+.vercol{width:4.6rem}
+.idcol{width:9.5rem}
+.effcol{width:3.2rem}
+.gid{font-weight:700;font-size:1rem}
+.gname{color:var(--muted);font-size:.83rem;display:block;margin-top:.15rem}
+.part{
+  display:block;
+  font-size:.7rem;
+  text-transform:uppercase;
+  letter-spacing:.07em;
+  color:var(--muted);
+  margin:.7rem 0 .1rem;
+}
+td .part:first-child{margin-top:.05rem}
+td p{margin:0 0 .15rem;font-size:.895rem}
+.box{
+  border:1px solid var(--line);
+  border-left:4px solid var(--accent);
+  background:var(--soft);
+  border-radius:4px;
+  padding:.85rem 1rem;
+  margin:1.15rem 0;
+}
+.box p{margin:0}
+ul.blist{padding-left:1.15rem;margin:1rem 0}
+ul.blist li{margin:.5rem 0}
+.lbl{font-weight:600}
+.closing{border-left-color:var(--accent);margin-top:1.2rem}
+.footnote{color:var(--muted);font-size:.8rem;margin:.6rem 0 0}
+.endmark{color:var(--muted);font-size:.82rem;margin-top:2.4rem;border-top:1px solid var(--line);padding-top:.8rem}
+
+/* ===== interactive additions (same token palette) ===== */
+.toolbar{
+  position:sticky;top:0;z-index:40;
+  display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;
+  background:rgba(251,250,247,.9);
+  backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);
+  border:1px solid var(--line);
+  border-radius:6px;
+  padding:.55rem .7rem;
+  margin:0 0 1.2rem;
+}
+.toolprog{font-size:.88rem;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+.savedok{font-size:.78rem;color:var(--green);white-space:nowrap}
+.tspacer{flex:1 1 auto}
+.btn{
+  font-size:.86rem;font-weight:600;letter-spacing:.02em;
+  min-height:44px;padding:.5rem 1rem;
+  border-radius:6px;border:1.5px solid var(--accent);
+  background:#ffffff;color:var(--accent);cursor:pointer;
+}
+.btn:hover{background:#eef3f8}
+.btn-export{background:var(--accent);color:#fff}
+.btn-export:hover{background:#17405f}
+.btn-import{border-color:var(--accent)}
+.btn-reset{border-color:var(--red);color:var(--red)}
+.btn-reset:hover{background:#f6ece9}
+.btn-accept{border-color:var(--green);color:var(--green)}
+.btn-accept:hover{background:#edf4ef}
+.btn-accept.is-active{background:var(--green);border-color:var(--green);color:#fff}
+.btn-accept.is-active:hover{background:#275c3c}
+.btn-changes{border-color:var(--amber);color:var(--amber)}
+.btn-changes:hover{background:#f7f1e3}
+.btn-changes.is-active{background:var(--amber);border-color:var(--amber);color:#fff}
+.btn-changes.is-active:hover{background:#85590d}
+.chip{
+  font-size:.8rem;font-weight:600;letter-spacing:.02em;
+  padding:.35rem .75rem;border-radius:999px;
+  border:1.5px solid var(--line);color:var(--muted);background:#fff;
+  white-space:nowrap;
+}
+.chip-accept{border-color:var(--green);color:var(--green);background:#edf4ef}
+.chip-changes{border-color:var(--amber);color:var(--amber);background:#f7f1e3}
+.pchip{
+  font-size:.72rem;font-weight:700;letter-spacing:.05em;
+  padding:.18rem .55rem;border-radius:999px;
+  border:1px solid var(--line);color:var(--muted);background:var(--soft);
+  vertical-align:middle;white-space:nowrap;
+}
+.p-p0{background:var(--red);border-color:var(--red);color:#fff}
+.p-p1{background:#eef3f8;border-color:var(--accent);color:var(--accent)}
+.rid{
+  font-family:ui-monospace,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;
+  font-size:.82rem;font-weight:700;color:var(--accent);
+  background:var(--codebg);padding:.12em .4em;border-radius:3px;
+}
+.rhead{line-height:1.7}
+.rhead .gid{margin-right:.2rem}
+.rcard{margin:1.15rem 0;padding:1rem 1.1rem}
+.rcontext{margin:.3rem 0 .4rem;font-size:.95rem}
+.ropts{padding-left:1.35rem;margin:.3rem 0 .4rem}
+.ropts li{margin:.34rem 0;font-size:.92rem}
+.subopts li{font-size:.87rem;color:#3a3a35}
+.reco{
+  border:1px solid #c9d7e3;
+  border-left:4px solid var(--accent);
+  background:#eef3f8;
+  border-radius:4px;
+  padding:.6rem .8rem;
+  margin:.2rem 0 .4rem;
+  font-size:.92rem;
+}
+.reco p{margin:0}
+.rsrc{color:var(--muted);font-size:.82rem;margin:.2rem 0 0}
+.decide{
+  display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;
+  margin-top:.85rem;padding-top:.8rem;
+  border-top:1px dashed var(--line);
+}
+.hint{
+  border:1px dashed var(--amber);
+  background:#f7f1e3;color:#7a5410;
+  border-radius:4px;padding:.5rem .7rem;
+  font-size:.86rem;margin:.6rem 0 0;
+}
+textarea{
+  display:block;width:100%;
+  margin:.6rem 0 0;padding:.55rem .7rem;
+  font:inherit;font-size:.92rem;line-height:1.5;color:var(--ink);
+  background:#fff;border:1px solid var(--line);border-radius:4px;
+  resize:vertical;min-height:74px;
+}
+textarea:focus{outline:2px solid #b9cbd9;border-color:var(--accent)}
+#doccomment{min-height:96px}
+.toolstatus{
+  flex-basis:100%;
+  font-size:.82rem;border-radius:4px;padding:.45rem .6rem;margin-top:.15rem;
+}
+.toolstatus.ok{background:#edf4ef;color:var(--green);border:1px solid #bcd8c6}
+.toolstatus.warn{background:#f7f1e3;color:#7a5410;border:1px dashed var(--amber)}
+.toolstatus.err{background:#f6ece9;color:var(--red);border:1px solid #dcbcb4}
+.idbwarn{
+  border:1.5px dashed var(--amber);
+  background:#f7f1e3;color:#7a5410;
+  border-radius:6px;padding:.6rem .8rem;
+  font-size:.86rem;margin:0 0 1.1rem;
+}
+.dot{display:inline-block;width:.72em;height:.72em;border-radius:50%;vertical-align:-1px}
+.dot.r{background:var(--red)}
+.dot.g{background:var(--green)}
+.dot.a{background:#d7a415}
+
+@media print{
+  body{background:#ffffff;font-size:11pt;line-height:1.48}
+  .wrap{max-width:none;padding:0}
+  section{margin-top:0}
+  h2{break-before:page;page-break-before:always;margin-top:0}
+  #s0 h2{break-before:auto;page-break-before:auto}
+  nav.toc,section{break-inside:auto}
+  tr{break-inside:avoid;page-break-inside:avoid}
+  .box,.defcard,.statusbar{break-inside:avoid;page-break-inside:avoid}
+  .toolbar,.btn,.hint,.idbwarn,.toolstatus{display:none}
+  a{color:inherit;border-bottom:none}
+  th{background:#efefec;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  tbody tr:nth-child(even) td{background:transparent}
+  table{font-size:9.5pt}
+  td p{font-size:9.5pt}
+  .chip,.pchip,.dot,.reco,.statusbar{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  textarea{border:1px solid var(--line);resize:none}
+  .decide{border-top:1px solid var(--line)}
+}
+@page{margin:14mm 15mm}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="toolbar" id="toolbar">
+  <span class="toolprog" id="prog">0/10 decided</span>
+  <span class="savedok" id="saved"></span>
+  <span class="tspacer"></span>
+  <button type="button" class="btn btn-import" id="btn-import">Import annotations…</button>
+  <input type="file" id="file-import" accept=".json,application/json" hidden>
+  <button type="button" class="btn btn-export" id="btn-export">Export annotations</button>
+  <button type="button" class="btn btn-reset" id="btn-reset">Reset</button>
+  <div class="toolstatus" id="toolstatus" hidden></div>
+</div>
+<div class="idbwarn" id="idbwarn" hidden>
+  <strong>Autosave unavailable</strong> — IndexedDB could not be opened (private mode?).
+  Decisions will <strong>not</strong> survive a reload. <strong>Export annotations</strong> still works
+  and is the durable handoff — export after deciding.
+</div>
+<noscript><div class="idbwarn">This page needs JavaScript for the decision cards, autosave and export; the read-only sections still render below.</div></noscript>
+
+<header>
+  <h1>Offline-First Review — Operator Rulings for Annotation</h1>
+  <p class="subtitle">generated 2026-12-24 · source <code>notes/offline-first-review/00-synthesis.md</code> (<code>e94ac8f</code>) · stance of record <code>notes/offline-first-stance.md</code> (<code>ae46d61</code>)</p>
+  <div class="statusbar"><strong>PROPOSAL</strong> — nothing has been applied; every ruling awaits the operator's decision here</div>
+  <p class="meta">Review copy for <code>file://</code> use. Reference rulings by R-number (§2). Decisions autosave to this browser (IndexedDB) as you go; <strong>Export annotations</strong> is the durable handoff. No server needed.</p>
+  <nav class="toc">
+    <p class="toctitle">Contents</p>
+    <ol>
+      <li><a href="#s0">§0 Context — the stance and the review</a></li>
+      <li><a href="#s1">§1 Verdict dashboard (read-only)</a></li>
+      <li><a href="#s2">§2 The decision list R1–R10 (annotate here)</a></li>
+      <li><a href="#s3">§3 Agent-executable quick wins (read-only)</a></li>
+      <li><a href="#s4">§4 Ladder shape (read-only)</a></li>
+      <li><a href="#closing">Closing — how to annotate</a></li>
+    </ol>
+  </nav>
+</header>
+
+<main>
+
+<section id="s0">
+  <h2>§0 Context</h2>
+  <p>The stance of record (<code>notes/offline-first-stance.md</code>, RATIFIED 2026-12-23, root <code>ae46d61</code>) is an operator directive: MemoGarden must be offline-first in <strong>every feature we propose, discuss, and implement</strong>, and every app that connects to MemoGarden must be offline-first as a stance too. Never an app that fails the user with “you must be connected to the internet” — when offline, the app keeps functioning and queues offline changes for later sync. The sole exception is apps that are pure proxies for live online services (acknowledged, not stretched); ambiguous cases get an explicit ruling, not a silent assumption.</p>
+  <div class="box">
+    <p><strong>The server-side directive</strong> (sysinfo incident 2026-12-23 + the robustness-direction memo), three points:</p>
+  </div>
+  <ul class="blist">
+    <li><span class="lbl">1.</span> <strong>Drop to localhost when there is no connection</strong> — loopback-only binds as the offline posture; the service must survive network changes without a crash loop.</li>
+    <li><span class="lbl">2.</span> <strong>Opportunistically sync while degraded/offline</strong> — ingest timers, drains, whatever is queueable keeps working locally and catches up.</li>
+    <li><span class="lbl">3.</span> <strong>Return to online mode only when the connection is stable</strong> — LAN/online binds and externally visible surfaces come back after stability, not on any transient lease.</li>
+  </ul>
+  <p>The adequacy review (landed 2026-12-24) sent four per-surface reports — <code>core-platform.md</code> (core), <code>apps-finance-task.md</code> (finance), <code>apps-other-surfaces.md</code> (surfaces), <code>docs-issues-dedupe.md</code> (dedupe) — through a read-only merge into <code>00-synthesis.md</code>: one deduplicated, priority-ordered worklist of <strong>40 items</strong> (OF-01…OF-40) on the dedupe backbone, with a verdict dashboard (§1 here), a P0→P3 ladder, quick wins, and carry-forwards. OF-01 is the only P0: the bind crash-loop class.</p>
+  <p>This document isolates the <strong>10 rulings</strong> the synthesis marks as operator decisions (synthesis §4) — they gate everything else; several ladder items are blocked-by a ruling made here. Decide each card below (§2). The 12 quick wins (§3) proceed without sign-off; the ladder shape (§4) is context. Nothing has been applied: every card starts Undecided, and <strong>Export annotations</strong> produces the JSON the follow-up session ingests.</p>
+</section>
+
+<section id="s1">
+  <h2>§1 Verdict Dashboard</h2>
+  <p>Synthesis §1, read-only. Verdict dots: <span class="dot r"></span> red = blocker-class gap · <span class="dot g"></span> green = healthy offline write lane · <span class="dot a"></span> amber = partial. The one stance blocker is OF-01 (<code>finance</code> is explicit: “No P0 anywhere in this set”; <code>surfaces</code> has no blocker-class finding).</p>
+  <div class="tablewrap">
+  <table class="dash">
+    <thead>
+      <tr><th class="numcol">#</th><th class="surcol">Surface</th><th class="vercol">Verdict</th><th>Single most important gap</th></tr>
+    </thead>
+    <tbody>
+      <tr id="dash-1"><td>1</td><td><span class="gid">server</span><span class="gname">bind posture</span></td><td><span class="dot r" title="blocker-class gap"></span></td><td>Static LAN IP × gunicorn all-or-nothing fatal binds (<code>sys.exit(1)</code>, <code>sock.py:160-196</code>): one wifi change from a full-API outage incl. loopback; directives 1+3 have no mechanism on disk (<code>core</code> §1 / <code>dedupe</code> OF-01; parent-verified re-armed unit state)</td></tr>
+      <tr id="dash-2"><td>2</td><td><span class="gid">billy webapp</span></td><td><span class="dot g" title="healthy offline write lane"></span></td><td>Full offline writer (replica + outbox + drain + terminal dead letters, v0.2.0 delta lane); queued writes drain only when a tab is open — no SW background sync (<code>finance</code> §1; BIL-1 → OF-30)</td></tr>
+      <tr id="dash-3"><td>3</td><td><span class="gid">tada webapp</span></td><td><span class="dot g" title="healthy offline write lane"></span></td><td>Full offline writer (journal + drain, SSE as trigger only, notes durable); entity-plane delta probe is first-type filtered — non-first-type amends can silently strand devices (<code>dedupe</code> OF-05; <code>finance</code> §2)</td></tr>
+      <tr id="dash-4"><td>4</td><td><span class="gid">tada desktop</span></td><td><span class="dot r" title="blocker-class gap"></span></td><td>Dead MemoGarden client: never enrolled (<code>instance_id: null</code>, no enrollment.json), empty §6 store, stale 12-15 build, half-armed flip (config live, flip.json absent — parent-verified) → OF-07 (<code>finance</code> §3)</td></tr>
+      <tr id="dash-5"><td>5</td><td><span class="gid">readly</span></td><td><span class="dot a" title="partial"></span></td><td>Offline reading fully green (full-body content cache); the ONLY write path (read state) is per-device forever — no sync lane offline or online → OF-12 (<code>finance</code> §4)</td></tr>
+      <tr id="dash-6"><td>6</td><td><span class="gid">artilab</span></td><td><span class="dot g" title="healthy offline write lane"></span></td><td>Reference implementation (3-layer family + offline E2E rail); source PDFs / document bytes NOT cached — offline “Open PDF” fails → OF-36; stale README describes retired deployment → OF-37 (<code>surfaces</code> §1)</td></tr>
+      <tr id="dash-7"><td>7</td><td><span class="gid">missy</span></td><td><span class="dot r" title="blocker-class gap"></span></td><td>Shell offline excellent (SW v6 + E2E rail), data offline ABSENT: no IDB, <code>/mg</code> pass-through — offline = shell + nothing → OF-06 (<code>surfaces</code> §2; <code>dedupe</code> OF-06)</td></tr>
+      <tr id="dash-8"><td>8</td><td><span class="gid">project studio</span></td><td><span class="dot r" title="blocker-class gap"></span></td><td>Zero offline machinery (no SW/manifest/IDB), legacy auth lane, 9 months stale, not installed; disposition decision owed before any investment → OF-20 (<code>surfaces</code> §3)</td></tr>
+      <tr id="dash-9"><td>9</td><td><span class="gid">operator console</span></td><td><span class="dot a" title="partial"></span></td><td>Online-only by construction; chrome renders offline (“offline — the chrome still renders”) but every data area fails; ratify online-by-design + truthful notice → OF-38 (<code>surfaces</code> §4)</td></tr>
+      <tr id="dash-10"><td>10</td><td><span class="gid">android</span></td><td><span class="dot a" title="partial"></span></td><td>Offline-tolerant, not offline-fast: no data loss (WorkManager + sha256 ledger), but no NetworkType constraints + <code>Result.success()</code> → reconnect catch-up can lag 15 min+ under OEM; &gt;25 MiB files skipped forever → OF-39/OF-40 (<code>surfaces</code> §5)</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="footnote">Objections to any verdict go in the doc-level comment (closing) or a ruling card's comment — the dashboard itself is read-only.</p>
+</section>
+
+<section id="s2">
+  <h2>§2 The Decision List (R1–R10)</h2>
+  <p>One interactive card per ruling, rendered from the <code>RULINGS</code> array at the top of the page's script (auditable in the page source; content verbatim-faithful to synthesis §4). <strong>Accept adopts the reviewer recommendation verbatim.</strong> Request-changes with an empty comment still records — an amber hint reminds you the export carries your comment to the follow-up. Clicking the active button again reverts the card to Undecided. Decisions and comments autosave as you go.</p>
+  <div id="rlist">
+    <p class="footnote" id="rlist-loading">Rendering decision cards…</p>
+  </div>
+</section>
+
+<section id="s3">
+  <h2>§3 Agent-Executable Quick Wins (No Ruling Dependency)</h2>
+  <p>Synthesis §5 — the 12 XS/S items that proceed <strong>without sign-off</strong>. Objections go in the doc-level comment at the end of this document.</p>
+  <div class="tablewrap">
+  <table class="qwins">
+    <thead>
+      <tr><th class="idcol">Id</th><th>Item</th><th class="effcol">Eff</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><span class="gid">OF-05</span><span class="gname">first half</span></td><td>File the missing GitHub issue for the tada delta-probe defect (defect verified on disk <code>replica.ts:654/:694</code>; fix slice S–M follows)</td><td>XS</td></tr>
+      <tr><td><span class="gid">OF-09</span></td><td>Draft the PRD amendment / RFC skeleton for stance formalization (operator ratifies after)</td><td>S</td></tr>
+      <tr><td><span class="gid">OF-15</span></td><td>First-visit load-once ritual + docs (ritual candidate for sysinfo PROTOCOLS)</td><td>XS</td></tr>
+      <tr><td><span class="gid">OF-23</span></td><td>Generator hygiene: ≥3 bind slots + env preservation via drop-ins (shape caveat: OF-01 ruling may revise)</td><td>S</td></tr>
+      <tr><td><span class="gid">OF-25</span></td><td><code>HF_HUB_OFFLINE=1</code> pinning in embed/docling units after cache warm</td><td>XS</td></tr>
+      <tr><td><span class="gid">OF-29</span></td><td>Persist “lane seen active” so tada cold boots never land in ReadOnlyViewer mode</td><td>S</td></tr>
+      <tr><td><span class="gid">OF-30</span></td><td>Billy SW background sync (wake-only worker)</td><td>S</td></tr>
+      <tr><td><span class="gid">OF-31</span></td><td>Tada SW header prose fix (“read-only viewer” → live write lane + SSE trigger)</td><td>XS</td></tr>
+      <tr><td><span class="gid">OF-33</span></td><td>Rebuild readly repo dist (or drop it from expectations)</td><td>XS</td></tr>
+      <tr><td><span class="gid">OF-34</span></td><td>Long-offline session copy (“offline since X — sign in to resume sync”) + IdP-era lifetime verify</td><td>S</td></tr>
+      <tr><td><span class="gid">OF-37</span></td><td>Artilab README/HANDOVER refresh to the platform-webapp reality</td><td>XS</td></tr>
+      <tr><td><span class="gid">OF-39</span></td><td>Android <code>NetworkType.CONNECTED</code> constraints + <code>Result.retry()</code>/backoff + restoral one-shot flush</td><td>S</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="footnote">Near-term S–M (still no ruling dependency, just above the quick-win bar): OF-03 (posture formalization), OF-21 (IdP stale-cache serving), OF-36 (artilab PDF caching).</p>
+</section>
+
+<section id="s4">
+  <h2>§4 Ladder Shape</h2>
+  <div class="box">
+    <p><strong>P0 = 1</strong> (OF-01) · <strong>P1 = 6</strong> (OF-02, OF-04, OF-05, OF-09, OF-21, OF-22) · <strong>P2 = 12</strong> (OF-06, OF-07, OF-08, OF-12, OF-20, OF-23, OF-24, OF-28, OF-35, OF-38, OF-39, OF-40) · <strong>P3 = 21</strong> (OF-03, OF-10–OF-19, OF-25–OF-27, OF-29–OF-34, OF-36, OF-37). Total 40 rows.</p>
+  </div>
+  <p>The ten rows carrying a ruling gate are the cards in §2; the twelve quick-win rows are §3. Everything else in the ladder is agent-executable once the gated items unblock — the full table lives in <code>00-synthesis.md</code> §2, which this document deliberately does not duplicate.</p>
+</section>
+
+<section id="closing">
+  <h2>Closing — How to Annotate</h2>
+  <p><span class="lbl">Doc-level comment</span> — general notes and quick-win objections (carried in the export as <code>docComment</code>):</p>
+  <textarea id="doccomment" rows="4" aria-label="Doc-level comment" placeholder="General notes, quick-win objections, anything that does not belong to a single ruling…"></textarea>
+  <div class="box closing">
+    <p>Click through the ten cards above: <strong>Accept</strong> adopts the reviewer recommendation verbatim; <strong>Request changes</strong> should carry a comment — the export carries your comment to the follow-up session. State autosaves to this browser's IndexedDB as you go, but <strong>Export annotations</strong> is the durable handoff: download the JSON and hand it back to the session. — generated 2026-12-24</p>
+  </div>
+</section>
+
+</main>
+
+<p class="endmark">End of document · Offline-First Review — Operator Rulings for Annotation · 2026-12-24 · static HTML, no external assets · works offline on <code>file://</code></p>
+
+</div>
+
+<script>
+'use strict';
+
+/* =====================================================================
+   RULINGS — the ten operator rulings owed, verbatim-faithful to
+   00-synthesis.md §4 (rows 1–10, in the synthesis's order). One entry
+   per card; fields: id, title, priority, context, options[],
+   recommendation, sources. R1 (OF-01) additionally carries `suboptions`:
+   the four candidate mechanisms (a)–(d) from synthesis §3, since it is
+   the load-bearing decision. `backticks` render as inline code.
+   ===================================================================== */
+const RULINGS = [
+
+  /* R1 — OF-01: the only P0; the load-bearing ruling */
+  {
+    id: 'OF-01',
+    title: 'Bind crash-loop class + automate directives 1+3',
+    priority: 'P0',
+    context: 'The only P0 in the ladder. Any network change that invalidates 192.168.1.49 makes gunicorn fail every bind, retry each 5×, then `sys.exit(1)` — the master dies before ANY socket serves, so loopback (:8600 API, :7400 platform) dies with it: tunnel 502s at the edge, hourly ingest fails, all five PWAs and the console unreachable. Observed 12-23: exit 1 every ~11 s, restart counter 685. Stance directives 1+3 have no mechanism on disk; the 12-23 fix was a hand-edit, and the three-bind line is re-armed in BOTH the live unit and the sysinfo tracked copy (parent-verified 2026-12-24). All-or-nothing confirmed in gunicorn `sock.py:160-196` + `arbiter.py:155`; `gunicorn.conf.py:36-42` builds the bind list from `MEMOGARDEN_BINDS`.',
+    options: [
+      'NM dispatch hook',
+      'bind watcher',
+      'structural split (loopback core + LAN proxy)',
+      'generator-only'
+    ],
+    suboptions: [
+      '(a) NetworkManager dispatch hook — rewrite a `memogarden.service.d/binds.conf` drop-in on lease events (needs debounce for directive 3 + a home-subnet pin).',
+      '(b) User-session bind watcher — `memogarden-bind-watch.service`, 30 s poll, immediate-drop / stability-window re-add, drop-in + daemon-reload + restart.',
+      '(c) Structural split — core service permanently loopback-only, LAN exposure via a separate disposable proxy unit (also carries OF-22’s LAN :7400 fronting; must proxy, not re-serve: `gunicorn.conf.py:62-64` single-worker SSE constraint).',
+      '(d) Generator fix — `scripts/install-user-service.sh` ≥3 slots + preserve operator env (→ OF-23; hygiene only, implements neither directive).'
+    ],
+    recommendation: 'Structural split (c) composed with (a) or (b): core immune by construction; proxy absorbs the failure (`core` §1 — the only option where the failure class is structurally impossible).',
+    sources: '`dedupe` OF-01 · `core` W1 + §1 candidates table · sysinfo `incidents/2026-12-23-memogarden-stale-lan-bind-crashloop.md` · `notes/travel-offline-audit/desktop-sessions.md` §3b · memogarden#1'
+  },
+
+  /* R2 — OF-02 */
+  {
+    id: 'OF-02',
+    title: 'Online/degraded mode model: stability-gated return + mode surfacing',
+    priority: 'P1',
+    context: 'No formal degraded mode exists: return-to-online is a manual hand-edit, there is no stability gate before LAN binds return, and `/-/health` carries no mode signal (`core` W4 is the surfacing half). Accepted residual to record: fresh IdP login is impossible mid-outage — document “log in before wheels-up”. Blocked-by OF-01 in the ladder (the mode model gates the bind mechanism), so decide the mechanism first.',
+    options: [
+      'Ratify the mode model — mode field in `/-/health` + stability gate before LAN binds return + document the IdP-login residual (“log in before wheels-up”)',
+      'Status quo — manual return-to-online, no gate, no surfacing'
+    ],
+    recommendation: 'Ratify the mode model with stability-gated return; surfacing rides OF-02 (`core` W4).',
+    sources: '`dedupe` OF-02 · `core` W4 · `M/memogarden-offline-robustness-direction.md`'
+  },
+
+  /* R3 — OF-38 */
+  {
+    id: 'OF-38',
+    title: 'Console: ratify online-only by design + truthful offline notice',
+    priority: 'P2',
+    context: 'The operator console is online-only by construction. Its chrome already renders offline (“offline — the chrome still renders”) but every data area fails bare. Most console ops are governance writes that arguably should stay online-only even under offline-first — the gap is a truthful notice, not capability. Ruling + small notice work.',
+    options: [
+      'Ratify online-by-design + truthful offline notice (the chrome already renders)',
+      'Read-replica for console data (high effort, low value)',
+      'PWA-installability later'
+    ],
+    recommendation: 'Ratify online-only by design + the notice; replica not worth it (`surfaces` §4).',
+    sources: '`surfaces` item 5 + §4'
+  },
+
+  /* R4 — OF-20 */
+  {
+    id: 'OF-20',
+    title: 'Coverage closure: project-studio disposition',
+    priority: 'P2',
+    context: 'Project Studio has zero offline machinery (no SW / manifest / IDB), a legacy auth lane, is nine months stale, and is not installed. The red verdict is coverage-closure, not capability: a disposition decision is owed before ANY offline investment. (Sibling verdicts landed elsewhere: android → OF-39/OF-40, console → OF-38.)',
+    options: [
+      'Revive into platform webapp mode — BFF, app.yaml, path-scoped SW, offline family',
+      'Park — record the disposition; no offline investment'
+    ],
+    recommendation: 'Decide before ANY offline investment; 9-mo stale legacy-auth app, not installed (`surfaces` §3).',
+    sources: '`dedupe` OF-20 · `surfaces` items 6,7,8 + §3/§4/§5'
+  },
+
+  /* R5 — OF-07 */
+  {
+    id: 'OF-07',
+    title: 'Tada desktop: enroll-or-retire + half-armed-flip reconciliation',
+    priority: 'P2',
+    context: 'A dead surface: never enrolled (`instance_id: null`, no enrollment.json), empty §6 store, stale 12-15 build, and a half-armed flip — `[apps.tada] write_lane = true` is live in config but no `flip.json` exists in `~/.local/share/memogarden/tada/` (parent-verified). Whether the flip model requires flip.json is UNVERIFIED — carried as a ruling-need, not a defect. If kept: post-enroll cache-refresh v2 so phone-authored records are not invisible (runbook §4.6 accepted gap).',
+    options: [
+      'Keep as home-base reminders/backup surface — enroll via PlatformPanel (RFC-018), redeploy from main first (deployed dist = 12-15, repo = 12-17), reconcile config-line-present/flip.json-absent per the flip runbook',
+      'Retire the surface — keep reminders platform-side'
+    ],
+    recommendation: 'Decide role first (phone-first reality); the half-armed flip needs an explicit disposition either way — whether the flip model requires `flip.json` is UNVERIFIED (parent-verified (c): ruling-need, not defect).',
+    sources: '`dedupe` OF-07 · `finance` DESK-1–4 · `notes/tada-flip-runbook.md` §0/§4/Rollback · `plan/client_platform_specification_v0_1.md` §8.1/§10.2'
+  },
+
+  /* R6 — OF-08 */
+  {
+    id: 'OF-08',
+    title: 'memogarden#33 — Takeout-only lane before the 2027-02-01 Addendum',
+    priority: 'P2',
+    context: 'First sync pulls full history over REST; a Takeout lane lacks attachment binaries + the calendar path. Compliance deadline 2027-02-01. The adjacent hourly-ingest vs Google ≤30 s sync question is tracked in the compliance roadmap, not ruled here.',
+    options: [
+      'Takeout lane with attachment binaries + calendar path',
+      'Keep the REST walk until deadline pressure'
+    ],
+    recommendation: 'Decide scope before the 2027-02-01 Addendum deadline; the REST walk works today but is costly.',
+    sources: '`dedupe` OF-08 · memogarden#33 · `notes/google-api-compliance-roadmap.md`'
+  },
+
+  /* R7 — OF-14 */
+  {
+    id: 'OF-14',
+    title: 'Caddy loopback :80 recipe — ratify or keep parked',
+    priority: 'P3',
+    context: 'Bare `memogarden.localhost` needs a :80 reverse proxy; the Caddy recipe is staged provisional in sysinfo (SSE-safe, `bind 127.0.0.1`). The `:7400` workaround is verified. A cosmetic nicety; landing it needs sysinfo citizenship records.',
+    options: [
+      'Ratify the staged sysinfo recipe (root-level unit + citizenship records)',
+      'Keep parked with the `:7400` workaround'
+    ],
+    recommendation: 'Cosmetic — ratify only if the bare-domain URL matters; the workaround is verified.',
+    sources: '`dedupe` OF-14 · sysinfo `agent-observations/localhost-reverse-proxy-caddy-recipe.md`'
+  },
+
+  /* R8 — OF-10 */
+  {
+    id: 'OF-10',
+    title: 'Client-platform spec §14 reconciliation + offline-edit lanes disposition',
+    priority: 'P3',
+    context: 'P14 (“two webapps share the appkit module”) is unsatisfiable as written — the ruled write-lane reality (webapp-write-lane-design §8 ruling 2 — NOT this document’s R2/OF-02) is billy in-place and tada as sole appkit consumer. Plus open-question bookkeeping: OQ-2 SDK name, OQ-8 `chromium --app` trigger, OQ-9 ↔ memogarden#22, OQ-12 shared settings home. (OQ-1/5/6/7 are resolved — `dedupe` D14/D15/D16.)',
+    options: [
+      'Amend P14 to match the ruled reality',
+      'Schedule the deferred shared-appkit refactor; plus OQ-2/8/9/12 bookkeeping'
+    ],
+    recommendation: 'Amend P14 to match the R2 reality (write-lane ruling 2); schedule the refactor explicitly or drop it (`dedupe` OF-10).',
+    sources: '`dedupe` OF-10 · spec §14/§15 · `notes/sync-reliability/progressive-hydration-pattern.md` §6'
+  },
+
+  /* R9 — OF-40 (small) */
+  {
+    id: 'OF-40',
+    title: 'Android oversized-file completeness (>25 MiB)',
+    priority: 'P2',
+    context: 'Android is offline-tolerant, not offline-fast: no data loss (WorkManager + sha256 ledger), but files over the server’s 25 MiB cap are skipped-and-recorded, never retried — silent incompleteness. (Reconnect lag is the sibling OF-39 — a quick win, not ruled here.)',
+    options: [
+      'Chunked / resumable upload for >25 MiB files',
+      'Operator-visible skip surface'
+    ],
+    recommendation: 'Operator-visible skip surface first (completeness honesty); chunked upload if the files matter.',
+    sources: '`surfaces` item 8 + §5'
+  },
+
+  /* R10 — OF-12 (small, RFC-level) */
+  {
+    id: 'OF-12',
+    title: 'Readly read state: Core schema home + sync lane',
+    priority: 'P2',
+    context: 'The app’s ONLY write path (read state) is per-device forever (“no remote drain any more”, `offline.ts:421`) — no sync lane offline or online. Priority was upgraded P3→P2 on merge (`finance` READ-1’s only-write-path framing), capped at P2 because per-device state is usable and no data is lost. The IDB outbox already exists as the queue shape; pull + drain lane shape rides either option.',
+    options: [
+      'Core facts for read/unread state',
+      'Entity field on the entry entity for read/unread state'
+    ],
+    recommendation: 'Small RFC alongside OF-09’s formalization; the IDB outbox is already the queue shape.',
+    sources: '`dedupe` OF-12 · `finance` READ-1 · `plan/client_platform_specification_v0_1.md` §13.2'
+  }
+];
+
+const DOC_ID = 'offline-first-rulings-review';
+const DB_NAME = 'mg-offline-first-review';
+const DB_VERSION = 1;
+const AUTOSAVE_MS = 300;
+
+/* ---------- state ---------- */
+const state = new Map(); // id -> {decision: null|'accept'|'changes', comment: '', decidedAt: null}
+RULINGS.forEach(function (r) {
+  state.set(r.id, { decision: null, comment: '', decidedAt: null });
+});
+let docComment = '';
+let db = null;          // IDBDatabase or null
+let idbOK = false;
+let saveTimer = null;
+const dirtyRulings = new Set();
+let dirtyMeta = false;
+
+/* ---------- helpers ---------- */
+function fmt(text) {
+  /* Author-controlled strings: `spans` become <code>; everything stays a
+     text node — user comments NEVER pass through here (values only). */
+  var frag = document.createDocumentFragment();
+  var s = String(text);
+  var parts = s.split('`');
+  if (parts.length % 2 === 0) { // unbalanced backticks: render plain
+    frag.appendChild(document.createTextNode(s));
+    return frag;
+  }
+  for (var i = 0; i < parts.length; i++) {
+    if (i % 2 === 1) {
+      var c = document.createElement('code');
+      c.textContent = parts[i];
+      frag.appendChild(c);
+    } else if (parts[i] !== '') {
+      frag.appendChild(document.createTextNode(parts[i]));
+    }
+  }
+  return frag;
+}
+
+function el(tag, cls, text) {
+  var n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.appendChild(fmt(text));
+  return n;
+}
+
+function partLabel(text) {
+  var s = document.createElement('span');
+  s.className = 'part';
+  s.textContent = text;
+  return s;
+}
+
+function shortTime(iso) {
+  if (!iso) return '';
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function setToolStatus(msg, kind) {
+  var n = document.getElementById('toolstatus');
+  n.hidden = false;
+  n.textContent = msg;
+  n.className = 'toolstatus ' + (kind || 'ok');
+}
+
+function markSaved() {
+  var n = document.getElementById('saved');
+  n.textContent = 'saved \u2713 ' + new Date().toLocaleTimeString('en-GB', { hour12: false });
+}
+
+/* ---------- IndexedDB (db `mg-offline-first-review` v1; stores: rulings[keyPath id], meta[key 'doc']) ---------- */
+function openDB() {
+  return new Promise(function (resolve) {
+    if (typeof indexedDB === 'undefined') { resolve(null); return; }
+    var req;
+    try { req = indexedDB.open(DB_NAME, DB_VERSION); }
+    catch (e) { resolve(null); return; } // e.g. private mode throw
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (!settled) { settled = true; resolve(null); } // hung open -> proceed without IDB
+    }, 2000);
+    req.onupgradeneeded = function (ev) {
+      var d = ev.target.result;
+      if (!d.objectStoreNames.contains('rulings')) d.createObjectStore('rulings', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta');
+    };
+    req.onsuccess = function () {
+      if (settled) return;
+      settled = true; clearTimeout(timer); resolve(req.result);
+    };
+    req.onerror = function () {
+      if (settled) return;
+      settled = true; clearTimeout(timer); resolve(null);
+    };
+    req.onblocked = function () {
+      if (settled) return;
+      settled = true; clearTimeout(timer); resolve(null);
+    };
+  });
+}
+
+function idbLoad() {
+  return new Promise(function (resolve) {
+    if (!db) { resolve(null); return; }
+    var out = { rulings: [], meta: null };
+    var tx;
+    try { tx = db.transaction(['rulings', 'meta'], 'readonly'); }
+    catch (e) { resolve(null); return; }
+    var failed = false, pending = 2;
+    function done() { if (!failed && --pending === 0) resolve(out); }
+    var gr = tx.objectStore('rulings').getAll();
+    gr.onsuccess = function () { out.rulings = gr.result || []; done(); };
+    gr.onerror = function () { failed = true; resolve(null); };
+    var gm = tx.objectStore('meta').get('doc');
+    gm.onsuccess = function () { out.meta = gm.result || null; done(); };
+    gm.onerror = function () { failed = true; resolve(null); };
+  });
+}
+
+function scheduleSave() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, AUTOSAVE_MS);
+}
+
+function flushSave() {
+  saveTimer = null;
+  if (!db) return; // autosave unavailable: warning already visible; Export still works
+  var ids = Array.from(dirtyRulings);
+  dirtyRulings.clear();
+  var doMeta = dirtyMeta;
+  dirtyMeta = false;
+  var tx;
+  try { tx = db.transaction(['rulings', 'meta'], 'readwrite'); }
+  catch (e) { setToolStatus('Autosave unavailable — Export is the durable handoff.', 'warn'); return; }
+  var rStore = tx.objectStore('rulings');
+  ids.forEach(function (id) {
+    var rec = state.get(id);
+    if (rec) rStore.put({ id: id, decision: rec.decision, comment: rec.comment, decidedAt: rec.decidedAt });
+  });
+  if (doMeta) tx.objectStore('meta').put({ docComment: docComment, updatedAt: new Date().toISOString() }, 'doc');
+  tx.oncomplete = function () { markSaved(); };
+  tx.onerror = function () { setToolStatus('Autosave write failed this cycle — Export still works.', 'warn'); };
+  tx.onabort = function () { setToolStatus('Autosave aborted — Export still works.', 'warn'); };
+}
+
+/* ---------- mutations ---------- */
+function setDecision(id, kind) {
+  var rec = state.get(id);
+  if (!rec) return;
+  if (rec.decision === kind) {
+    rec.decision = null;      // clicking the active button again reverts to Undecided
+    rec.decidedAt = null;
+  } else {
+    rec.decision = kind;
+    rec.decidedAt = new Date().toISOString();
+  }
+  dirtyRulings.add(id);
+  scheduleSave();
+  renderCardState(id);
+  renderProgress();
+}
+
+function setComment(id, text) {
+  var rec = state.get(id);
+  if (!rec) return;
+  rec.comment = text;
+  dirtyRulings.add(id);
+  scheduleSave();
+  updateHint(id);
+}
+
+function setDocComment(text) {
+  docComment = text;
+  dirtyMeta = true;
+  scheduleSave();
+}
+
+/* ---------- rendering ---------- */
+function buildCard(r, i) {
+  var card = document.createElement('article');
+  card.className = 'defcard rcard';
+  card.id = 'ruling-' + r.id;
+
+  var h3 = document.createElement('h3');
+  h3.className = 'rhead';
+  var gid = document.createElement('span');
+  gid.className = 'gid'; gid.textContent = 'R' + (i + 1);
+  var rid = document.createElement('span');
+  rid.className = 'rid'; rid.textContent = r.id;
+  var pchip = document.createElement('span');
+  pchip.className = 'pchip p-' + r.priority.toLowerCase(); pchip.textContent = r.priority;
+  h3.appendChild(gid);
+  h3.appendChild(rid);
+  h3.appendChild(document.createTextNode(' ' + r.title + ' '));
+  h3.appendChild(pchip);
+  card.appendChild(h3);
+
+  card.appendChild(el('p', 'rcontext', r.context));
+
+  card.appendChild(partLabel('Options — the decision row records your choice; Accept adopts the recommendation below'));
+  var ul = document.createElement('ul');
+  ul.className = 'ropts';
+  r.options.forEach(function (o) {
+    var li = document.createElement('li');
+    li.appendChild(fmt(o));
+    ul.appendChild(li);
+  });
+  card.appendChild(ul);
+
+  if (r.suboptions && r.suboptions.length) {
+    card.appendChild(partLabel('Candidate mechanisms tabled in `core` §1 (detail for the four options above)'.replace(/`/g, '')));
+    var sul = document.createElement('ul');
+    sul.className = 'ropts subopts';
+    r.suboptions.forEach(function (o) {
+      var li = document.createElement('li');
+      li.appendChild(fmt(o));
+      sul.appendChild(li);
+    });
+    card.appendChild(sul);
+  }
+
+  card.appendChild(partLabel('Reviewer recommendation'));
+  var reco = document.createElement('div');
+  reco.className = 'reco';
+  reco.appendChild(fmt(r.recommendation));
+  card.appendChild(reco);
+
+  card.appendChild(partLabel('Sources'));
+  card.appendChild(el('p', 'rsrc', r.sources));
+
+  var decide = document.createElement('div');
+  decide.className = 'decide';
+  var bA = document.createElement('button');
+  bA.type = 'button'; bA.className = 'btn btn-accept'; bA.textContent = 'Accept';
+  bA.setAttribute('aria-label', 'Accept ' + r.id);
+  var bC = document.createElement('button');
+  bC.type = 'button'; bC.className = 'btn btn-changes'; bC.textContent = 'Request changes';
+  bC.setAttribute('aria-label', 'Request changes for ' + r.id);
+  var chip = document.createElement('span');
+  chip.className = 'chip chip-undecided'; chip.textContent = 'Undecided';
+  decide.appendChild(bA); decide.appendChild(bC); decide.appendChild(chip);
+  card.appendChild(decide);
+
+  var hint = document.createElement('div');
+  hint.className = 'hint'; hint.hidden = true;
+  hint.textContent = 'describe the change you want — the export carries your comment to the follow-up';
+  card.appendChild(hint);
+
+  var ta = document.createElement('textarea');
+  ta.className = 'rcomment'; ta.rows = 3; ta.spellcheck = true;
+  ta.placeholder = 'Comment — carried verbatim in the export…';
+  ta.setAttribute('aria-label', 'Comment for ' + r.id);
+  card.appendChild(ta);
+
+  bA.addEventListener('click', function () { setDecision(r.id, 'accept'); });
+  bC.addEventListener('click', function () { setDecision(r.id, 'changes'); });
+  ta.addEventListener('input', function () { setComment(r.id, ta.value); });
+
+  return card;
+}
+
+function buildCards() {
+  var host = document.getElementById('rlist');
+  var loading = document.getElementById('rlist-loading');
+  if (loading) loading.remove();
+  RULINGS.forEach(function (r, i) { host.appendChild(buildCard(r, i)); });
+}
+
+function renderCardState(id) {
+  var rec = state.get(id);
+  var card = document.getElementById('ruling-' + id);
+  if (!rec || !card) return;
+  var chip = card.querySelector('.chip');
+  chip.classList.remove('chip-undecided', 'chip-accept', 'chip-changes');
+  if (rec.decision === 'accept') {
+    var ta = shortTime(rec.decidedAt);
+    chip.textContent = 'Accepted' + (ta ? ' ' + ta : '');
+    chip.classList.add('chip-accept');
+  } else if (rec.decision === 'changes') {
+    var tc = shortTime(rec.decidedAt);
+    chip.textContent = 'Changes requested' + (tc ? ' ' + tc : '');
+    chip.classList.add('chip-changes');
+  } else {
+    chip.textContent = 'Undecided';
+    chip.classList.add('chip-undecided');
+  }
+  card.querySelector('.btn-accept').classList.toggle('is-active', rec.decision === 'accept');
+  card.querySelector('.btn-changes').classList.toggle('is-active', rec.decision === 'changes');
+  card.querySelector('.rcomment').value = rec.comment;
+  updateHint(id);
+}
+
+function updateHint(id) {
+  var rec = state.get(id);
+  var card = document.getElementById('ruling-' + id);
+  if (!rec || !card) return;
+  card.querySelector('.hint').hidden = !(rec.decision === 'changes' && rec.comment.trim() === '');
+}
+
+function renderProgress() {
+  var n = 0;
+  RULINGS.forEach(function (r) { var rec = state.get(r.id); if (rec && rec.decision) n++; });
+  document.getElementById('prog').textContent = n + '/10 decided';
+}
+
+function renderAll() {
+  RULINGS.forEach(function (r) { renderCardState(r.id); });
+  document.getElementById('doccomment').value = docComment;
+  renderProgress();
+}
+
+/* ---------- export / import / reset ---------- */
+function buildExport() {
+  var items = RULINGS.map(function (r) {
+    var rec = state.get(r.id) || { decision: null, comment: '', decidedAt: null };
+    return {
+      id: r.id,
+      title: r.title,
+      decision: rec.decision,           // 'accept' | 'changes' | null
+      comment: rec.comment,
+      decidedAt: rec.decidedAt,
+      recommendationAccepted: r.recommendation // recommendation text at export time -> self-contained JSON
+    };
+  });
+  return { doc: DOC_ID, version: 1, generatedAt: new Date().toISOString(), items: items, docComment: docComment };
+}
+
+function exportAnnotations() {
+  var data = buildExport();
+  var now = new Date();
+  var fname = 'offline-first-review-annotations-' +
+    now.getFullYear() + '-' +
+    String(now.getMonth() + 1).padStart(2, '0') + '-' +
+    String(now.getDate()).padStart(2, '0') + '.json';
+  var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = fname;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  var decided = data.items.filter(function (it) { return it.decision; }).length;
+  setToolStatus('Exported ' + fname + ' (' + decided + '/10 decisions recorded). Hand this JSON back to the session.', 'ok');
+}
+
+function importAnnotations(file) {
+  var reader = new FileReader();
+  reader.onerror = function () { setToolStatus('Import failed: could not read the file.', 'err'); };
+  reader.onload = function () {
+    var data;
+    try { data = JSON.parse(String(reader.result)); }
+    catch (e) { setToolStatus('Import refused: the file is not valid JSON.', 'err'); return; }
+    if (!data || typeof data !== 'object' || data.doc !== DOC_ID) {
+      var got = (data && typeof data.doc === 'string') ? ', got "' + data.doc + '"' : ', no doc field';
+      setToolStatus('Import refused: wrong document (expected doc "offline-first-rulings-review"' + got + '). Nothing was merged.', 'err');
+      return;
+    }
+    var merged = 0, skipped = 0;
+    if (Array.isArray(data.items)) {
+      data.items.forEach(function (it) {
+        if (!it || typeof it.id !== 'string' || !state.has(it.id)) { skipped++; return; }
+        var rec = state.get(it.id);
+        rec.decision = (it.decision === 'accept' || it.decision === 'changes') ? it.decision : null;
+        rec.decidedAt = (typeof it.decidedAt === 'string') ? it.decidedAt : null;
+        rec.comment = (typeof it.comment === 'string') ? it.comment : '';
+        dirtyRulings.add(it.id);
+        merged++;
+      });
+    }
+    if (typeof data.docComment === 'string') { docComment = data.docComment; dirtyMeta = true; }
+    scheduleSave();
+    renderAll();
+    var msg = 'Imported ' + merged + ' decision' + (merged === 1 ? '' : 's') +
+      (skipped ? ' (' + skipped + ' unknown item' + (skipped === 1 ? '' : 's') + ' skipped)' : '') +
+      ' — merged into state and autosave.';
+    if (!idbOK) msg += ' Autosave is OFF — export now to keep this.';
+    setToolStatus(msg, 'ok');
+  };
+  reader.readAsText(file);
+}
+
+function resetAll() {
+  var ok = window.confirm(
+    'Reset erases ALL 10 ruling decisions and their comments, plus the doc-level comment — ' +
+    'both on this page and in this browser\u2019s saved state (IndexedDB). ' +
+    'Export first if you want a copy. Continue?'
+  );
+  if (!ok) return;
+  RULINGS.forEach(function (r) {
+    state.set(r.id, { decision: null, comment: '', decidedAt: null });
+    dirtyRulings.add(r.id);
+  });
+  docComment = '';
+  dirtyMeta = true;
+  scheduleSave();
+  renderAll();
+  setToolStatus('Reset done — all decisions, comments, and the doc-level comment cleared.', 'ok');
+}
+
+/* ---------- IndexedDB failure path ---------- */
+function showIdbWarning() {
+  var w = document.getElementById('idbwarn');
+  if (w) w.hidden = false;
+  setToolStatus('Autosave unavailable — decisions will NOT survive a reload. Export works and is the durable handoff.', 'warn');
+}
+
+/* ---------- print: expand textareas to content ---------- */
+function expandTextareas() {
+  Array.prototype.forEach.call(document.querySelectorAll('textarea'), function (t) {
+    t.style.height = 'auto';
+    t.style.height = (t.scrollHeight + 2) + 'px';
+    t.style.overflow = 'hidden';
+    t.style.resize = 'none';
+  });
+}
+function collapseTextareas() {
+  Array.prototype.forEach.call(document.querySelectorAll('textarea'), function (t) {
+    t.style.height = ''; t.style.overflow = ''; t.style.resize = '';
+  });
+}
+
+/* ---------- wiring + boot ---------- */
+function wireAll() {
+  document.getElementById('btn-export').addEventListener('click', exportAnnotations);
+  document.getElementById('btn-import').addEventListener('click', function () {
+    document.getElementById('file-import').click();
+  });
+  document.getElementById('file-import').addEventListener('change', function (ev) {
+    var f = ev.target.files && ev.target.files[0];
+    if (f) importAnnotations(f);
+    ev.target.value = ''; // allow re-importing the same file
+  });
+  document.getElementById('btn-reset').addEventListener('click', resetAll);
+  var dc = document.getElementById('doccomment');
+  dc.addEventListener('input', function () { setDocComment(dc.value); });
+  window.addEventListener('beforeprint', expandTextareas);
+  window.addEventListener('afterprint', collapseTextareas);
+}
+
+async function init() {
+  db = await openDB();
+  var loaded = null;
+  if (db) loaded = await idbLoad();
+  if (!db || !loaded) {
+    idbOK = false;
+    showIdbWarning();   // private mode / blocked / hung open: visible warning; Export still works
+  } else {
+    idbOK = true;
+    applyLoaded(loaded); // full load BEFORE first paint of state
+  }
+  buildCards();
+  wireAll();
+  renderAll();
+}
+
+function applyLoaded(loaded) {
+  var arr = Array.isArray(loaded.rulings) ? loaded.rulings : [];
+  arr.forEach(function (rec) {
+    if (!rec || typeof rec.id !== 'string' || !state.has(rec.id)) return;
+    var st = state.get(rec.id);
+    st.decision = (rec.decision === 'accept' || rec.decision === 'changes') ? rec.decision : null;
+    st.comment = (typeof rec.comment === 'string') ? rec.comment : '';
+    st.decidedAt = (typeof rec.decidedAt === 'string') ? rec.decidedAt : null;
+  });
+  if (loaded.meta && typeof loaded.meta.docComment === 'string') docComment = loaded.meta.docComment;
+}
+
+init().catch(function (err) {
+  setToolStatus('Init failed: ' + (err && err.message ? err.message : err) + ' — the read-only sections above still render; Export is unavailable.', 'err');
+});
+</script>
+</body>
+</html>
