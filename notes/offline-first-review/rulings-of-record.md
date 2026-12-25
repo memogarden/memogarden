@@ -122,6 +122,20 @@ Both follow-ups delivered (`of01-followup-study-and-open-questions.md`,
    `memogarden.net`) + the SW-secure-context constraint on the LAN tier
    (proxy TLS with an enrollment-distributed internal CA, or LAN webapp
    tier native-only). Feeds the parked managed-subdomains direction.
+   **Recommended cert approach (2026-12-26, agent recommendation):**
+   mint-at-install — one internal CA (ECDSA P-256, 10 y, name-constrained
+   to memogarden names + private IP ranges, CA key in HACM), one leaf per
+   site (SAN: the three memogarden names + loopback + current LAN IP,
+   2–5 y, key on proxy only), served by Caddy `tls cert key`; devices
+   trust the root via the RFC-019 enrollment lane (iOS profile + trust
+   toggle, Android user CA — Chrome trusts, native apps need
+   `networkSecurityConfig`, Linux/macOS store import). mkcert = quick-start
+   fallback only (no name constraints, no custody); step-ca = rejected for
+   service minimalism; public-CA-for-public-name (Let's Encrypt DNS-01 on
+   `*.memogarden.net`) = viable pocket option but changes the ruled naming
+   and broadcasts the home IP via public DNS. Bonus: a name-constrained
+   owned CA lets apps PIN the CA key for the OQ-4 handshake — server
+   identity verification becomes TLS-level.
 
 ## R2 — OF-02 mode model — **RULED: reframe (offline-first default)**
 
