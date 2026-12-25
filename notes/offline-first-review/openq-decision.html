@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OF-01 follow-up — the five open questions</title>
+<style>
+:root{
+  --ink:#1b1b18;
+  --muted:#63625c;
+  --line:#d9d7d0;
+  --soft:#f5f4ef;
+  --accent:#1e4e79;
+  --codebg:#efeee8;
+  --red:#9c3428;
+  --green:#2f6b46;
+  --amber:#9a6a10;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  background:#fbfaf7;
+  color:var(--ink);
+  font:16px/1.6 Georgia,'Times New Roman',Times,serif;
+}
+.wrap{max-width:46rem;margin:0 auto;padding:2.75rem 1.25rem 4.5rem}
+p,li{max-width:72ch}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid #b9cbd9}
+h1,h2,h3,.sans,th,.statusbar,.subtitle,.part,.lbl,.meta,.footnote,
+.btn,.chip,.pchip,.toolprog,.savedok,.toolstatus,.idbwarn,
+.optnum,.clearlink,.optdet summary{
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+}
+h1{font-size:1.62rem;line-height:1.25;margin:0 0 .4rem}
+.subtitle{color:var(--muted);font-size:.98rem;margin:.2rem 0 0}
+.statusbar{
+  border:1.5px dashed var(--accent);
+  background:#eef3f8;
+  padding:.7rem .95rem;
+  border-radius:6px;
+  font-size:.88rem;
+  letter-spacing:.02em;
+  margin:1.2rem 0 0;
+}
+.statusbar strong{letter-spacing:.06em}
+.meta{color:var(--muted);font-size:.85rem;margin:.6rem 0 0}
+nav.toc{
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:#ffffff;
+  padding:.7rem 1rem .7rem 2.4rem;
+  margin:1.7rem 0 0;
+}
+nav.toc p.toctitle{
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);
+  margin:.2rem 0 .5rem;max-width:none;
+}
+nav.toc li{margin:.28rem 0;font-size:.94rem}
+section{margin-top:2.7rem}
+h2{
+  font-size:1.22rem;color:var(--accent);
+  border-bottom:2px solid var(--line);
+  padding-bottom:.35rem;margin:0 0 1rem;
+}
+h3{font-size:1.02rem;margin:1.5rem 0 .5rem}
+.defcard{
+  border:1px solid var(--line);
+  border-left:4px solid var(--accent);
+  background:#ffffff;
+  border-radius:4px;
+  padding:.85rem 1rem;
+  margin:.95rem 0;
+}
+.defcard h3{margin:0 0 .5rem}
+code{
+  font-family:ui-monospace,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;
+  font-size:.85em;
+  background:var(--codebg);
+  padding:.1em .35em;
+  border-radius:3px;
+  overflow-wrap:anywhere;
+}
+.tablewrap{overflow-x:auto;margin:1.05rem 0 0}
+table{
+  border-collapse:collapse;
+  width:100%;
+  font-size:.875rem;
+  line-height:1.5;
+}
+th{
+  background:var(--soft);
+  text-align:left;
+  font-size:.72rem;
+  text-transform:uppercase;
+  letter-spacing:.05em;
+  color:var(--muted);
+  border:1px solid var(--line);
+  padding:.5rem .6rem;
+  vertical-align:bottom;
+}
+td{border:1px solid var(--line);padding:.6rem .68rem;vertical-align:top}
+tbody tr:nth-child(even) td{background:#fafaf6}
+.box{
+  border:1px solid var(--line);
+  border-left:4px solid var(--accent);
+  background:var(--soft);
+  border-radius:4px;
+  padding:.85rem 1rem;
+  margin:1.15rem 0;
+}
+.box p{margin:0}
+ul.blist,ol.blist{padding-left:1.15rem;margin:1rem 0}
+ul.blist li,ol.blist li{margin:.5rem 0}
+.lbl{font-weight:600}
+.closing{border-left-color:var(--accent);margin-top:1.2rem}
+.footnote{color:var(--muted);font-size:.8rem;margin:.6rem 0 0}
+.endmark{color:var(--muted);font-size:.82rem;margin-top:2.4rem;border-top:1px solid var(--line);padding-top:.8rem}
+
+/* ===== interactive additions (same token palette as rulings-review v1) ===== */
+.toolbar{
+  position:sticky;top:0;z-index:40;
+  display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;
+  background:rgba(251,250,247,.9);
+  backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);
+  border:1px solid var(--line);
+  border-radius:6px;
+  padding:.55rem .7rem;
+  margin:0 0 1.2rem;
+}
+.toolprog{font-size:.88rem;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+.savedok{font-size:.78rem;color:var(--green);white-space:nowrap}
+.tspacer{flex:1 1 auto}
+.btn{
+  font-size:.86rem;font-weight:600;letter-spacing:.02em;
+  min-height:44px;padding:.5rem 1rem;
+  border-radius:6px;border:1.5px solid var(--accent);
+  background:#ffffff;color:var(--accent);cursor:pointer;
+}
+.btn:hover{background:#eef3f8}
+.btn-export{background:var(--accent);color:#fff}
+.btn-export:hover{background:#17405f}
+.btn-import{border-color:var(--accent)}
+.btn-reset{border-color:var(--red);color:var(--red)}
+.btn-reset:hover{background:#f6ece9}
+.chip{
+  font-size:.8rem;font-weight:600;letter-spacing:.02em;
+  padding:.35rem .75rem;border-radius:999px;
+  border:1.5px solid var(--line);color:var(--muted);background:#fff;
+  white-space:nowrap;
+}
+.chip-accept{border-color:var(--green);color:var(--green);background:#edf4ef}
+.pchip{
+  font-size:.72rem;font-weight:700;letter-spacing:.05em;
+  padding:.18rem .55rem;border-radius:999px;
+  border:1px solid var(--line);color:var(--muted);background:var(--soft);
+  vertical-align:middle;white-space:nowrap;
+}
+.p-reco{background:var(--green);border-color:var(--green);color:#fff}
+.part{
+  display:block;
+  font-size:.7rem;
+  text-transform:uppercase;
+  letter-spacing:.07em;
+  color:var(--muted);
+  margin:.7rem 0 .1rem;
+}
+.decide{
+  display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;
+  margin-top:.85rem;padding-top:.8rem;
+  border-top:1px dashed var(--line);
+}
+textarea{
+  display:block;width:100%;
+  margin:.6rem 0 0;padding:.55rem .7rem;
+  font:inherit;font-size:.92rem;line-height:1.5;color:var(--ink);
+  background:#fff;border:1px solid var(--line);border-radius:4px;
+  resize:vertical;min-height:74px;
+}
+textarea:focus{outline:2px solid #b9cbd9;border-color:var(--accent)}
+.qcomment{min-height:96px}
+#doccomment{min-height:110px}
+.toolstatus{
+  flex-basis:100%;
+  font-size:.82rem;border-radius:4px;padding:.45rem .6rem;margin-top:.15rem;
+}
+.toolstatus.ok{background:#edf4ef;color:var(--green);border:1px solid #bcd8c6}
+.toolstatus.warn{background:#f7f1e3;color:#7a5410;border:1px dashed var(--amber)}
+.toolstatus.err{background:#f6ece9;color:var(--red);border:1px solid #dcbcb4}
+.idbwarn{
+  border:1.5px dashed var(--amber);
+  background:#f7f1e3;color:#7a5410;
+  border-radius:6px;padding:.6rem .8rem;
+  font-size:.86rem;margin:0 0 1.1rem;
+}
+
+/* ===== v2 option cards (radio-selectable) ===== */
+.optcard{
+  margin:1.05rem 0;padding:.95rem 1.05rem;
+  border-left:4px solid var(--line);
+}
+.optcard.sel{
+  border-left-color:var(--accent);
+  border-color:#b9cbd9;
+  background:#eef3f8;
+}
+h3.opthead{
+  display:flex;flex-wrap:wrap;align-items:flex-start;gap:.5rem;
+  margin:0;
+}
+.opttitle{
+  display:flex;align-items:center;gap:.5rem;
+  flex:1 1 auto;cursor:pointer;
+  font-weight:700;font-size:1.02rem;line-height:1.45;
+  min-height:44px;
+}
+.opttitle input[type="radio"]{
+  width:1.2rem;height:1.2rem;flex:0 0 auto;margin:0;
+  accent-color:var(--accent);cursor:pointer;
+}
+.optnum{
+  font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--accent);background:var(--codebg);
+  padding:.18rem .55rem;border-radius:999px;white-space:nowrap;
+}
+.clearlink{
+  background:none;border:none;cursor:pointer;
+  color:var(--muted);font-size:.76rem;
+  text-decoration:underline;text-underline-offset:2px;
+  padding:.4rem .5rem;border-radius:4px;
+  flex:0 0 auto;
+}
+.clearlink:hover{color:var(--red)}
+.optpara{margin:.75rem 0 0;font-size:.95rem}
+.qctx{margin:.2rem 0 0}
+.optsum{margin:.35rem 0 0}
+.optsum p{margin:.32rem 0;font-size:.93rem}
+.optdet{margin:.75rem 0 0}
+.optdet summary{
+  cursor:pointer;color:var(--accent);font-weight:600;font-size:.88rem;
+  padding:.55rem .25rem;min-height:44px;
+}
+.optdet summary:hover{color:#17405f}
+.detbody{border-top:1px dashed var(--line);padding-top:.55rem;margin-top:.35rem}
+.detbody p{margin:.4rem 0;font-size:.9rem;color:#3a3a35}
+
+@media print{
+  body{background:#ffffff;font-size:11pt;line-height:1.48}
+  .wrap{max-width:none;padding:0}
+  section{margin-top:0}
+  h2{break-before:page;page-break-before:always;margin-top:0}
+  #s0 h2{break-before:auto;page-break-before:auto}
+  nav.toc,section{break-inside:auto}
+  tr{break-inside:avoid;page-break-inside:avoid}
+  .box,.defcard,.statusbar{break-inside:avoid;page-break-inside:avoid}
+  .toolbar,.btn,.idbwarn,.toolstatus,.clearlink{display:none}
+  a{color:inherit;border-bottom:none}
+  th{background:#efefec;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  tbody tr:nth-child(even) td{background:transparent}
+  table{font-size:9.5pt}
+  .chip,.pchip,.optcard.sel,.statusbar{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  textarea{border:1px solid var(--line);resize:none}
+  .decide{border-top:1px solid var(--line)}
+}
+@page{margin:14mm 15mm}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="toolbar" id="toolbar">
+  <span class="toolprog" id="prog">0/5 decided</span>
+  <span class="savedok" id="saved"></span>
+  <span class="tspacer"></span>
+  <button type="button" class="btn btn-import" id="btn-import">Import annotations…</button>
+  <input type="file" id="file-import" accept=".json,application/json" hidden>
+  <button type="button" class="btn btn-export" id="btn-export">Export annotations</button>
+  <button type="button" class="btn btn-reset" id="btn-reset">Reset</button>
+  <div class="toolstatus" id="toolstatus" hidden></div>
+</div>
+<div class="idbwarn" id="idbwarn" hidden>
+  <strong>Autosave unavailable</strong> — IndexedDB could not be opened (private mode?).
+  Your selections and notes will <strong>not</strong> survive a reload. <strong>Export annotations</strong> still works
+  and is the durable handoff — export after deciding.
+</div>
+<noscript><div class="idbwarn">This page needs JavaScript for the question sections, autosave and export; §0 Context and §6 Implications recap still render below.</div></noscript>
+
+<header>
+  <h1>OF-01 follow-up — the five open questions</h1>
+  <p class="subtitle">generated 2026-12-25 · study <code>notes/offline-first-review/of01-followup-study-and-open-questions.md</code> (<code>475468f</code>) · ruling <code>notes/offline-first-review/rulings-of-record.md</code> (<code>a4b266b</code>)</p>
+  <div class="statusbar"><strong>Five design decisions</strong> — pick one option per question; the study behind each is cited on the card</div>
+  <p class="meta">Decision copy for <code>file://</code> use. Your selections and notes autosave to this browser (IndexedDB) as you go; <strong>Export annotations</strong> is the durable handoff. No server needed.</p>
+</header>
+
+<main>
+
+<section id="s0">
+  <h2>§0 Context</h2>
+  <p>The ruled split (R1, 2026-12-25 — option 1 of the bind decision, <code>rulings-of-record.md</code>): <code>memogarden.service</code> goes permanently loopback-only (<code>127.0.0.1:8600,127.0.0.1:7400</code>); a separate <code>memogarden-proxy.service</code> (user unit) binds wildcard <code>0.0.0.0</code> on unprivileged high port(s), forwarding to the loopback core; the foreign-LAN gate is one static firewalld rich rule keyed to the home subnet <code>192.168.1.0/24</code>.</p>
+  <p>The follow-up study’s verdict (Part 1): <strong>friendly</strong> — the setup composes cleanly with everything this box runs today, under three conditions: (1) <strong>distinct ports</strong> for the proxy (a wildcard bind cannot share :7400/:8600 with the core’s loopback binds); (2) the firewall rule is the <strong>load-bearing gate</strong> — added root-owned via sudo-gate + sysinfo citizenship before the proxy carries LAN traffic, with the existing <code>tcp/8600</code> rich rule revisited at the same time; (3) the <strong>OF-22 hostname decision must land</strong>, or LAN platform clients 403 at the app layer regardless of the proxy working. The five questions below are exactly those condition-shaped leftovers, unpacked implications-first.</p>
+  <div class="box">
+    <p><strong>How this page works:</strong> each question below is one radio group — the radio you pick is the recorded decision; the comment box under each question is for additional notes only. Recommendations are chipped “(Recommended)” but never pre-selected; any question you’d rather leave open stays open — the export records it as undecided.</p>
+  </div>
+  <p class="footnote">Source: study Part 2 (Q1–Q5) · Part 1 §1.4 verdict + §1.6 summary · <code>rulings-of-record.md</code> R1/R2 — anchors re-verified 2026-12-25.</p>
+</section>
+
+<div id="questions">
+  <p class="footnote" id="questions-loading">Rendering question sections…</p>
+</div>
+
+<section id="s6">
+  <h2>§6 Implications recap</h2>
+  <p>Read-only. The study’s recommendation per question and what it gates; the radio group above each question records whichever option you actually pick.</p>
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>Question</th><th>Recommendation (study)</th><th>What it gates</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Q1 — Is LAN exposure wanted long-term at all?</td><td>Yes — keep a LAN surface, on the platform lane via the proxy.</td><td>Whether any LAN origin exists at all: the R2 stance’s WAN-down/LAN-up first-class case (OF-22); gates the proxy’s existence and the Q3 hostname work.</td></tr>
+      <tr><td>Q2 — Where should the foreign-LAN gate live?</td><td>The static firewalld rule keyed to the home subnet (192.168.1.0/24).</td><td>The root-owned one-time firewall edit (sudo-gate + sysinfo citizenship) that must land before the proxy carries LAN traffic — and revisiting the existing <code>tcp/8600</code> rich rule at the same time.</td></tr>
+      <tr><td>Q3 — OF-22 hostname decision</td><td>Mint a LAN hostname (e.g. <code>memogarden.home</code>) in <code>platform_hostnames</code> + per-device hosts-file entries.</td><td>Whether LAN clients pass the platform Host allowlist at all — without it they 403 regardless of the proxy working; gates a <code>config.toml</code> <code>platform_hostnames</code> line + per-device resolution (raw-IP fallback stays available).</td></tr>
+      <tr><td>Q4 — Wildcard exposure ceiling</td><td>Firewall rule + the platform’s existing auth, stated as the design — no new app-layer mechanism.</td><td>The documented residual risk: SECURITY-INVENTORY records the 192.168.1.0/24 subnet-collision blind spot when the rule lands; the key/JWT-gated routes stay load-bearing everywhere.</td></tr>
+      <tr><td>Q5 — Pattern for other LAN-facing services?</td><td>memogarden-only topology for now; keep the proxy recipe as the template.</td><td>Whether generalization machinery gets built speculatively; future LAN-facing services join the platform or make their own case-by-case ruling using the recipe.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="closing">
+  <h2>Closing</h2>
+  <p><label class="lbl" for="doccomment">Additional notes for the whole set (optional — rides the export as <code>docComment</code>)</label></p>
+  <textarea id="doccomment" rows="4" spellcheck="true" aria-label="Additional notes for the whole set" placeholder="Set-wide caveats, conditions, sequencing notes — carried verbatim in the export…"></textarea>
+  <div class="box closing">
+    <p><strong>Export annotations</strong> and hand the JSON back — each question’s selection is recorded separately; skip any question you’d rather leave open. — generated 2026-12-25</p>
+  </div>
+</section>
+
+</main>
+
+<p class="endmark">End of document · OF-01 follow-up — the five open questions · 2026-12-25 · static HTML, no external assets · works offline on <code>file://</code></p>
+
+</div>
+
+<script>
+'use strict';
+
+/* =====================================================================
+   QUESTIONS — the five open questions of the ruled OF-01 structural
+   split, verbatim-faithful to of01-followup-study-and-open-questions.md
+   Part 2 (Q1–Q5, study order). Option counts COUNTED FROM THE STUDY
+   (the pinned spec's indicative counts Q3:3/Q4:2/Q5:2 were verified
+   against the study text and corrected): Q1 3, Q2 3, Q3 4, Q4 3, Q5 3.
+   Fields per entry: id ("OQ-1".."OQ-5"), title, context {asking,
+   matters} (the study's what-it's-really-asking + why-it-matters),
+   options [{title, recommended, detail}] — the study's recommendation
+   carries recommended: true and is chipped "(Recommended)" on the card,
+   NEVER pre-selected. `backticks` render as inline code via fmt();
+   every rendered string keeps balanced backticks. User comments NEVER
+   pass through fmt() — they are values only.
+   ===================================================================== */
+const QUESTIONS = [
+
+  /* Q1 — study Part 2, "Is LAN exposure wanted long-term at all?" */
+  {
+    id: 'OQ-1',
+    title: 'Is LAN exposure wanted long-term at all?',
+    context: {
+      asking: 'when the phone or another device at home needs the server, should it reach this laptop directly over the home network — or should every device always go out through the internet (Cloudflare) and back?',
+      matters: 'you have lived this: ISP outage, router still up. Today on home wifi with WAN down, a phone cannot open any memogarden webapp at all — the tunnel is dead, and the platform surface has no LAN presence (the only LAN lane is the legacy key-gated :8600 REST surface, no apps). The offline-first stance (R2) says LAN/localhost present = fully functional; if we answer “tunnel only”, the stance’s first-class case (WAN down, LAN up — OF-22) silently doesn’t exist.'
+    },
+    options: [
+      {
+        title: 'LAN surface yes — platform lane',
+        recommended: true,
+        detail: '(proxy fronts the platform surface; OF-22 hostname decision required). Apps, pairing, and push all work WAN-less at home. Cost: one proxy unit + one firewall rule + the Q3 hostname work.'
+      },
+      {
+        title: 'LAN surface = legacy :8600 only',
+        recommended: false,
+        detail: '(today’s de-facto state): raw API reachable at home WAN-less, but no webapps on LAN (they 403 on :7400 via LAN IP and the tunnel needs WAN). Cheapest, but the stance’s phone-on-LAN case stays unsolved for apps.'
+      },
+      {
+        title: 'Loopback + tunnel only',
+        recommended: false,
+        detail: '(kill LAN exposure entirely): simplest topology, nothing new to build or gate — but OF-22 dies and the default stance degrades to “online is required for multi-device”, contradicting R2.'
+      }
+    ]
+  },
+
+  /* Q2 — study Part 2, "Where should the foreign-LAN gate live?" */
+  {
+    id: 'OQ-2',
+    title: 'Where should the foreign-LAN gate live?',
+    context: {
+      asking: 'when the laptop joins a network that isn’t home, what actually stops strangers on that network from talking to the server?',
+      matters: 'you have lived this: 2026-12-23, travel wifi — the server crash-looped 685 times and every app went down. Today’s protection was accidental (the LAN bind pointed at a home IP that doesn’t exist on travel wifi). Under the wildcard design the bind always exists, so the gate must be deliberate — and its failure mode matters as much as its success mode (a gate that dies silently = open server).'
+    },
+    options: [
+      {
+        title: 'Static firewalld rule, source = 192.168.1.0/24',
+        recommended: true,
+        detail: '(ruled option): root-owned, loaded by firewalld at boot, touches nothing at runtime. Cannot crash, needs no daemon, survives any user-session failure. Weakness: any foreign router also using 192.168.1.0/24 defeats the source test (study §1.4d) — mitigated by the app’s own auth (Q4).'
+      },
+      {
+        title: 'Bind-watcher stability window',
+        recommended: false,
+        detail: '(brief option 2/3): a user daemon watches the lease and adds/removes a LAN-IP proxy bind, requiring the lease to hold N minutes before re-exposing. Fully user-session, no root; but it is one more always-running unit whose death silently re-arms the exposure problem, and each transition restarts the proxy (LAN SSE blips).'
+      },
+      {
+        title: 'NetworkManager dispatcher script',
+        recommended: false,
+        detail: '(brief option 4): root script reacting to every lease event. Same gate semantics as 2 but root-owned, outside the user session (outside sysinfo’s `systemd/user/` tracking), hand-rolled debounce, and the dispatcher directory is empty today — the machinery would be net-new and its failure silent.'
+      }
+    ]
+  },
+
+  /* Q3 — study Part 2, "OF-22 hostname decision — what name do LAN
+     clients use?" (FOUR options in the study; option 4 is listed only
+     to close it) */
+  {
+    id: 'OQ-3',
+    title: 'OF-22 hostname decision — what name do LAN clients use?',
+    context: {
+      asking: 'when a phone opens the server over the home network, the server currently refuses it — the Host header (`192.168.1.49:PORT`) isn’t on the allowlist and the guard fails closed with a 403 (`platform.py hostname_allowed` + the 403 guard; allowlist today = loopback set + readly/artilab/mg ngjunsiang.me in `~/.config/memogarden/config.toml`). What should the phone be told to type so the server says yes?',
+      matters: 'you have lived the failure: same ISP-outage scenario as Q1 — phone on home LAN, server reachable, and every URL 403s because of a name check. Also lived in reverse: R7’s ruling — bare `127.0.0.1:PORT`-style URLs are easy for a user to get wrong, and a raw IP with a port is the same class of fragile.'
+    },
+    options: [
+      {
+        title: 'Allow the raw LAN-IP Host on the platform lane',
+        recommended: false,
+        detail: '(code change to `hostname_allowed`): zero per-device setup — type `192.168.1.49:PORT` and it works. Weakest security-wise: the allowlist exists to stop DNS-rebinding/cross-host scripting; private IP ranges in the allowlist are exactly what rebinding attacks target. Also the R7 URL-fragility concern (IP + port, memorable by nobody).'
+      },
+      {
+        title: 'Mint a LAN hostname in `platform_hostnames`',
+        recommended: true,
+        detail: '(e.g. `memogarden.home`) + per-device resolution: config-only server side (the allowlist already reads this list); per device, one hosts-file line (`192.168.1.49 memogarden.home`). Client implications: android — hosts file needs root/adb (your realme is adb-manageable, so fine for your phone; guests’ phones can’t); iOS — no hosts file without jailbreak (iPad loses, unless raw IP fallback); other laptops — a normal hosts edit. Add PWA-install nuance: PWAs prefer a stable named origin over an IP:port (the WebAPK credentialless-manifest lesson, SECURITY-INVENTORY 10-23 carve-out).'
+      },
+      {
+        title: 'mDNS name (`memogarden.local`)',
+        recommended: false,
+        detail: 'avahi (currently inactive+disabled) could advertise a `.local` name so no per-device hosts edit is needed on supporting clients. Cost: enabling a system service (root change, sysinfo citizenship), `.local` resolution is unreliable on some android browsers, and it adds a discovery surface the firewall zone currently treats specially (`mdns` is allowed zone-wide already — so the discovery channel would be open even on foreign networks).'
+      },
+      {
+        title: 'Hosts-file per device with the raw IP',
+        recommended: false,
+        detail: 'i.e. option 2’s mechanics without the hostname: pointless (the Host header is still the IP, so the 403 remains); listed only to close it.'
+      }
+    ]
+  },
+
+  /* Q4 — study Part 2, "Wildcard exposure ceiling — firewall-only
+     gate, or also app-layer checks?" */
+  {
+    id: 'OQ-4',
+    title: 'Wildcard exposure ceiling — firewall-only gate, or also app-layer checks?',
+    context: {
+      asking: 'a network-address allowlist is the only thing between a wildcard-bound port and whoever is on the same wifi — is that enough, or should the app itself also verify who is asking?',
+      matters: 'you have lived the exact collision case without noticing: coffee-shop / hotel / travel routers overwhelmingly default to 192.168.1.0/24 — the same subnet as home (“thefoxhole”, SECURITY-INVENTORY §1). On such a network, the static rule’s source test passes for every device in the building; the firewall cannot tell your living room from a café.'
+    },
+    options: [
+      {
+        title: 'Firewall-only',
+        recommended: false,
+        detail: 'accept the subnet-collision residual risk. The actual exposure then depends entirely on the app’s existing auth — which is real (every route key/JWT-authed except the rate-limited public enrollment intake, per the 2026-12-15 record) — but “firewall is the gate” becomes a lie on any 192.168.1.0/24 network.'
+      },
+      {
+        title: 'Firewall + existing app auth, stated as the design',
+        recommended: true,
+        detail: 'no new code. The layered posture is: network gate keeps strangers’ scanners off; the app’s own credential gates are what actually protects data when the network gate is blind. Cost: honest docs + keeping the auth (don’t weaken the key-gated routes; the seven gated REST families decision stays load-bearing).'
+      },
+      {
+        title: 'Firewall + new app-layer source checks',
+        recommended: false,
+        detail: 'middleware that itself inspects client subnet: defense-in-depth on paper, but it re-implements the firewall inside the app with the same blind spot (a 192.168.1.x client still looks local), plus new code to maintain and new failure modes — complexity without closing the hole.'
+      }
+    ]
+  },
+
+  /* Q5 — study Part 2, "Does the split become the pattern for other
+     LAN-facing services?" */
+  {
+    id: 'OQ-5',
+    title: 'Does the split become the pattern for other LAN-facing services?',
+    context: {
+      asking: 'when the next service wants to be reachable from other devices at home, do we repeat this design per service (each gets a proxy unit + a firewall rule), or build one shared front door — or is this a one-off?',
+      matters: 'you have lived the consolidation that answers half of this: readly, artilab, billy, tada, missy were each once separate LAN/WAN-exposed services (7427-7431), and all five collapsed into the platform surface :7400 (12-13 → 12-17 cutovers). The platform already ate the per-app LAN problem. A second LAN-facing service would be net-new, not a refactor of existing sprawl.'
+    },
+    options: [
+      {
+        title: 'memogarden-only',
+        recommended: true,
+        detail: 'the proxy fronts the platform surface; any future LAN-facing service either joins the platform (like the five apps did — zero new exposure) or makes its own case-by-case ruling using this same recipe. No speculative machinery.'
+      },
+      {
+        title: 'Generalize to a shared pattern now',
+        recommended: false,
+        detail: 'define a reusable “wildcard proxy unit + home-subnet rule” template (per-service instances) in sysinfo docs and apply it to every future service by default. Cost: codifying a pattern before a second user exists; risk of templating the wrong shape.'
+      },
+      {
+        title: 'One shared multi-backend front door',
+        recommended: false,
+        detail: 'a single proxy unit forwarding many ports/services: one unit, one rule set — but it couples unrelated services’ blast radii (one proxy crash takes every LAN surface down), which is precisely what the split exists to avoid for the core.'
+      }
+    ]
+  }
+];
+
+const DOC_ID = 'of01-open-questions-decision';
+const DOC_KEY = 'OQ-doc';    // whole-set note (docComment) record key in the same store
+const DB_NAME = 'mg-offline-first-review';
+const DB_VERSION = 1;
+const AUTOSAVE_MS = 300;
+
+/* ---------- state (one record per question + the whole-set note) ---------- */
+const state = { items: {}, docComment: '' };
+QUESTIONS.forEach(function (q) {
+  state.items[q.id] = { selectedOption: null, comment: '', decidedAt: null };
+});
+let db = null;          // IDBDatabase or null
+let idbOK = false;
+let saveTimer = null;
+let dirty = {};         // record key (OQ-1..OQ-5, OQ-doc) -> needs write
+
+/* ---------- helpers ---------- */
+function fmt(text) {
+  /* Author-controlled strings: `spans` become <code>; everything stays a
+     text node — user comments NEVER pass through here (values only). */
+  var frag = document.createDocumentFragment();
+  var s = String(text);
+  var parts = s.split('`');
+  if (parts.length % 2 === 0) { // unbalanced backticks: render plain
+    frag.appendChild(document.createTextNode(s));
+    return frag;
+  }
+  for (var i = 0; i < parts.length; i++) {
+    if (i % 2 === 1) {
+      var c = document.createElement('code');
+      c.textContent = parts[i];
+      frag.appendChild(c);
+    } else if (parts[i] !== '') {
+      frag.appendChild(document.createTextNode(parts[i]));
+    }
+  }
+  return frag;
+}
+
+function partLabel(text) {
+  var s = document.createElement('span');
+  s.className = 'part';
+  s.textContent = text;
+  return s;
+}
+
+function shortTime(iso) {
+  if (!iso) return '';
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function setToolStatus(msg, kind) {
+  var n = document.getElementById('toolstatus');
+  n.hidden = false;
+  n.textContent = msg;
+  n.className = 'toolstatus ' + (kind || 'ok');
+}
+
+function markSaved() {
+  var n = document.getElementById('saved');
+  n.textContent = 'saved \u2713 ' + new Date().toLocaleTimeString('en-GB', { hour12: false });
+}
+
+function questionById(id) {
+  for (var i = 0; i < QUESTIONS.length; i++) {
+    if (QUESTIONS[i].id === id) return QUESTIONS[i];
+  }
+  return null;
+}
+
+function questionNumber(id) {
+  for (var i = 0; i < QUESTIONS.length; i++) {
+    if (QUESTIONS[i].id === id) return i + 1;
+  }
+  return -1;
+}
+
+function validIndex(q, v) {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < q.options.length;
+}
+
+/* ---------- IndexedDB (db `mg-offline-first-review` v1; store `rulings` [keyPath id], as v1 —
+   the same store the bind decision doc uses: its OF-01 record coexists, unknown keys are
+   ignored on load) ---------- */
+function openDB() {
+  return new Promise(function (resolve) {
+    if (typeof indexedDB === 'undefined') { resolve(null); return; }
+    var req;
+    try { req = indexedDB.open(DB_NAME, DB_VERSION); }
+    catch (e) { resolve(null); return; } // e.g. private mode throw
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (!settled) { settled = true; resolve(null); } // hung open -> proceed without IDB
+    }, 2000);
+    req.onupgradeneeded = function (ev) {
+      var d = ev.target.result;
+      if (!d.objectStoreNames.contains('rulings')) d.createObjectStore('rulings', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta');
+    };
+    req.onsuccess = function () {
+      if (settled) return;
+      settled = true; clearTimeout(timer); resolve(req.result);
+    };
+    req.onerror = function () {
+      if (settled) return;
+      settled = true; clearTimeout(timer); resolve(null);
+    };
+    req.onblocked = function () {
+      if (settled) return;
+      settled = true; clearTimeout(timer); resolve(null);
+    };
+  });
+}
+
+function idbLoadAll() {
+  return new Promise(function (resolve) {
+    if (!db) { resolve(null); return; }
+    var tx;
+    try { tx = db.transaction(['rulings'], 'readonly'); }
+    catch (e) { resolve(null); return; }
+    var gr = tx.objectStore('rulings').getAll();
+    gr.onsuccess = function () { resolve({ ok: true, recs: gr.result || [] }); };
+    gr.onerror = function () { resolve(null); };
+  });
+}
+
+function scheduleSave() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, AUTOSAVE_MS);
+}
+
+function flushSave() {
+  saveTimer = null;
+  if (!db) return; // autosave unavailable: warning already visible; Export still works
+  var keys = Object.keys(dirty).filter(function (k) { return dirty[k]; });
+  if (!keys.length) return;
+  var tx;
+  try { tx = db.transaction(['rulings'], 'readwrite'); }
+  catch (e) { setToolStatus('Autosave unavailable — Export is the durable handoff.', 'warn'); return; }
+  var store = tx.objectStore('rulings');
+  keys.forEach(function (k) {
+    dirty[k] = false;
+    if (k === DOC_KEY) {
+      store.put({ id: DOC_KEY, comment: state.docComment });
+      return;
+    }
+    var it = state.items[k];
+    if (!it) return;
+    store.put({
+      id: k,
+      selectedOption: it.selectedOption,
+      comment: it.comment,
+      decidedAt: it.decidedAt
+    });
+  });
+  tx.oncomplete = function () { markSaved(); };
+  tx.onerror = function () { setToolStatus('Autosave write failed this cycle — Export still works.', 'warn'); };
+  tx.onabort = function () { setToolStatus('Autosave aborted — Export still works.', 'warn'); };
+}
+
+/* ---------- mutations (per question; groups are independent) ---------- */
+function setSelection(qid, k) {
+  var q = questionById(qid);
+  var it = state.items[qid];
+  if (!q || !it || !validIndex(q, k)) return;
+  it.selectedOption = k;
+  it.decidedAt = new Date().toISOString();
+  dirty[qid] = true;
+  scheduleSave();          // autosave fires on selection
+  renderQuestion(qid);
+  renderProgress();
+}
+
+function clearSelection(qid) {
+  var it = state.items[qid];
+  if (!it || it.selectedOption === null) return;
+  it.selectedOption = null;
+  it.decidedAt = null;
+  dirty[qid] = true;
+  scheduleSave();
+  renderQuestion(qid);
+  renderProgress();
+}
+
+function setComment(qid, text) {
+  var it = state.items[qid];
+  if (!it) return;
+  it.comment = text;
+  dirty[qid] = true;
+  scheduleSave();          // autosave fires on comment too
+}
+
+function setDocComment(text) {
+  state.docComment = text;
+  dirty[DOC_KEY] = true;
+  scheduleSave();
+}
+
+/* ---------- rendering ---------- */
+function buildOptionCard(q, n, o, k) {
+  var card = document.createElement('article');
+  card.className = 'defcard optcard';
+  card.id = 'q' + n + '-opt-' + k;
+
+  var h3 = document.createElement('h3');
+  h3.className = 'opthead';
+  var lbl = document.createElement('label');
+  lbl.className = 'opttitle';
+  lbl.setAttribute('for', 'oq' + n + '-radio-' + k);
+  var r = document.createElement('input');
+  r.type = 'radio';
+  r.name = 'oq-' + n;   // per-question group `oq-<n>`; groups independent across questions
+  r.id = 'oq' + n + '-radio-' + k;
+  r.value = String(k);
+  r.checked = false;    // never pre-selected, including the recommendation
+  lbl.appendChild(r);
+  var num = document.createElement('span');
+  num.className = 'optnum';
+  num.textContent = 'Option ' + (k + 1);
+  lbl.appendChild(num);
+  lbl.appendChild(fmt(o.title));
+  if (o.recommended) {
+    var reco = document.createElement('span');
+    reco.className = 'pchip p-reco';
+    reco.textContent = '(Recommended)';
+    lbl.appendChild(reco);
+  }
+  h3.appendChild(lbl);
+  card.appendChild(h3);
+
+  var para = document.createElement('p');
+  para.className = 'optpara';
+  para.appendChild(fmt(o.detail));
+  card.appendChild(para);
+
+  r.addEventListener('change', function () { if (r.checked) setSelection(q.id, k); });
+  return card;
+}
+
+function buildQuestionSection(q, n) {
+  var sec = document.createElement('section');
+  sec.id = 's' + n;
+
+  var h2 = document.createElement('h2');
+  h2.textContent = '§' + n + ' · ' + q.id + ' — ' + q.title;
+  sec.appendChild(h2);
+
+  var ctx = document.createElement('div');
+  ctx.className = 'qctx';
+  ctx.appendChild(partLabel('What it’s really asking'));
+  var p1 = document.createElement('p');
+  p1.className = 'optpara';
+  p1.appendChild(fmt(q.context.asking));
+  ctx.appendChild(p1);
+  ctx.appendChild(partLabel('Why it matters'));
+  var p2 = document.createElement('p');
+  p2.className = 'optpara';
+  p2.appendChild(fmt(q.context.matters));
+  ctx.appendChild(p2);
+  sec.appendChild(ctx);
+
+  var ohost = document.createElement('div');
+  ohost.className = 'optlist-q';
+  q.options.forEach(function (o, k) { ohost.appendChild(buildOptionCard(q, n, o, k)); });
+  sec.appendChild(ohost);
+
+  var decide = document.createElement('div');
+  decide.className = 'decide';
+  var slbl = document.createElement('span');
+  slbl.className = 'lbl';
+  slbl.textContent = 'Status';
+  var chip = document.createElement('span');
+  chip.className = 'chip';
+  chip.id = 'chip-' + n;
+  chip.textContent = 'Undecided';
+  var clr = document.createElement('button');
+  clr.type = 'button';
+  clr.className = 'clearlink';
+  clr.id = 'qclear-' + n;
+  clr.textContent = 'clear selection';
+  clr.setAttribute('aria-label', 'Clear the selection of ' + q.id);
+  decide.appendChild(slbl);
+  decide.appendChild(chip);
+  decide.appendChild(clr);
+  sec.appendChild(decide);
+
+  var lblp = document.createElement('p');
+  var clbl = document.createElement('label');
+  clbl.className = 'lbl';
+  clbl.setAttribute('for', 'qcomment-' + n);
+  clbl.textContent = 'Additional notes for Q' + n + ' — e.g. the concrete hostname, subnet, or port you want';
+  lblp.appendChild(clbl);
+  sec.appendChild(lblp);
+  var ta = document.createElement('textarea');
+  ta.id = 'qcomment-' + n;
+  ta.className = 'qcomment';
+  ta.rows = 4;
+  ta.spellcheck = true;
+  ta.setAttribute('aria-label', clbl.textContent);
+  ta.placeholder = 'Concrete hostname, subnet, port numbers, caveats — carried verbatim in the export…';
+  sec.appendChild(ta);
+
+  var fn = document.createElement('p');
+  fn.className = 'footnote';
+  fn.appendChild(document.createTextNode('Source: study Part 2, Q' + n + ' · '));
+  var code = document.createElement('code');
+  code.textContent = 'of01-followup-study-and-open-questions.md';
+  fn.appendChild(code);
+  sec.appendChild(fn);
+
+  ta.addEventListener('input', function () { setComment(q.id, ta.value); });
+  clr.addEventListener('click', function () { clearSelection(q.id); });
+  return sec;
+}
+
+function buildQuestions() {
+  var host = document.getElementById('questions');
+  var loading = document.getElementById('questions-loading');
+  if (loading) loading.remove();
+  QUESTIONS.forEach(function (q, i) { host.appendChild(buildQuestionSection(q, i + 1)); });
+}
+
+function renderQuestion(qid) {
+  var n = questionNumber(qid);
+  var it = state.items[qid];
+  var q = questionById(qid);
+  if (n < 1 || !it || !q) return;
+  q.options.forEach(function (o, k) {
+    var r = document.getElementById('oq' + n + '-radio-' + k);
+    var card = document.getElementById('q' + n + '-opt-' + k);
+    if (r) r.checked = (it.selectedOption === k);
+    if (card) card.classList.toggle('sel', it.selectedOption === k);
+  });
+  var chip = document.getElementById('chip-' + n);
+  if (it.selectedOption === null) {
+    chip.textContent = 'Undecided';
+    chip.className = 'chip';
+  } else {
+    var t = shortTime(it.decidedAt);
+    chip.textContent = 'Option ' + (it.selectedOption + 1) + ' selected' + (t ? ' ' + t : '');
+    chip.className = 'chip chip-accept';
+  }
+}
+
+function renderProgress() {
+  var decided = QUESTIONS.filter(function (q) {
+    return state.items[q.id].selectedOption !== null;
+  }).length;
+  document.getElementById('prog').textContent = decided + '/' + QUESTIONS.length + ' decided';
+}
+
+function renderAll() {
+  QUESTIONS.forEach(function (q) {
+    renderQuestion(q.id);
+    var n = questionNumber(q.id);
+    var ta = document.getElementById('qcomment-' + n);
+    if (ta) ta.value = state.items[q.id].comment;
+  });
+  var dc = document.getElementById('doccomment');
+  if (dc) dc.value = state.docComment;
+  renderProgress();
+}
+
+/* ---------- export / import / reset ---------- */
+function buildExport() {
+  /* Pinned v2 shape:
+     {"doc":"of01-open-questions-decision","version":2,"generatedAt":"…",
+      "items":[{"id":"OQ-1","title":"…","selectedOption":0,"optionTitle":"…",
+                "comment":"…","decidedAt":"…"} ×5],
+      "docComment":""}
+     selectedOption = 0-based index into that question's options, or null
+     (question left open); the five items are independent. */
+  return {
+    doc: DOC_ID,
+    version: 2,
+    generatedAt: new Date().toISOString(),
+    items: QUESTIONS.map(function (q) {
+      var it = state.items[q.id];
+      return {
+        id: q.id,
+        title: q.title,
+        selectedOption: it.selectedOption,
+        optionTitle: (it.selectedOption === null) ? null : q.options[it.selectedOption].title,
+        comment: it.comment,
+        decidedAt: it.decidedAt
+      };
+    }),
+    docComment: state.docComment
+  };
+}
+
+function exportAnnotations() {
+  var data = buildExport();
+  var now = new Date();
+  var fname = 'openq-decision-annotations-' +
+    now.getFullYear() + '-' +
+    String(now.getMonth() + 1).padStart(2, '0') + '-' +
+    String(now.getDate()).padStart(2, '0') + '.json';
+  var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = fname;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  var decided = data.items.filter(function (it) { return it.selectedOption !== null; }).length;
+  var selMsg = (decided === 0)
+    ? 'no question decided yet — the export records five open questions'
+    : decided + ' of 5 questions decided — each selection recorded separately';
+  setToolStatus('Exported ' + fname + ' — ' + selMsg + '. Hand this JSON back to the session.', 'ok');
+}
+
+function importV2(data) {
+  /* v2 of THIS doc only: merge per question — only questions present in
+     the file are touched; tolerate missing fields; range-check selections
+     against each question's own options. No v1 legacy path (pinned spec). */
+  var items = Array.isArray(data.items) ? data.items : [];
+  var byId = {};
+  items.forEach(function (it) {
+    if (it && typeof it.id === 'string') byId[it.id] = it;
+  });
+  var merged = 0, sel = 0, changed = false;
+  QUESTIONS.forEach(function (q) {
+    var it = byId[q.id];
+    if (!it) return;
+    var rec = state.items[q.id];
+    rec.selectedOption = validIndex(q, it.selectedOption) ? it.selectedOption : null;
+    rec.decidedAt = (typeof it.decidedAt === 'string') ? it.decidedAt : null;
+    rec.comment = (typeof it.comment === 'string') ? it.comment : '';
+    dirty[q.id] = true;
+    merged++;
+    changed = true;
+    if (rec.selectedOption !== null) sel++;
+  });
+  if (typeof data.docComment === 'string') {
+    state.docComment = data.docComment;
+    dirty[DOC_KEY] = true;
+    changed = true;
+  }
+  if (!changed) {
+    setToolStatus('Import merged nothing: the file carries none of the OQ-1..OQ-5 items.', 'warn');
+    return;
+  }
+  scheduleSave();
+  renderAll();
+  var msg = 'Imported ' + merged + ' of 5 questions — ' + sel + ' selection' + (sel === 1 ? '' : 's') +
+    ' in the file, comments in place — merged into state and autosave.';
+  if (!idbOK) msg += ' Autosave is OFF — export now to keep this.';
+  setToolStatus(msg, 'ok');
+}
+
+function importAnnotations(file) {
+  var reader = new FileReader();
+  reader.onerror = function () { setToolStatus('Import failed: could not read the file.', 'err'); };
+  reader.onload = function () {
+    var data;
+    try { data = JSON.parse(String(reader.result)); }
+    catch (e) { setToolStatus('Import refused: the file is not valid JSON.', 'err'); return; }
+    if (!data || typeof data !== 'object' || typeof data.doc !== 'string') {
+      setToolStatus('Import refused: wrong document (expected doc "of01-open-questions-decision"; no doc field found). Nothing was merged.', 'err');
+      return;
+    }
+    if (data.doc !== DOC_ID) {
+      setToolStatus('Import refused: wrong document (expected doc "of01-open-questions-decision", got "' + data.doc + '"). Nothing was merged.', 'err');
+      return;
+    }
+    importV2(data);
+  };
+  reader.readAsText(file);
+}
+
+function resetAll() {
+  var ok = window.confirm(
+    'Reset erases all five question selections, their additional notes, and the whole-set note — ' +
+    'both on this page and in this browser’s saved state (IndexedDB). Export first if you want a copy. Continue?'
+  );
+  if (!ok) return;
+  QUESTIONS.forEach(function (q) {
+    var it = state.items[q.id];
+    it.selectedOption = null;
+    it.comment = '';
+    it.decidedAt = null;
+    dirty[q.id] = true;
+  });
+  state.docComment = '';
+  dirty[DOC_KEY] = true;
+  scheduleSave();
+  renderAll();
+  setToolStatus('Reset done — all five selections and notes cleared.', 'ok');
+}
+
+/* ---------- IndexedDB failure path ---------- */
+function showIdbWarning() {
+  var w = document.getElementById('idbwarn');
+  if (w) w.hidden = false;
+  setToolStatus('Autosave unavailable — your selections will NOT survive a reload. Export works and is the durable handoff.', 'warn');
+}
+
+/* ---------- print: expand textareas + open details ---------- */
+function expandTextareas() {
+  Array.prototype.forEach.call(document.querySelectorAll('textarea'), function (t) {
+    t.style.height = 'auto';
+    t.style.height = (t.scrollHeight + 2) + 'px';
+    t.style.overflow = 'hidden';
+    t.style.resize = 'none';
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('details'), function (d) {
+    d.open = true;
+  });
+}
+function collapseTextareas() {
+  Array.prototype.forEach.call(document.querySelectorAll('textarea'), function (t) {
+    t.style.height = ''; t.style.overflow = ''; t.style.resize = '';
+  });
+}
+
+/* ---------- wiring + boot ---------- */
+function wireAll() {
+  document.getElementById('btn-export').addEventListener('click', exportAnnotations);
+  document.getElementById('btn-import').addEventListener('click', function () {
+    document.getElementById('file-import').click();
+  });
+  document.getElementById('file-import').addEventListener('change', function (ev) {
+    var f = ev.target.files && ev.target.files[0];
+    if (f) importAnnotations(f);
+    ev.target.value = ''; // allow re-importing the same file
+  });
+  document.getElementById('btn-reset').addEventListener('click', resetAll);
+  var dc = document.getElementById('doccomment');
+  dc.addEventListener('input', function () { setDocComment(dc.value); });
+  window.addEventListener('beforeprint', expandTextareas);
+  window.addEventListener('afterprint', collapseTextareas);
+}
+
+function applyLoadedAll(recs) {
+  /* Same db/store as the bind decision doc: records keyed by id. Question
+     records carry {selectedOption, comment, decidedAt}; the whole-set note
+     lives under OQ-doc as {comment}. Unknown/stale keys (OF-01, v1 rows)
+     are deliberately ignored; selections are range-checked per question,
+     so a stale record can never point at a non-existent option. */
+  (recs || []).forEach(function (rec) {
+    if (!rec || typeof rec.id !== 'string') return;
+    if (rec.id === DOC_KEY) {
+      if (typeof rec.comment === 'string') state.docComment = rec.comment;
+      return;
+    }
+    var q = questionById(rec.id);
+    if (!q) return;
+    var it = state.items[rec.id];
+    it.selectedOption = validIndex(q, rec.selectedOption) ? rec.selectedOption : null;
+    it.comment = (typeof rec.comment === 'string') ? rec.comment : '';
+    it.decidedAt = (typeof rec.decidedAt === 'string') ? rec.decidedAt : null;
+  });
+}
+
+async function init() {
+  db = await openDB();
+  var loaded = null;
+  if (db) loaded = await idbLoadAll();
+  if (!db || !loaded) {
+    idbOK = false;
+    showIdbWarning();   // private mode / blocked / hung open: visible warning; Export still works
+  } else {
+    idbOK = true;
+    applyLoadedAll(loaded.recs); // full load BEFORE first paint of state
+  }
+  buildQuestions();
+  wireAll();
+  renderAll();
+}
+
+init().catch(function (err) {
+  setToolStatus('Init failed: ' + (err && err.message ? err.message : err) + ' — the read-only sections still render; the question sections and Export are unavailable.', 'err');
+});
+</script>
+</body>
+</html>
