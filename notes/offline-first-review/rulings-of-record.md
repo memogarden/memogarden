@@ -14,15 +14,34 @@ v2 review doc.
 Interpretations below are the recording agent's; where a comment admits more
 than one reading, the interpretation is flagged ⚠ for operator correction.
 
-## R1 — OF-01 bind crash-loop class — **OPEN (information requested)**
+## R1 — OF-01 bind crash-loop class — **RULED: structural split (option 1)**
 
-> "I don't understand enough about these four mechanisms to make a call
-> here. Could you unpack the mechanisms involved, and the implications of
-> each for connection loss survivability, along with any tradeoffs?"
+Round 1 (12-24): information requested — delivered as
+`of01-bind-mechanisms-brief.md`. Round 2 (12-25, `of01-decision-annotations-2026-12-25.json`,
+export v2): **selectedOption 0 — "Structural split + wildcard proxy +
+static home-subnet firewall rule"** (the recommendation).
 
-Ruling: deferred pending a proper unpack. Delivered as
-`of01-bind-mechanisms-brief.md` (same directory) — implications before
-options, decision menu at the end. The operator answers there or in chat.
+> "My understanding is:
+> - memogarden binds on localhost only, always available
+> - memogarden-proxy binds on 0.0.0.0, forwards received packets to localhost
+>
+> This seems structurally cleanest, and doesn't involve mid-uptime
+> rewriting/restart rules which seem prone to crash fragility.
+>
+> Subtask study: is this setup friendly with other network services when
+> installed as a user service?
+>
+> I'm going to need the open questions unpacked for me, they are too dense
+> and context-dependent for me to comprehend."
+
+Ruling: option 1 of the brief (core permanently loopback-only; separate
+LAN proxy binding wildcard; foreign-LAN gate = static home-subnet firewall
+rule). The operator's two-line understanding is confirmed **correct**.
+Two follow-ups requested under this ruling, both in flight:
+1. **Subtask study** — user-service compatibility of the wildcard proxy
+   setup with this box's other network services.
+2. **Open-questions unpack** — the brief's §6 questions re-presented
+   implications-first (they were too dense).
 
 ## R2 — OF-02 mode model — **RULED: reframe (offline-first default)**
 
