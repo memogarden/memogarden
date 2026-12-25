@@ -37,11 +37,91 @@ static home-subnet firewall rule"** (the recommendation).
 Ruling: option 1 of the brief (core permanently loopback-only; separate
 LAN proxy binding wildcard; foreign-LAN gate = static home-subnet firewall
 rule). The operator's two-line understanding is confirmed **correct**.
-Two follow-ups requested under this ruling, both in flight:
-1. **Subtask study** — user-service compatibility of the wildcard proxy
-   setup with this box's other network services.
-2. **Open-questions unpack** — the brief's §6 questions re-presented
-   implications-first (they were too dense).
+Both follow-ups delivered (`of01-followup-study-and-open-questions.md`,
+`openq-decision.html`); the five design decisions resolved 2026-12-26
+(`openq-decision-annotations-2026-12-26.json`):
+
+### R1 outcome — the five open questions
+
+- **OQ-1 (LAN surface): RULED — yes, platform lane** (option 0), plus the
+  operator's tiered naming scheme of record:
+  > "to avoid hardcoding IP addresses (besides 127.0.0.1), let's use
+  > memogarden.localhost (same computer), memogarden.internal (same LAN;
+  > please advise if inappropriate, perhaps memogarden.local?),
+  > memogarden.net (remote over internet)"
+  **Advise-back** (recording agent): the scheme is coherent. `memogarden.localhost`
+  — RFC 6761 loopback, already proven on this box. For LAN: `.local` is the
+  mDNS-reserved domain (RFC 6762) — the right choice **if** advertised via
+  mDNS (which the OQ-3 fallback does); `.internal` is the ICANN-reserved
+  private TLD (2024) — safe from future delegation, resolved via router
+  DNS/hosts, mDNS-independent; `.home` (the study's suggestion) is NOT
+  standardized — the operator's `.internal` instinct beats it; `.home.arpa`
+  (RFC 8375) is the standards-track home alternative. Suggested layering:
+  mDNS `memogarden.local` as the auto-discovery default, `memogarden.internal`
+  as the static fallback for platforms with poor mDNS (Android),
+  `memogarden.net` for internet — which unifies with the PARKED
+  managed-subdomains design direction (`notes/managed-subdomains-design-direction.md`:
+  `*.memogarden.net` wildcard + CF-for-SaaS). ⚠ **Critical implication
+  flagged:** service workers require a secure context — `http://memogarden.local`
+  / `.internal` are NOT secure contexts, so PWAs on the LAN tier need either
+  the proxy terminating TLS with an internally-trusted CA (distributed at
+  enrollment, RFC-019 lane) or the LAN webapp tier stays native/API-only.
+  The planning session MUST design for this — it shapes the proxy.
+- **OQ-2 (gate placement): LEFT OPEN** — superseded direction:
+  > "Do we have a detection/handshake/auth protocol? Detect presence of
+  > memogarden server on LAN, query server identity etc and see if it is a
+  > server the app has registered with before attempting connection?"
+- **OQ-3 (hostname): RULED — mint a LAN hostname in `platform_hostnames`**
+  (option 1), layered implementation note:
+  > "When memogarden server is installed, attempt in order: 1. Mint LAN
+  > hostname (on supported systems) 2. use mDNS, advertise memogarden.local"
+  (enabling avahi = one system service — per the study §1.5, it is
+  inactive+disabled today).
+- **OQ-4 (exposure ceiling): RULED — firewall + existing app auth, stated
+  as the design** (option 1), with a design thread opened:
+  > "Use/design a handshake protocol to prevent inadvertent contacting of
+  > incorrect server. Apps should verify memogarden server identity before
+  > attempting connection. What do you propose for this use case? Any other
+  > applications/services that have solved this problem already? What do
+  > they use?"
+  **Prior-art pointers** (recording agent): DNS-SD/mDNS **TXT-record
+  advertisement** (discovery + identity in one — instance_id and a public
+  key as TXT strings is the standard zero-config shape); **HomeKit/Matter
+  commissioning** (pairing code → pinned Ed25519 identity — the strongest
+  model, and the closest analogue to RFC-018 enrollment); **Tailscale**
+  (identity = long-term node pubkey, never network location); Matrix
+  `.well-known` server discovery; the anti-pattern: SSDP/UPnP (no identity
+  model, historical vulnerability morass). A home-grown shape that composes
+  with what already exists: mDNS TXT advertises `instance_id` + instance
+  public key; apps pin the instance identity at enrollment (RFC-018/RFC-019
+  already mint and register identity; `/-/health` already exposes
+  `instance_id`); the "handshake" = verify the advertised identity against
+  the enrolled instance before any session auth. Full protocol design =
+  planning session.
+- **OQ-5 (pattern scope): RULED — one shared multi-backend front door**
+  (option 2 — **overrides** the study's memogarden-only recommendation):
+  > "Recommend mitigations or improved designs. Users are likely to
+  > create/adapt their own apps and shouldn't have to struggle with
+  > firewall config etc. Ideally memogarden proxy handles all negotiation
+  > on their behalf so apps only need to know standard hostnames, verify
+  > server identity, then authenticate"
+
+### New threads opened by R1's outcome (fold into the ladder at the planning session)
+
+1. **Server-identity handshake protocol** (OQ-2 + OQ-4 + OQ-5 converge):
+   LAN discovery → identity verification → negotiated connection; likely
+   rides mDNS TXT advertisement + RFC-018/019 enrollment identity +
+   `/-/health` instance advertisement. Prior art surveyed above.
+2. **Multi-backend LAN front door**: the proxy generalizes beyond the core
+   to user-created apps — negotiation handled on the app's behalf; apps
+   know standard hostnames, verify identity, authenticate. Touches the
+   client-platform spec's app model and concentrates firewall exposure
+   into one gated place.
+3. **Naming scheme + TLS-for-LAN**: the three-tier hostname plan
+   (`memogarden.localhost` / `memogarden.local`+`.internal` /
+   `memogarden.net`) + the SW-secure-context constraint on the LAN tier
+   (proxy TLS with an enrollment-distributed internal CA, or LAN webapp
+   tier native-only). Feeds the parked managed-subdomains direction.
 
 ## R2 — OF-02 mode model — **RULED: reframe (offline-first default)**
 
