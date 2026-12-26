@@ -73,10 +73,43 @@ Prereq: phone on the home wifi ("thefoxhole").
    Throughout: core/loopback + tunnel lanes are unaffected by any of this.
 ```
 
+## Phone-verify addendum (2026-12-27, adb-driven)
+
+The device-side check ran the same day (adb-driven, realme X11 5G / Android 15,
+LAN IP 192.168.1.2). Findings of record:
+
+- **CA install: clean.** Pushed + installed via Settings → Credential storage;
+  toast "CA certificate installed". (realme gates the credential screens with
+  a biometric check — dark screen ≠ frozen, it is waiting for the operator.)
+- **mDNS tier: dead in Android browsers.** Chrome could not resolve
+  `memogarden.local` ("Address Not Found") — the OQ-3 "poor mDNS on Android"
+  reality, empirically confirmed. `.internal` stays closed without a phone
+  hosts edit (root).
+- **TLS + reachability: PROVEN end-to-end over the LAN.** Chrome (user CA
+  trusted, IP SAN matched) reached `https://192.168.1.49:8443/-/health` and
+  got the deliberate fail-closed guard:
+  `{"error":{"message":"Host not allowed: 192.168.1.49:8443","type":"InvalidHost"}}`.
+  Every layer works except the Host allowlist — by design.
+- **Firefox is the phone's default browser and IGNORES Android user CAs**
+  (own NSS store; "certificate issuer is unknown" even with the CA installed).
+  Fixable per-browser via Firefox Settings → "Use system certificate store";
+  **Chrome is the LAN browser** for this device.
+- **Operator ruling (decision point ①): PARK for Phase 2** — no raw-IP
+  allowlist entry; the allowlist stays exact-name-only and phone-on-LAN app
+  access waits for the Phase-2 handshake/naming thread (mDNS-TXT identity /
+  per-app names). Until then the phone uses the tunnel lane when WAN is up.
+  The WAN-pull (modem) test is likewise deferred with it — the proxy lane is
+  structurally WAN-free (static certs, no OCSP URL, loopback upstream), and
+  the host-side LAN-path TLS check above stands in for the WAN-less proof.
+
 ## Follow-ups owed
 
-- **Phone verify** — operator (checklist above).
-- **WAN-pull verify** — operator (step 5 of the checklist).
+- **~~Phone verify~~** — DONE 2026-12-27 (addendum above): CA trusted, TLS+
+  reachability proven via the 403-proof, mDNS tier confirmed dead in Android
+  browsers; **app access PARKED for Phase 2 per operator ruling** (no raw-IP
+  entry; tunnel lane stays the phone's path until then).
+- **WAN-pull verify** — deferred with the parking (proxy lane structurally
+  WAN-free; host-side LAN-path check stands in).
 - **Degraded-arm future holder** — `_impairment_active()` seam returns
   False today; wiring a real safe_mode accessor = W4 follow-up.
 - **`.local`-on-phone reliability** — OQ-3 tiering reality (Android mDNS
