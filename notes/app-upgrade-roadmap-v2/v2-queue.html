@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App-upgrade roadmap → v2 queue — sequence, schedule &amp; milestones</title>
+<style>
+:root{
+  --ink:#1b1b18;
+  --muted:#63625c;
+  --line:#d9d7d0;
+  --soft:#f5f4ef;
+  --accent:#1e4e79;
+  --codebg:#efeee8;
+  --green:#2f6b46;
+  --amber:#9a6a10;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  background:#fbfaf7;
+  color:var(--ink);
+  font:16px/1.6 Georgia,'Times New Roman',Times,serif;
+}
+.wrap{max-width:46rem;margin:0 auto;padding:2.75rem 1.25rem 4.5rem}
+p,li{max-width:72ch}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid #b9cbd9}
+h1,h2,h3,.sans,th,.statusbar,.subtitle,.part,.lbl,.meta,.footnote,
+.sz,.qnum,.idchip,.phasename,.phasemeta,.qsurf,.endmark{
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+}
+h1{font-size:1.62rem;line-height:1.25;margin:0 0 .4rem}
+.subtitle{color:var(--muted);font-size:.98rem;margin:.2rem 0 0}
+.statusbar{
+  border:1.5px dashed var(--accent);
+  background:#eef3f8;
+  padding:.7rem .95rem;
+  border-radius:6px;
+  font-size:.88rem;
+  letter-spacing:.02em;
+  margin:1.2rem 0 0;
+}
+.statusbar strong{letter-spacing:.06em}
+.meta{color:var(--muted);font-size:.85rem;margin:.6rem 0 0}
+nav.toc{
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:#ffffff;
+  padding:.7rem 1rem .7rem 2.4rem;
+  margin:1.7rem 0 0;
+}
+nav.toc p.toctitle{
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);
+  margin:.2rem 0 .5rem;max-width:none;
+}
+nav.toc li{margin:.28rem 0;font-size:.94rem}
+section{margin-top:2.7rem}
+h2{
+  font-size:1.22rem;color:var(--accent);
+  border-bottom:2px solid var(--line);
+  padding-bottom:.35rem;margin:0 0 1rem;
+}
+h3{font-size:1.02rem;margin:1.5rem 0 .5rem}
+.defcard{
+  border:1px solid var(--line);
+  border-left:4px solid var(--accent);
+  background:#ffffff;
+  border-radius:4px;
+  padding:.85rem 1rem;
+  margin:.95rem 0;
+}
+.defcard h3{margin:0 0 .5rem}
+.defcard p{margin:.4rem 0}
+.box{
+  border:1px solid var(--line);
+  border-left:4px solid var(--accent);
+  background:var(--soft);
+  border-radius:4px;
+  padding:.85rem 1rem;
+  margin:1.15rem 0;
+}
+.box p{margin:0}
+.box p + p{margin-top:.55rem}
+ul.blist,ol.blist{padding-left:1.15rem;margin:1rem 0}
+ul.blist li,ol.blist li{margin:.5rem 0}
+.lbl{font-weight:600}
+.footnote{color:var(--muted);font-size:.8rem;margin:.6rem 0 0}
+.endmark{color:var(--muted);font-size:.82rem;margin-top:2.4rem;border-top:1px solid var(--line);padding-top:.8rem}
+code{
+  font-family:ui-monospace,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;
+  font-size:.85em;
+  background:var(--codebg);
+  padding:.1em .35em;
+  border-radius:3px;
+  overflow-wrap:anywhere;
+}
+.tablewrap{overflow-x:auto;margin:1.05rem 0 0}
+table{
+  border-collapse:collapse;
+  width:100%;
+  font-size:.875rem;
+  line-height:1.5;
+}
+th{
+  background:var(--soft);
+  text-align:left;
+  font-size:.72rem;
+  text-transform:uppercase;
+  letter-spacing:.05em;
+  color:var(--muted);
+  border:1px solid var(--line);
+  padding:.5rem .6rem;
+  vertical-align:bottom;
+}
+td{border:1px solid var(--line);padding:.6rem .68rem;vertical-align:top}
+tbody tr:nth-child(even) td{background:#fafaf6}
+
+/* chips */
+.sz{
+  display:inline-block;
+  font-size:.66rem;font-weight:700;letter-spacing:.05em;
+  padding:.14rem .5rem;border-radius:999px;
+  border:1px solid var(--line);color:var(--muted);background:var(--soft);
+  vertical-align:middle;white-space:nowrap;
+}
+.qnum{
+  display:inline-block;
+  font-size:.7rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--accent);background:var(--codebg);
+  padding:.18rem .55rem;border-radius:999px;white-space:nowrap;
+}
+.idchip{
+  display:inline-block;
+  font-size:.7rem;font-weight:700;letter-spacing:.05em;
+  padding:.18rem .55rem;border-radius:999px;border:1px solid;
+  vertical-align:middle;white-space:nowrap;
+}
+.idchip.ms{color:var(--green);border-color:var(--green);background:#edf4ef}
+.idchip.gt{color:var(--amber);border-color:var(--amber);background:#f7f1e3}
+.part{
+  display:block;
+  font-size:.7rem;
+  text-transform:uppercase;
+  letter-spacing:.07em;
+  color:var(--muted);
+  margin:1.1rem 0 .3rem;
+}
+
+/* phase blocks */
+.phase{
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:#ffffff;
+  margin:1.15rem 0 0;
+  overflow:hidden;
+}
+.phasehead{
+  background:var(--soft);
+  border-bottom:1px solid var(--line);
+  padding:.6rem .9rem;
+}
+.phasename{font-weight:700;font-size:.95rem;letter-spacing:.02em;color:var(--ink)}
+.phasemeta{font-size:.78rem;color:var(--muted);margin-top:.15rem}
+.phasebody{padding:.4rem .9rem .8rem}
+.qcard{
+  border:1px solid var(--line);
+  border-left:4px solid var(--accent);
+  background:#ffffff;
+  border-radius:4px;
+  padding:.7rem .85rem;
+  margin:.7rem 0;
+}
+.qcard p{margin:.3rem 0}
+.qhead{display:flex;flex-wrap:wrap;gap:.45rem;align-items:baseline}
+.qhead .sz{margin-top:.1rem}
+.qsurf{font-size:.78rem;color:var(--muted)}
+.qsurf .lbl{color:var(--muted)}
+
+/* milestone / gate cards */
+.mcard{
+  border:1px solid var(--line);
+  border-left:4px solid var(--green);
+  background:#ffffff;
+  border-radius:4px;
+  padding:.7rem .9rem;
+  margin:.7rem 0;
+}
+.mcard.gate{border-left-color:var(--amber)}
+.mcard p{margin:.25rem 0}
+.mwhen{font-size:.78rem;color:var(--muted)}
+.legend{
+  font-size:.78rem;color:var(--muted);
+  margin:.2rem 0 .8rem;
+}
+.legend .swatch-ms,.legend .swatch-gt{
+  display:inline-block;width:.7rem;height:.7rem;border-radius:2px;
+  vertical-align:baseline;margin:0 .25rem 0 .35rem;
+}
+.legend .swatch-ms{background:var(--green)}
+.legend .swatch-gt{background:var(--amber)}
+
+@media print{
+  body{background:#ffffff;font-size:11pt;line-height:1.48}
+  .wrap{max-width:none;padding:0}
+  section{margin-top:1.6rem}
+  .phase,.qcard,.mcard,.defcard,.box,.statusbar{break-inside:avoid;page-break-inside:avoid}
+  tr{break-inside:avoid;page-break-inside:avoid}
+  nav.toc,section{break-inside:auto}
+  a{color:inherit;border-bottom:none}
+  th{background:#efefec;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  tbody tr:nth-child(even) td{background:transparent}
+  table{font-size:9.5pt}
+  .sz,.qnum,.idchip,.mcard,.mcard.gate,.qcard,.statusbar{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+@page{margin:14mm 15mm}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>App-upgrade roadmap → v2 queue</h1>
+  <p class="subtitle">Sequence, schedule &amp; milestones · THREAD 3 · 2026-12-26</p>
+  <div class="statusbar"><strong>Scope Public/unscoped</strong> · source roadmap = Artifact <code>core_d468c254</code> · this HTML originates from <code>notes/app-upgrade-roadmap-v2/v2-queue.md</code> (root repo, commit <code>97049db</code>) · recon evidence in the same directory</div>
+  <p class="meta">Method: every roadmap item was checked against the shipped state on 2026-12-26 · design companion: Projects schema design = Artifact <code>core_b0a7d939</code>, section “memogarden-projects”.</p>
+  <nav class="toc">
+    <p class="toctitle">Contents</p>
+    <ol>
+      <li><a href="#scorecard">§1 Shipped-state scorecard (13 rows)</a></li>
+      <li><a href="#shipped">§2 Already shipped — do not re-plan</a></li>
+      <li><a href="#sequence">§3 The sequence — three bands, 15 items</a></li>
+      <li><a href="#schedule">§4 Schedule</a></li>
+      <li><a href="#milestones">§5 Milestones &amp; gates</a></li>
+      <li><a href="#depmap">§6 Dependency map</a></li>
+      <li><a href="#threads">§7 Cross-cutting design threads</a></li>
+      <li><a href="#notes">§8 Notes &amp; corrections</a></li>
+    </ol>
+  </nav>
+</header>
+
+<main>
+
+<section id="scorecard">
+  <h2>§1 Shipped-state scorecard</h2>
+  <p>Thirteen roadmap rows checked against the shipped state on 2026-12-26; verdicts bolded, evidence trimmed to the recon references. Recon reports: <code>recon-{readly,formit,terrarium,tada}.md</code> in this directory.</p>
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>Roadmap item</th><th>Ask</th><th>State 2026-12-26</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>1. ZCode: session spawning</td><td>spawn sessions (≠ fork); cross-project? control marker?</td><td><strong>LANDED</strong> — a ZCode product feature, in source since ≥ 4.0.0 and live on the installed 4.2.0; cross-project spawn = yes; spawned sessions are independent peers, the spawn call itself is the handoff marker. <strong>DROPPED from the queue.</strong></td></tr>
+      <tr><td>2. tada: task-and-event timeline</td><td>evolve into one</td><td><strong>LANDED (v1 core view)</strong> — TimelineView renders tasks and events as one stream (recon-tada §4).</td></tr>
+      <tr><td>3. tada: Event reviews</td><td>project-thread reviews</td><td><strong>PARTIAL</strong> — v1 day-review exists (core <code>op: review</code>, event reconciliation, zero project awareness); project-thread review not started → a design point inside the Projects slices.</td></tr>
+      <tr><td>4. tada: Projects</td><td>entity / threads / tab / dormant / close</td><td><strong>NOT STARTED both sides</strong> — no Project entity in memogarden, single-string <code>follows_from</code>, zero Projects code in tada, no Projects branch (recon-tada §2/§5).</td></tr>
+      <tr><td>5. tada: schedule_on / defer_until / expire_on</td><td>date-driven retire/renew</td><td><strong>NOT STARTED</strong> — only <code>start_at</code> + the <code>appear_after</code> defer gate exist; <code>expire_on</code> interacts with the Task conversion ontology (recon-tada §3).</td></tr>
+      <tr><td>6. readly: newsletters</td><td>newsletter feeds</td><td><strong>NOT STARTED</strong> — but the Substack <code>/feed</code> RSS pattern makes the RSS path nearly free; the email-only lane needs gmail-importer detection (recon-readly).</td></tr>
+      <tr><td>7. readly: terrarium reader view + PageViews</td><td>reader-convert articles; taps become facts</td><td><strong>NOT STARTED</strong> — no readability code workspace-wide; PageVisit facts and the File→PageView <code>originated_from</code> reserve are live; save-page mints Files, not Documents (recon-readly + recon-terrarium).</td></tr>
+      <tr><td>8. readly: ebooks</td><td>ebook reader + annotations</td><td><strong>NOT STARTED</strong> — zero epub anywhere; no Annotation schema; FragmentSpan infra is the nearest frag-id substrate; Jan driver: “ingest CCC, ESV Bible” (recon-readly).</td></tr>
+      <tr><td>9. readly: PDFs</td><td>convert / annotate / column zoom</td><td><strong>PARTIAL</strong> — PDF→Document (docling) and artilab blob-URL PDF viewing are landed; annotation tools, column detection, PDF→ebook not started (recon-readly).</td></tr>
+      <tr><td>10. formit: PDF form fill &amp; sign</td><td>new app</td><td><strong>NOT STARTED</strong> — zero trace workspace-wide; substrate exists: pikepdf already an api dep (AcroForm-capable), ingestion metadata hook points, byte-exact raw PDF serve, artilab <code>openPdf</code> (recon-formit).</td></tr>
+      <tr><td>11. terrarium v2: PWA install/uninstall</td><td>chrome parity</td><td><strong>NOT STARTED</strong> — Electron has no chrome install API; a shell-native path is needed (recon-terrarium).</td></tr>
+      <tr><td>12. terrarium v2: move tab to session</td><td>cross-session tab move</td><td><strong>NOT STARTED</strong> — URL-handoff between processes is feasible via the existing second-instance forward path (recon-terrarium).</td></tr>
+      <tr><td>13. terrarium v2: Android native viewer</td><td>view items natively</td><td><strong>NOT STARTED</strong> — memogarden-android has no session-item / terrarium code (recon-terrarium).</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="shipped">
+  <h2>§2 Already shipped — do not re-plan</h2>
+  <ul class="blist">
+    <li>ZCode session spawning (scorecard row 1).</li>
+    <li>tada v1 core: unified timeline, daily review with event reconciliation, defer via <code>appear_after</code>, recurrence series (billy rendering included), P4–P8 sync stack (session lane, write lane, companion webapp, entity-change SSE).</li>
+    <li>readly webapp-mode platform/PWA/offline/sync machinery (cutover 2026-12-13, HEAD <code>18511a0</code>, quiet since).</li>
+    <li>PDF→Document pipeline (docling) + artilab PDF viewing.</li>
+    <li>terrarium save-page custody capture (merge <code>dc70412</code>, HEAD <code>90a62bc</code>).</li>
+  </ul>
+</section>
+
+<section id="sequence">
+  <h2>§3 The sequence — three bands, 15 items</h2>
+  <p class="footnote" style="margin:0 0 .4rem">Sizing key: <strong>S</strong> = one focused session slice · <strong>M</strong> = 2–3 slices or cross-repo (app + api/schema) · <strong>L</strong> = epic — design doc first, then multiple slices. Same S/M convention as <code>notes/offline-first-review/suggested-tackle-order.md</code>.</p>
+
+  <div class="phase">
+    <div class="phasehead">
+      <span class="phasename">Phase 1 · Now — late Dec 2026 (5 working days)</span>
+      <div class="phasemeta">Band: Now — Dec · execution plan: “readly v2”</div>
+    </div>
+    <div class="phasebody">
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#1</span> <strong>Newsletters, RSS path</strong> <span class="sz">S</span></p>
+        <p>Subscribe newsletter feeds in readly (Substack <code>/feed</code> pattern); optional source-kind tag; no schema change.</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> readly</p>
+      </div>
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#2</span> <strong>Terrarium reader view</strong> <span class="sz">M</span></p>
+        <p>Readability stage + capture as Document (save-page mints Files today); enables partially-included feed articles and general reading.</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> terrarium</p>
+      </div>
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#3</span> <strong>PageView facts</strong> <span class="sz">S–M</span></p>
+        <p>Reading/link-tap facts riding the live PageVisit + <code>originated_from</code> reserves; pairs with #2.</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> schemas/relations</p>
+      </div>
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#4</span> <strong>Newsletters, email-only lane</strong> <span class="sz">M</span></p>
+        <p>gmail-importer detection → reading lane; design point: digest vs Entry conversion.</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> gmail-importer</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="phase">
+    <div class="phasehead">
+      <span class="phasename">Phase 2 · Jan 2027</span>
+      <div class="phasemeta">Band: Jan · execution plan: “memogarden-projects” + CCC/ESV ingest</div>
+    </div>
+    <div class="phasebody">
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#5</span> <strong>Projects core slice</strong> <span class="sz">M</span></p>
+        <p>Project entity + schema yaml; task→project association on the git-HEAD latest-task model (v1 single-thread projects ride the existing single <code>follows_from</code>); <code>contained_by</code> item→entity registry extension (open point); Projects-acquire-Scope composes with the existing Scope entity.</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> memogarden schemas + api/system</p>
+      </div>
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#6</span> <strong>Projects UI slice</strong> <span class="sz">M</span></p>
+        <p>Projects tab (threads view), project chip in task view, explicit close vs dormant (N-day rule needs an update-signal definition).</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> tada webapp</p>
+      </div>
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#7</span> <strong>Multi-<code>follows_from</code> extension</strong> <span class="sz">M</span></p>
+        <p>task.yaml string→array (+ relations.md promotion), all three tada lanes (core types / session lane / electron mapping); gates thread MERGE only — deliberately after 5–6.</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> task.yaml + three tada lanes</p>
+      </div>
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#8</span> <strong>Ebooks schema design</strong> <span class="sz">S–M</span> <span class="qsurf" style="margin:0">design gate; build = <span class="sz">L</span></span></p>
+        <p>Book/Document model + Annotation schema extending Note (book + char-position; images as x,y %); frag-ids via the FragmentSpan precedent; the Jan CCC/ESV ingest is gated on this.</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> schemas/types</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="phase">
+    <div class="phasehead">
+      <span class="phasename">Phase 3 · Backlog — Feb 2027 onward</span>
+      <div class="phasemeta">Band: Backlog — design-gated</div>
+    </div>
+    <div class="phasebody">
+      <span class="part">tada</span>
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#9</span> <strong>tada schedule fields</strong> <span class="sz">M</span></p>
+        <p>Design first: <code>appear_after</code> vs <code>defer_until</code>; <code>expire_on</code> vs the conversion ontology (convert / retire / mark?).</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> tada</p>
+      </div>
+      <span class="part">formit + PDF</span>
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#10</span> <strong>formit field-detection spike</strong> <span class="sz">M</span></p>
+        <p>pikepdf AcroForm enumeration at ingestion → Document/Artifact metadata; no UI yet.</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> formit (ingestion)</p>
+      </div>
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#11</span> <strong>formit app + fill UI</strong> <span class="sz">L</span></p>
+        <p>App-shape decision (new PWA vs artilab extension), pdf.js interactive layer, derived-binary storage concept, signature custody lane.</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> formit</p>
+      </div>
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#12</span> <strong>PDF annotation tools</strong> <span class="sz">M–L</span></p>
+        <p>Shares the canvas/overlay substrate with #11 (column detection, zoom-to-column); sequence after the #11 decision.</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> formit + PDF (shared substrate)</p>
+      </div>
+      <span class="part">terrarium</span>
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#13</span> <strong>terrarium move-tab-to-session</strong> <span class="sz">S–M</span></p>
+        <p>Second-instance URL handoff.</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> terrarium</p>
+      </div>
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#14</span> <strong>terrarium PWA install/uninstall</strong> <span class="sz">M–L</span></p>
+        <p>Shell-native design first (no chrome API path).</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> terrarium</p>
+      </div>
+      <span class="part">android</span>
+      <div class="qcard">
+        <p class="qhead"><span class="qnum">#15</span> <strong>Android native viewer</strong> <span class="sz">L</span></p>
+        <p>Cross-repo (memogarden-android + sessions render surface).</p>
+        <p class="qsurf"><span class="lbl">Surface:</span> android</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="schedule">
+  <h2>§4 Schedule</h2>
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>#</th><th>Item</th><th>Window</th><th>Size</th><th>Depends on</th><th>Surface</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>1</td><td>Newsletters, RSS path</td><td>late Dec</td><td><span class="sz">S</span></td><td>—</td><td>readly</td></tr>
+      <tr><td>2</td><td>Terrarium reader view</td><td>late Dec–early Jan</td><td><span class="sz">M</span></td><td>—</td><td>terrarium</td></tr>
+      <tr><td>3</td><td>PageView facts</td><td>early Jan (pairs with 2)</td><td><span class="sz">S–M</span></td><td>#2</td><td>schemas/relations</td></tr>
+      <tr><td>4</td><td>Newsletters, email-only lane</td><td>Jan W2</td><td><span class="sz">M</span></td><td>—</td><td>gmail-importer</td></tr>
+      <tr><td>5</td><td>Projects core slice</td><td>Jan W1–2</td><td><span class="sz">M</span></td><td>G1</td><td>memogarden schemas + api/system</td></tr>
+      <tr><td>6</td><td>Projects UI slice</td><td>Jan W2–3</td><td><span class="sz">M</span></td><td>#5</td><td>tada webapp</td></tr>
+      <tr><td>7</td><td>Multi-<code>follows_from</code> extension</td><td>Jan W3–4</td><td><span class="sz">M</span></td><td>#5 · #6 (deliberately after)</td><td>task.yaml + three tada lanes</td></tr>
+      <tr><td>8</td><td>Ebooks schema design</td><td>Jan (design)</td><td><span class="sz">S–M</span></td><td>—</td><td>schemas/types</td></tr>
+      <tr><td>9</td><td>tada schedule fields</td><td>after design thread G4</td><td><span class="sz">M</span></td><td>G4</td><td>tada</td></tr>
+      <tr><td>10</td><td>formit field-detection spike</td><td>Feb</td><td><span class="sz">M</span></td><td>—</td><td>formit (ingestion)</td></tr>
+      <tr><td>11</td><td>formit app + fill UI</td><td>after G2 decision</td><td><span class="sz">L</span></td><td>G2</td><td>formit</td></tr>
+      <tr><td>12</td><td>PDF annotation tools</td><td>after 11</td><td><span class="sz">M–L</span></td><td>#11</td><td>formit + PDF (shared substrate)</td></tr>
+      <tr><td>13</td><td>terrarium move-tab-to-session</td><td>Feb+</td><td><span class="sz">S–M</span></td><td>—</td><td>terrarium</td></tr>
+      <tr><td>14</td><td>terrarium PWA install/uninstall</td><td>after G3 design</td><td><span class="sz">M–L</span></td><td>G3</td><td>terrarium</td></tr>
+      <tr><td>15</td><td>Android native viewer</td><td>last</td><td><span class="sz">L</span></td><td>—</td><td>android</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="footnote">Dates are band-level on purpose (false precision otherwise); the Dec band is 5 working days.</p>
+</section>
+
+<section id="milestones">
+  <h2>§5 Milestones &amp; gates</h2>
+  <p class="legend">Green left border = milestone (<span class="swatch-ms"></span><strong>M*</strong>) · amber = gate (<span class="swatch-gt"></span><strong>G*</strong>).</p>
+
+  <div class="mcard gate">
+    <p><span class="idchip gt">G1</span> <span class="lbl">Gate — before item 5</span></p>
+    <p><code>contained_by</code> item→entity registry extension ruled (relations.md row 3 pins item→item today).</p>
+  </div>
+
+  <div class="mcard">
+    <p><span class="idchip ms">M1</span> <span class="lbl">Milestone — end Dec 2026</span></p>
+    <p>readly v2 arc live — newsletter feeds readable, reader view captures as Document, PageView facts flowing (items 1–3; item 4 may slip to Jan).</p>
+  </div>
+
+  <div class="mcard">
+    <p><span class="idchip ms">M2</span> <span class="lbl">Milestone — mid Jan 2027</span></p>
+    <p>Projects usable — entity + task association + Projects tab + close/dormant (items 5–6).</p>
+  </div>
+
+  <div class="mcard">
+    <p><span class="idchip ms">M3</span> <span class="lbl">Milestone — end Jan 2027</span></p>
+    <p>Thread merge supported — multi-<code>follows_from</code> across all three tada lanes (item 7).</p>
+  </div>
+
+  <div class="mcard">
+    <p><span class="idchip ms">MG1</span> <span class="lbl">Milestone — Jan 2027</span></p>
+    <p>Ebooks schema ratified (Book/Document + Annotation extends Note) → CCC/ESV Bible ingest unblocked (item 8; the execution-plan Jan driver).</p>
+  </div>
+
+  <div class="mcard gate">
+    <p><span class="idchip gt">G4</span> <span class="lbl">Gate — design thread, unblocked now</span></p>
+    <p>tada schedule semantics (<code>appear_after</code> vs <code>defer_until</code> vs <code>expire_on</code> + conversion ontology) → gates item 9.</p>
+  </div>
+
+  <div class="mcard">
+    <p><span class="idchip ms">MF1</span> <span class="lbl">Milestone — Feb+</span></p>
+    <p>formit field metadata at ingestion via pikepdf spike (item 10).</p>
+  </div>
+
+  <div class="mcard gate">
+    <p><span class="idchip gt">G2</span> <span class="lbl">Gate — formit app-shape decision</span></p>
+    <p>New PWA vs artilab extension — gates MF2 (fill-UI MVP, item 11) and the PDF-annotation lane (item 12).</p>
+  </div>
+
+  <div class="mcard">
+    <p><span class="idchip ms">MF2</span> <span class="lbl">Milestone — after G2</span></p>
+    <p>formit fill-UI MVP (item 11); G2 also gates the PDF-annotation lane (item 12).</p>
+  </div>
+
+  <div class="mcard gate">
+    <p><span class="idchip gt">G3</span> <span class="lbl">Gate — design, Feb+</span></p>
+    <p>terrarium shell-native PWA install design → gates item 14; item 15 (Android viewer) last.</p>
+  </div>
+</section>
+
+<section id="depmap">
+  <h2>§6 Dependency map</h2>
+  <span class="part">Item arrows (from the queue)</span>
+  <ul class="blist">
+    <li><strong>#2 → #3</strong> — PageView facts pair with the terrarium reader view.</li>
+    <li><strong>#5 gates #6 / #7</strong> — the Projects UI slice and multi-<code>follows_from</code> deliberately follow the core slice.</li>
+    <li><strong>#8 gates the CCC/ESV ingest</strong> — ebooks schema design first.</li>
+    <li><strong>#11 gates #12</strong> — PDF annotation shares the #11 canvas/overlay substrate.</li>
+    <li><strong>#14 design-gated</strong> — shell-native PWA install design comes first.</li>
+  </ul>
+  <span class="part">Gate → item edges (from §5)</span>
+  <ul class="blist">
+    <li><strong>G1 → #5</strong></li>
+    <li><strong>G4 → #9</strong></li>
+    <li><strong>G2 → #11</strong> (MF2) <strong>and → #12</strong></li>
+    <li><strong>G3 → #14</strong></li>
+  </ul>
+  <span class="part">Milestone coverage</span>
+  <ul class="blist">
+    <li>M1 = items 1–3 (item 4 may slip) · M2 = items 5–6 · M3 = item 7 · MG1 = item 8 · MF1 = item 10 · MF2 = item 11 · item 15 last.</li>
+  </ul>
+</section>
+
+<section id="threads">
+  <h2>§7 Cross-cutting design threads</h2>
+  <ul class="blist">
+    <li><code>appear_after</code> vs <code>defer_until</code> vs <code>expire_on</code> and the conversion ontology (tada).</li>
+    <li><code>contained_by</code> item→entity registry extension (relations.md row 3 pins item→item today).</li>
+    <li>extend-vs-build for event reviews (v1 day-review vs project-thread review).</li>
+    <li>formit app shape + derived-binary storage + signature custody.</li>
+    <li>newsletter email-lane shape (digest vs Entry).</li>
+    <li>Annotation/Book schema RFC (ebooks).</li>
+  </ul>
+</section>
+
+<section id="notes">
+  <h2>§8 Notes &amp; corrections</h2>
+  <ul class="blist">
+    <li>Terrarium architecture correction: Electron session shell + python bridge daemon — NOT a Chromium extension + native host; “0.1.0-35” is the AUR pkgrel (sysinfo <code>aur/terrarium-sessions/PKGBUILD</code>).</li>
+    <li>The terrarium HANDOVER’s save-page “P5 live-E2E pending” line is stale vs the landed merge — fold the update into the next terrarium touch.</li>
+    <li>The mission hint “tada Projects work has landed” resolves to: Recurrence/series rendering, defer-accounting, and the P4–P8 sync stack landed; Projects proper has zero code (verified: no Projects branch anywhere; only post-12-17 commit is the defer-reject fix <code>8288510</code>).</li>
+    <li>Substack: no official API; every publication exposes RSS at <code>https://{pub}.substack.com/feed</code> (works on custom domains; paywalled posts excluded).</li>
+  </ul>
+</section>
+
+</main>
+
+<p class="meta">Provenance: retreat page-11 roadmap = Artifact <code>core_d468c254</code> → <code>v2-queue.md</code> (<code>6e22a2c</code> / <code>97049db</code>) → this HTML · generated 2026-12-26 · recon reports: <code>recon-readly.md</code> · <code>recon-formit.md</code> · <code>recon-terrarium.md</code> · <code>recon-tada.md</code></p>
+
+<p class="endmark">End of document · App-upgrade roadmap → v2 queue · 2026-12-26 · static HTML, no external assets, no JavaScript · works offline on <code>file://</code></p>
+
+</div>
+</body>
+</html>
