@@ -55,7 +55,8 @@ def test_natural_key_for_path(tmp_path):
     assert reader.natural_key_for_path(str(main), root) == {
         "source": "claude", "session": "00000000-0000-4000-8000-00000000cafe"}
     assert reader.natural_key_for_path(str(side), root) == {
-        "source": "claude", "session": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        "source": "claude-sidechain",
+        "session": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
         "agent": "agent-x1"}
     assert reader.natural_key_for_path(str(tmp_path / "other.jsonl"), root) \
         is None

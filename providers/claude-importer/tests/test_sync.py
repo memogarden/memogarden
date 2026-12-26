@@ -371,7 +371,7 @@ def test_sidechain_child_log_and_edge(provider, drain, soil_db, fake_core):
 
     assert len(result.upserts) == 2
     parent_key = {"source": "claude", "session": MAIN_SESSION}
-    child_key = {"source": "claude", "session": MAIN_SESSION,
+    child_key = {"source": "claude-sidechain", "session": MAIN_SESSION,
                  "agent": "agent-abc123def456"}
     assert result.upserts[0]["key"] == parent_key
     assert result.upserts[1]["key"] == child_key
@@ -418,15 +418,88 @@ def test_sidechain_child_retires_independently(provider, drain, fake_core):
     result = drain()  # grace reached for the CHILD only
     assert len(result.retires) == 1
     assert result.retires[0]["key"] == {
-        "source": "claude", "session": MAIN_SESSION,
+        "source": "claude-sidechain", "session": MAIN_SESSION,
         "agent": "agent-abc123def456"}
     # the retired set holds exactly the child key; the parent still tracks
-    child_key = {"source": "claude", "session": MAIN_SESSION,
+    child_key = {"source": "claude-sidechain", "session": MAIN_SESSION,
                  "agent": "agent-abc123def456"}
     assert read_state(provider)["retired_sessions"] == [
         json.dumps(child_key, sort_keys=True, separators=(",", ":"))]
     assert str(provider.projects_root / MAIN_PROJECT
                / f"{MAIN_SESSION}.jsonl") in read_state(provider)["files"]
+
+
+def _sidechain_variant(tag: bytes) -> bytes:
+    """The sidechain fixture with per-agent line uuids — real sidechain
+    events are unique per line, so two sidechains of one session never
+    dedup against each other (the fixture's frozen uuids would)."""
+    return (
+        fixture_bytes("sidechain_agent.jsonl")
+        .replace(b"77777777-7777-4777-8777-777777777701",
+                 b"77777777-7777-4777-8777-7777777777" + tag)
+        .replace(b"88888888-8888-4888-8888-888888888801",
+                 b"88888888-8888-4888-8888-8888888888" + tag)
+    )
+
+
+def test_two_sidechains_parent_lookup_unambiguous(provider, drain, soil_db,
+                                                  fake_core):
+    """Regression (live backfill failure): core.entity.find_by_data
+    matches SUBSET semantics (json_extract equality per provided field),
+    so with the old shared source value the parent probe
+    {source:'claude', session} also matched sidechain children — the
+    second child's _upsert_log lookup raised "ambiguous natural key: 2
+    ConversationLog entities match" once main + one child were already in
+    Core. The source split (children = 'claude-sidechain') makes the key
+    spaces disjoint; the FakeCore mirror reproduces the real lookup
+    semantics so this test fails under the old key shape."""
+    install_main_session(provider.projects_root)
+    install_sidechain(provider.projects_root, agent="agent-aaaa111111",
+                      content=_sidechain_variant(b"a1"))
+    parent_key = {"source": "claude", "session": MAIN_SESSION}
+    child_a = {"source": "claude-sidechain", "session": MAIN_SESSION,
+               "agent": "agent-aaaa111111"}
+    child_b = {"source": "claude-sidechain", "session": MAIN_SESSION,
+               "agent": "agent-bbbb222222"}
+
+    first = drain()
+    assert [u["key"] for u in first.upserts] == [parent_key, child_a]
+    assert first.upserts[1]["data"]["parent_uuid"] == \
+        fake_core.uuid_for(parent_key)
+
+    # tick 2: a SECOND sidechain appears — the parent probe now runs
+    # against a Core already holding main + child A (the live-failure
+    # sequence; under the old shared source this raised ValueError).
+    # Its lines carry their own uuids (real sidechain events are unique),
+    # so its facts mint fresh instead of deduping against child A.
+    install_sidechain(provider.projects_root, agent="agent-bbbb222222",
+                      content=_sidechain_variant(b"b2"))
+    second = drain()
+    assert [u["key"] for u in second.upserts] == [child_b]
+    assert second.upserts[0]["data"]["parent_uuid"] == \
+        fake_core.uuid_for(parent_key)
+    assert second.upserts[0]["data"]["source"] == "claude-sidechain"
+
+    # all three entities exist with the right keys, and each raw copy
+    # edges to its OWN log
+    for key in (parent_key, child_a, child_b):
+        assert fake_core.uuid_for(key) is not None
+    edges = relations(soil_db, "originated_from")
+    assert len(edges) == 3
+    assert {e["target"] for e in edges} == {
+        fake_core.uuid_for(parent_key),
+        fake_core.uuid_for(child_a),
+        fake_core.uuid_for(child_b),
+    }
+
+    # tick 3 unchanged: quiet; a state-loss full re-scan (the upsert and
+    # retire lookup paths against all three live entities) stays
+    # unambiguous and yields nothing
+    third = drain()
+    assert third.facts == [] and third.upserts == []
+    provider.state_path.unlink()
+    fourth = drain()
+    assert fourth.facts == [] and fourth.upserts == []
 
 
 def test_unminted_only_session_still_archives(provider, drain, soil_db,

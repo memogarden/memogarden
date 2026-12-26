@@ -20,7 +20,12 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .mapping import MINTED_TYPES, UNMINTED_TYPES, normalize_text
+from .mapping import (
+    MINTED_TYPES,
+    UNMINTED_TYPES,
+    conversationlog_key,
+    normalize_text,
+)
 
 # README §3 exclusion rule, verbatim: only these files (directly under a
 # project dir) are main transcripts.
@@ -51,10 +56,10 @@ class TranscriptRef:
         return self.path.name
 
     def natural_key(self) -> dict:
-        key = {"source": "claude", "session": self.session_id}
-        if self.agent:
-            key["agent"] = self.agent
-        return key
+        """The ConversationLog natural key (via mapping.conversationlog_key
+        — mains source='claude', sidechains source='claude-sidechain':
+        disjoint key spaces under find_by_data's subset semantics)."""
+        return conversationlog_key(self.session_id, self.agent)
 
 
 def discover(projects_root: Path) -> list[TranscriptRef]:
@@ -97,19 +102,20 @@ def discover(projects_root: Path) -> list[TranscriptRef]:
 
 def natural_key_for_path(path: str, projects_root: Path) -> dict | None:
     """Recover a tracked file's natural key from its absolute path (the
-    retirement lane — the state file stores paths, not keys)."""
+    retirement lane — the state file stores paths, not keys). Routed
+    through mapping.conversationlog_key so the key spaces stay disjoint
+    (subset-semantics disambiguation) in exactly one place."""
     try:
         rel = Path(path).relative_to(Path(projects_root))
     except ValueError:
         return None
     parts = rel.parts
     if len(parts) == 2 and UUID_FILENAME_RE.fullmatch(parts[1]):
-        return {"source": "claude", "session": Path(parts[1]).stem}
+        return conversationlog_key(Path(parts[1]).stem, None)
     if (len(parts) == 4 and UUID_DIRNAME_RE.fullmatch(parts[1])
             and parts[2] == SUBAGENTS_DIR
             and AGENT_FILENAME_RE.fullmatch(parts[3])):
-        return {"source": "claude", "session": parts[1],
-                "agent": Path(parts[3]).stem}
+        return conversationlog_key(parts[1], Path(parts[3]).stem)
     return None
 
 

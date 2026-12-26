@@ -266,13 +266,36 @@ def file_metadata(
     return meta
 
 
+def conversationlog_source(agent: str | None) -> str:
+    """The ENTITY natural-key source for a ConversationLog: "claude" for
+    main transcripts, "claude-sidechain" for sidechain children.
+
+    WHY the split: core.entity.find_by_data matches SUBSET semantics
+    (json_extract equality per provided field), so a 2-component main key
+    {source: 'claude', session: X} would also match every sidechain child
+    of that session — any session with >= 2 sidechains made the parent
+    lookup (and a later main upsert/retire) raise
+    "ambiguous natural key". Disjoint source values make every lookup
+    unambiguous: a main key can only ever match mains, a child key only
+    its one child. This is the ENTITY key plane ONLY — fact metadata
+    stays metadata.source="claude_code" (README §4 envelope, untouched).
+    """
+    return "claude-sidechain" if agent else "claude"
+
+
 def conversationlog_key(session_id: str, agent: str | None = None) -> dict:
-    """The natural key: {"source","session"} for main transcripts, plus
-    "agent" for sidechain children (README §4)."""
-    key = {"source": "claude", "session": session_id}
-    if agent:
-        key["agent"] = agent
-    return key
+    """The natural key (README §4, amended: disjoint under subset
+    semantics): {"source": "claude", "session"} for main transcripts;
+    {"source": "claude-sidechain", "session", "agent"} for sidechain
+    children. All ConversationLog key construction MUST flow through
+    here — the upsert payload, the parent-uuid probe, retire ops, the
+    discovery-side key recovery, and the File-edge join all consume the
+    same function so the key spaces cannot drift apart."""
+    return {
+        "source": conversationlog_source(agent),
+        "session": session_id,
+        **({"agent": agent} if agent else {}),
+    }
 
 
 def conversationlog_data(
@@ -296,7 +319,10 @@ def conversationlog_data(
     noop even if a yield slips through the provider-side gate.
     """
     data: dict = {
-        "source": "claude",
+        # the key's source value MUST live in the stored data too —
+        # find_by_data matches data fields, and a payload/source drift
+        # would make every subsequent key lookup miss (duplicate entities)
+        "source": conversationlog_source(agent),
         "session": session_id,
         "parent_uuid": parent_uuid,
         "items": [],

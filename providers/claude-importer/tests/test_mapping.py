@@ -11,6 +11,7 @@ from claude_importer.mapping import (
     cap_output,
     content_hash,
     conversationlog_key,
+    conversationlog_source,
     conversationlog_upsert,
     fact_metadata,
     file_data,
@@ -195,7 +196,26 @@ def test_file_fact_shapes():
 def test_conversationlog_key_main_vs_sidechain():
     assert conversationlog_key("s") == {"source": "claude", "session": "s"}
     assert conversationlog_key("s", "agent-x") == {
-        "source": "claude", "session": "s", "agent": "agent-x"}
+        "source": "claude-sidechain", "session": "s", "agent": "agent-x"}
+
+
+def test_conversationlog_key_spaces_disjoint_under_subset_semantics():
+    """Regression (live backfill): find_by_data matches SUBSET semantics,
+    so a 2-component main key {source, session} used to also match
+    sidechain children (shared source value) — any session with 2+
+    sidechains raised 'ambiguous natural key' on the parent probe. The
+    source split must make every cross-matching impossible: neither key
+    space can ever subset-match the other's rows."""
+    main_key = conversationlog_key("s")
+    child_row = conversationlog_key("s", "agent-x")  # stored child data
+    main_row = conversationlog_key("s")              # stored main data
+    # the main KEY query against a CHILD row fails on source
+    assert not all(child_row.get(f) == v for f, v in main_key.items())
+    # the child KEY query against a MAIN row fails on source (and agent)
+    assert not all(main_row.get(f) == v for f, v in child_row.items())
+    # and the split is deterministic in the source value only
+    assert conversationlog_source(None) == "claude"
+    assert conversationlog_source("agent-x") == "claude-sidechain"
 
 
 def test_conversationlog_upsert_shape():
@@ -223,7 +243,8 @@ def test_conversationlog_upsert_shape():
     assert isinstance(data["etag"], str)
     # metadata is disjoint from data (runtime collision guard)
     assert not (set(up["data"]) & set(up["metadata"]))
-    # agent rides data only for sidechains
+    # agent rides data only for sidechains; the sidechain source value
+    # carries the key-plane split (payload and key can never drift)
     assert "agent" not in data
     side = conversationlog_upsert(
         session_id="s", agent="agent-x", project="p", parent_uuid="core_1",
@@ -232,6 +253,8 @@ def test_conversationlog_upsert_shape():
     assert side["data"]["agent"] == "agent-x"
     assert side["data"]["parent_uuid"] == "core_1"
     assert side["key"]["agent"] == "agent-x"
+    assert side["data"]["source"] == side["key"]["source"] == \
+        "claude-sidechain"
 
 
 def test_conversationlog_etag_tracks_updated_at():

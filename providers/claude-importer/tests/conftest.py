@@ -42,12 +42,18 @@ def fixture_bytes(name: str) -> bytes:
 
 
 class FakeCore:
-    """Entity plane stand-in: natural key -> uuid, registered when the
-    harness consumes an upsert yield; tombstoned on a retire yield
-    (find_by_data excludes superseded rows)."""
+    """Entity plane stand-in mirroring core.entity.find_by_data's lookup
+    semantics: SUBSET equality per provided field (a query key matches
+    any entity whose stored key dict contains every query field) over
+    LIVE rows only, >1 match raising the same "ambiguous natural key"
+    ValueError. Without the subset semantics this fake could never
+    reproduce the main-vs-sidechain ambiguity that bit the live backfill
+    (a 2-component main key {source, session} matching sidechain
+    children too)."""
 
     def __init__(self):
         self.entities: dict[str, str] = {}
+        self._key_dicts: dict[str, dict] = {}  # kid -> stored key (data)
         self.tombstones: set[str] = set()
         self._n = 0
 
@@ -60,16 +66,27 @@ class FakeCore:
         if kid not in self.entities:
             self._n += 1
             self.entities[kid] = f"core_entity_{self._n:04d}"
+        self._key_dicts[kid] = dict(key)
         return self.entities[kid]
 
     def tombstone(self, key: dict) -> None:
         self.tombstones.add(self._kid(key))
 
     def uuid_for(self, key: dict) -> str | None:
-        kid = self._kid(key)
-        if kid in self.tombstones:
+        hits = [
+            kid for kid, stored in self._key_dicts.items()
+            if kid not in self.tombstones
+            and all(stored.get(field) == value
+                    for field, value in key.items())
+        ]
+        if len(hits) > 1:
+            matches = ", ".join(f"{k}={v!r}" for k, v in key.items())
+            raise ValueError(
+                f"ambiguous natural key: {len(hits)} ConversationLog "
+                f"entities match {matches}")
+        if not hits:
             return None
-        return self.entities.get(kid)
+        return self.entities[hits[0]]
 
 
 @pytest.fixture
@@ -207,11 +224,12 @@ def install_main_session(projects_root: Path, name: str = "main_session.jsonl",
 def install_sidechain(projects_root: Path, session: str = MAIN_SESSION,
                       agent: str = "agent-abc123def456",
                       name: str = "sidechain_agent.jsonl",
-                      project: str = MAIN_PROJECT) -> Path:
+                      project: str = MAIN_PROJECT,
+                      content: bytes | None = None) -> Path:
     subagents = projects_root / project / session / "subagents"
     subagents.mkdir(parents=True, exist_ok=True)
     path = subagents / f"{agent}.jsonl"
-    path.write_bytes(fixture_bytes(name))
+    path.write_bytes(content if content is not None else fixture_bytes(name))
     return path
 
 
