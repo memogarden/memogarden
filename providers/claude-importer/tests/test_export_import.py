@@ -497,3 +497,32 @@ def test_missing_zip_and_missing_member_are_errors(export_env, tmp_path):
         zf.writestr("unrelated.txt", "not conversations")
     with pytest.raises(ValueError):
         run_import(bare)
+
+
+def test_guard_rejects_schemaless_dbs(tmp_path, monkeypatch):
+    """The 2026-12-27 live-run failure shape: the RFC-004 cwd-relative
+    fallback resolved stale schema-less ./{soil,core}.db files whose
+    bare existence passed the old is_file() guard, and the first probe
+    died with 'no such table: item'. The guard must refuse at startup,
+    naming the path and the missing table."""
+    soil_db = tmp_path / "soil.db"
+    soil_db.write_bytes(b"")  # zero-byte stale file — exists, no schema
+    core_db = tmp_path / "core.db"
+    core_db.write_bytes(b"")
+    monkeypatch.setenv("MEMOGARDEN_SOIL_DB", str(soil_db))
+    monkeypatch.setenv("MEMOGARDEN_CORE_DB", str(core_db))
+    zip_path = write_export_zip(tmp_path / "conv.zip", [_conversation_a()])
+    with pytest.raises(SystemExit) as ei:
+        run_import(zip_path, dry_run=True)  # guard fires in both modes
+    message = str(ei.value)
+    assert str(soil_db) in message and "item" in message
+    assert str(core_db) in message and "entity" in message
+    # nothing was written anywhere
+    assert soil_db.stat().st_size == 0
+
+
+def test_guard_passes_initialized_pair(export_env, export_zip):
+    """Positive lane: an initialized scratch pair clears the schema check
+    (both modes resolve through the same guard)."""
+    counters, _ = run_import(export_zip, dry_run=True)
+    assert counters["messages_minted"] == 3

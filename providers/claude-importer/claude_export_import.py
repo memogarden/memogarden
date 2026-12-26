@@ -80,10 +80,19 @@ from ``claude_importer.mapping``):
   case.
 
 Databases resolve via RFC-004 (``MEMOGARDEN_SOIL_DB`` /
-``MEMOGARDEN_CORE_DB`` / ``MEMOGARDEN_DATA_DIR``); live mode refuses to
-run against a not-yet-initialized pair rather than silently creating
-fresh ones. Dry-run opens BOTH databases with ``mode=ro`` SQLite
-connections — it probes but can never write.
+``MEMOGARDEN_CORE_DB`` / ``MEMOGARDEN_DATA_DIR``). The startup guard
+requires BOTH files to exist AND be initialized — soil must carry its
+``item`` table, core its ``entity`` table. Existence alone is not
+enough: RFC-004's terminal fallback is cwd-relative ``./soil.db`` /
+``./core.db``, and a launch from a directory holding stale empty db
+files (this repo root has had them since 2026-03/04) otherwise crashes
+mid-run with "no such table: item" — the 2026-12-27 live-run failure.
+The live soil connection opens the guard-resolved path directly
+(``Soil(soil_path)`` — one resolution point); core keeps ``get_core()``,
+whose resolution (``settings.database_path``, else the same env chain)
+is the exact expression the guard evaluates. Dry-run opens BOTH
+databases with ``mode=ro`` SQLite connections — it probes but can never
+write.
 
 Usage::
 
@@ -117,7 +126,7 @@ from claude_importer.mapping import (
 )
 from system.core import get_core
 from system.host.environment import get_db_path
-from system.soil import get_soil
+from system.soil import Soil
 from system.soil.fact import Fact, current_day, generate_soil_uuid
 from system.soil.relation import SystemRelation
 
@@ -534,7 +543,7 @@ class ExportImporter:
             # runtime's are internal; a one-shot script must not ride
             # the api process's). Core commits before Soil per
             # conversation (RFC-008 orphan-delta ordering).
-            soil = get_soil()
+            soil = Soil(soil_path)  # the guard-resolved path, pinned
             with soil, get_core() as core:
                 soil_conn = soil._get_connection()
                 for conv in selected:
@@ -757,21 +766,59 @@ def _apply_supersede(soil, old_uuid: str, new_uuid: str,
 
 def _resolve_db_paths() -> tuple[Path, Path]:
     """RFC-004 resolution of (soil, core) paths, refusing to run against
-    a not-yet-initialized pair — a one-shot importer must never silently
-    create fresh databases and 'import' into them."""
+    a missing OR not-initialized pair.
+
+    Existence alone is not a valid check: with no MEMOGARDEN_* env set
+    the resolution chain terminates at cwd-relative ``./soil.db`` /
+    ``./core.db``, and stale schema-less files by those names (this repo
+    root grew them in 2026-03/04) pass an ``is_file()`` guard — then the
+    first query dies with "no such table: item" (the 2026-12-27 live-run
+    failure). So each db must also prove its schema: soil carries
+    ``item``, core carries ``entity``. Paths are resolved to absolute so
+    the returned pair is exactly what the caller opens.
+    """
     from utils.config import default_settings as settings
 
-    soil_path = get_db_path("soil")
-    core_path = (Path(settings.database_path)
-                 if settings.database_path else get_db_path("core"))
-    missing = [str(p) for p in (soil_path, core_path) if not p.is_file()]
-    if missing:
+    soil_path = get_db_path("soil").resolve()
+    core_path = (Path(settings.database_path).resolve()
+                 if settings.database_path else get_db_path("core").resolve())
+    problems = []
+    if not _has_table(soil_path, "item"):
+        problems.append(
+            f"  - {soil_path} (soil: file missing or has no 'item' table "
+            f"— not an initialized Soil db)")
+    if not _has_table(core_path, "entity"):
+        problems.append(
+            f"  - {core_path} (core: file missing or has no 'entity' table "
+            f"— not an initialized Core db)")
+    if problems:
         raise SystemExit(
-            "database(s) not found: " + ", ".join(missing)
-            + " — set MEMOGARDEN_SOIL_DB / MEMOGARDEN_CORE_DB "
-              "(or MEMOGARDEN_DATA_DIR) to the live MemoGarden pair; "
-              "refusing to create fresh databases")
+            "database(s) missing or not initialized at their RFC-004 "
+            "resolved paths:\n" + "\n".join(problems)
+            + f"\nlaunch cwd: {Path.cwd()} — with no MEMOGARDEN_* env set "
+              "the resolution falls back to cwd-relative ./{soil,core}.db, "
+              "which can pick up stale empty db files. Set "
+              "MEMOGARDEN_SOIL_DB / MEMOGARDEN_CORE_DB (or "
+              "MEMOGARDEN_DATA_DIR) to the live MemoGarden pair; refusing "
+              "to import into anything else.")
     return soil_path, core_path
+
+
+def _has_table(db_path: Path, table: str) -> bool:
+    """True when ``db_path`` is an existing SQLite file whose schema
+    defines ``table`` (read-only metadata peek; WAL dbs read fine)."""
+    if not db_path.is_file():
+        return False
+    conn = sqlite3.connect(
+        Path(db_path).absolute().as_uri() + "?mode=ro", uri=True)
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (table,),
+        ).fetchone()
+        return row is not None
+    finally:
+        conn.close()
 
 
 def _read_only(db_path: Path):
