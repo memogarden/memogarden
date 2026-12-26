@@ -106,6 +106,36 @@ Both follow-ups delivered (`of01-followup-study-and-open-questions.md`,
   > on their behalf so apps only need to know standard hostnames, verify
   > server identity, then authenticate"
 
+### Phase-0 annotations (2026-12-26, `phase0-plans-annotations-2026-12-26.json`)
+
+- **OF-09 RE-DIRECTED (PL-1: all four options rejected)** — no new RFC:
+  > "This stance doesn't seem suitable as an RFC; it simply imposes
+  > constraints on the solution, for reasons that are already well
+  > understood. Since implementation details don't belong in an RFC,
+  > consider which existing RFCs need updating to reflect this stance."
+  New shape: a **delta sweep over existing RFCs/plan docs** (RFC-019
+  delta-review note style) — identify which existing documents carry
+  online-assumptions or need stance reflections, apply note-style
+  amendments, PRD principle included in the sweep proposal. The stance
+  memo + AGENTS.md #6 remain the statement of record.
+- **PL-2 APPROVED as proposed** — file in `ngjunsiang/tada` + fix this
+  phase (per-TYPE probes ported from billy `8ffb0e2`).
+- **PL-3 APPROVED with a scope addition (operator comment)**:
+  > "We added that flag while still implementing scope enforcement, but
+  > now it is very much a part of the architecture already. Let's switch
+  > to having scope enforcement on by default (expected behavior), with a
+  > run flag that can disable it. Disabling via config file or env var
+  > deferred for when needed (we don't want to make it easy to disable
+  > scope enforcement yet; this seems like a footgun for users)"
+  Scope: (1) api — enforcement defaults ON in code; the
+  `MEMOGARDEN_SCOPE_ENFORCEMENT` env gate RETIRED; disable path =
+  launch-time flag, design deferred (config/env disabling deliberately
+  excluded — footgun prevention). (2) generator env-preservation via
+  drop-ins as proposed. This makes the RFC-011 flip permanent — RFC-011
+  gets an amendment in the OF-09 delta sweep.
+- **PL-4 APPROVED: all ten sweep items** (incl. OF-34, the one I left
+  unchipped).
+
 ### New threads opened by R1's outcome (fold into the ladder at the planning session)
 
 1. **Server-identity handshake protocol** (OQ-2 + OQ-4 + OQ-5 converge):
