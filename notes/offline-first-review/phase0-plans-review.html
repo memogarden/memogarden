@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 0 — plans &amp; proposals for review</title>
+<style>
+:root{
+  --ink:#1b1b18;
+  --muted:#63625c;
+  --line:#d9d7d0;
+  --soft:#f5f4ef;
+  --accent:#1e4e79;
+  --codebg:#efeee8;
+  --red:#9c3428;
+  --green:#2f6b46;
+  --amber:#9a6a10;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  background:#fbfaf7;
+  color:var(--ink);
+  font:16px/1.6 Georgia,'Times New Roman',Times,serif;
+}
+.wrap{max-width:46rem;margin:0 auto;padding:2.75rem 1.25rem 4.5rem}
+p,li{max-width:72ch}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid #b9cbd9}
+h1,h2,h3,.sans,th,.statusbar,.subtitle,.part,.lbl,.meta,.footnote,
+.btn,.chip,.pchip,.toolprog,.savedok,.toolstatus,.idbwarn,
+.optnum,.clearlink,.optdet summary{
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+}
+h1{font-size:1.62rem;line-height:1.25;margin:0 0 .4rem}
+.subtitle{color:var(--muted);font-size:.98rem;margin:.2rem 0 0}
+.statusbar{
+  border:1.5px dashed var(--accent);
+  background:#eef3f8;
+  padding:.7rem .95rem;
+  border-radius:6px;
+  font-size:.88rem;
+  letter-spacing:.02em;
+  margin:1.2rem 0 0;
+}
+.statusbar strong{letter-spacing:.06em}
+.meta{color:var(--muted);font-size:.85rem;margin:.6rem 0 0}
+nav.toc{
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:#ffffff;
+  padding:.7rem 1rem .7rem 2.4rem;
+  margin:1.7rem 0 0;
+}
+nav.toc p.toctitle{
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);
+  margin:.2rem 0 .5rem;max-width:none;
+}
+nav.toc li{margin:.28rem 0;font-size:.94rem}
+section{margin-top:2.7rem}
+h2{
+  font-size:1.22rem;color:var(--accent);
+  border-bottom:2px solid var(--line);
+  padding-bottom:.35rem;margin:0 0 1rem;
+}
+h3{font-size:1.02rem;margin:1.5rem 0 .5rem}
+.defcard{
+  border:1px solid var(--line);
+  border-left:4px solid var(--accent);
+  background:#ffffff;
+  border-radius:4px;
+  padding:.85rem 1rem;
+  margin:.95rem 0;
+}
+.defcard h3{margin:0 0 .5rem}
+.defcard p{margin:.4rem 0}
+code{
+  font-family:ui-monospace,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;
+  font-size:.85em;
+  background:var(--codebg);
+  padding:.1em .35em;
+  border-radius:3px;
+  overflow-wrap:anywhere;
+}
+.tablewrap{overflow-x:auto;margin:1.05rem 0 0}
+table{
+  border-collapse:collapse;
+  width:100%;
+  font-size:.875rem;
+  line-height:1.5;
+}
+th{
+  background:var(--soft);
+  text-align:left;
+  font-size:.72rem;
+  text-transform:uppercase;
+  letter-spacing:.05em;
+  color:var(--muted);
+  border:1px solid var(--line);
+  padding:.5rem .6rem;
+  vertical-align:bottom;
+}
+td{border:1px solid var(--line);padding:.6rem .68rem;vertical-align:top}
+tbody tr:nth-child(even) td{background:#fafaf6}
+.box{
+  border:1px solid var(--line);
+  border-left:4px solid var(--accent);
+  background:var(--soft);
+  border-radius:4px;
+  padding:.85rem 1rem;
+  margin:1.15rem 0;
+}
+.box p{margin:0}
+.box p + p{margin-top:.55rem}
+ul.blist,ol.blist{padding-left:1.15rem;margin:1rem 0}
+ul.blist li,ol.blist li{margin:.5rem 0}
+.lbl{font-weight:600}
+.closing{border-left-color:var(--accent);margin-top:1.2rem}
+.footnote{color:var(--muted);font-size:.8rem;margin:.6rem 0 0}
+.endmark{color:var(--muted);font-size:.82rem;margin-top:2.4rem;border-top:1px solid var(--line);padding-top:.8rem}
+
+/* ===== interactive additions (same token palette as the v2 review docs) ===== */
+.toolbar{
+  position:sticky;top:0;z-index:40;
+  display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;
+  background:rgba(251,250,247,.9);
+  backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);
+  border:1px solid var(--line);
+  border-radius:6px;
+  padding:.55rem .7rem;
+  margin:0 0 1.2rem;
+}
+.toolprog{font-size:.88rem;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+.savedok{font-size:.78rem;color:var(--green);white-space:nowrap}
+.tspacer{flex:1 1 auto}
+.btn{
+  font-size:.86rem;font-weight:600;letter-spacing:.02em;
+  min-height:44px;padding:.5rem 1rem;
+  border-radius:6px;border:1.5px solid var(--accent);
+  background:#ffffff;color:var(--accent);cursor:pointer;
+}
+.btn:hover{background:#eef3f8}
+.btn-export{background:var(--accent);color:#fff}
+.btn-export:hover{background:#17405f}
+.btn-import{border-color:var(--accent)}
+.btn-reset{border-color:var(--red);color:var(--red)}
+.btn-reset:hover{background:#f6ece9}
+.chip{
+  font-size:.8rem;font-weight:600;letter-spacing:.02em;
+  padding:.35rem .75rem;border-radius:999px;
+  border:1.5px solid var(--line);color:var(--muted);background:#fff;
+  white-space:nowrap;
+}
+.chip-accept{border-color:var(--green);color:var(--green);background:#edf4ef}
+.pchip{
+  font-size:.72rem;font-weight:700;letter-spacing:.05em;
+  padding:.18rem .55rem;border-radius:999px;
+  border:1px solid var(--line);color:var(--muted);background:var(--soft);
+  vertical-align:middle;white-space:nowrap;
+}
+.p-reco{background:var(--green);border-color:var(--green);color:#fff}
+.part{
+  display:block;
+  font-size:.7rem;
+  text-transform:uppercase;
+  letter-spacing:.07em;
+  color:var(--muted);
+  margin:.7rem 0 .1rem;
+}
+.decide{
+  display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;
+  margin-top:.85rem;padding-top:.8rem;
+  border-top:1px dashed var(--line);
+}
+textarea{
+  display:block;width:100%;
+  margin:.6rem 0 0;padding:.55rem .7rem;
+  font:inherit;font-size:.92rem;line-height:1.5;color:var(--ink);
+  background:#fff;border:1px solid var(--line);border-radius:4px;
+  resize:vertical;min-height:74px;
+}
+textarea:focus{outline:2px solid #b9cbd9;border-color:var(--accent)}
+.toolstatus{
+  flex-basis:100%;
+  font-size:.82rem;border-radius:4px;padding:.45rem .6rem;margin-top:.15rem;
+}
+.toolstatus.ok{background:#edf4ef;color:var(--green);border:1px solid #bcd8c6}
+.toolstatus.warn{background:#f7f1e3;color:#7a5410;border:1px dashed var(--amber)}
+.toolstatus.err{background:#f6ece9;color:var(--red);border:1px solid #dcbcb4}
+.idbwarn{
+  border:1.5px dashed var(--amber);
+  background:#f7f1e3;color:#7a5410;
+  border-radius:6px;padding:.6rem .8rem;
+  font-size:.86rem;margin:0 0 1.1rem;
+}
+
+/* ===== v2 option cards (radio-selectable) ===== */
+.optcard{
+  margin:1.05rem 0;padding:.95rem 1.05rem;
+  border-left:4px solid var(--line);
+}
+.optcard.sel{
+  border-left-color:var(--accent);
+  border-color:#b9cbd9;
+  background:#eef3f8;
+}
+h3.opthead{
+  display:flex;flex-wrap:wrap;align-items:flex-start;gap:.5rem;
+  margin:0;
+}
+.opttitle{
+  display:flex;align-items:center;gap:.5rem;
+  flex:1 1 auto;cursor:pointer;
+  font-weight:700;font-size:1.02rem;line-height:1.45;
+  min-height:44px;
+}
+.opttitle input[type="radio"]{
+  width:1.2rem;height:1.2rem;flex:0 0 auto;margin:0;
+  accent-color:var(--accent);cursor:pointer;
+}
+.optnum{
+  font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--accent);background:var(--codebg);
+  padding:.18rem .55rem;border-radius:999px;white-space:nowrap;
+}
+.clearlink{
+  background:none;border:none;cursor:pointer;
+  color:var(--muted);font-size:.76rem;
+  text-decoration:underline;text-underline-offset:2px;
+  padding:.4rem .5rem;border-radius:4px;
+  flex:0 0 auto;
+}
+.clearlink:hover{color:var(--red)}
+.optpara{margin:.75rem 0 0;font-size:.95rem}
+
+/* ===== PL-4 sweep rows (checkbox rows, same capturable-state principle) ===== */
+.sweeprow{
+  display:flex;flex-wrap:wrap;align-items:flex-start;gap:.4rem .6rem;
+  margin:.6rem 0;padding:.5rem .85rem;
+  border:1px solid var(--line);border-left:4px solid var(--line);
+  border-radius:4px;background:#fff;
+}
+.sweeprow.sel{
+  border-left-color:var(--accent);
+  border-color:#b9cbd9;
+  background:#eef3f8;
+}
+.sweeprow .rowmain{
+  display:flex;align-items:flex-start;gap:.6rem;
+  flex:1 1 22rem;cursor:pointer;
+  min-height:44px;
+  font-weight:400;font-size:.95rem;line-height:1.5;
+}
+.sweeprow .rowmain input[type="checkbox"]{
+  width:1.2rem;height:1.2rem;flex:0 0 auto;margin:.18rem 0 0;
+  accent-color:var(--accent);cursor:pointer;
+}
+.sweeprow .rowmain .pchip{margin-top:.3rem}
+.sweeprow .rowmain .rowtext{flex:1 1 auto;padding-top:.22rem}
+.sweeprow .rowmeta{
+  font-size:.78rem;color:var(--muted);
+  padding:.62rem 0 .3rem;white-space:nowrap;
+}
+.sweeprow .rowmain .pchip,
+.sweeprow > .pchip{flex:0 0 auto}
+
+@media print{
+  body{background:#ffffff;font-size:11pt;line-height:1.48}
+  .wrap{max-width:none;padding:0}
+  section{margin-top:0}
+  h2{break-before:page;page-break-before:always;margin-top:0}
+  #s0 h2{break-before:auto;page-break-before:auto}
+  nav.toc,section{break-inside:auto}
+  tr,.sweeprow{break-inside:avoid;page-break-inside:avoid}
+  .box,.defcard,.statusbar{break-inside:avoid;page-break-inside:avoid}
+  .toolbar,.btn,.idbwarn,.toolstatus,.clearlink{display:none}
+  a{color:inherit;border-bottom:none}
+  th{background:#efefec;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  tbody tr:nth-child(even) td{background:transparent}
+  table{font-size:9.5pt}
+  .chip,.pchip,.optcard.sel,.sweeprow.sel,.statusbar{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  textarea{border:1px solid var(--line);resize:none}
+  .decide{border-top:1px solid var(--line)}
+}
+@page{margin:14mm 15mm}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="toolbar" id="toolbar">
+  <span class="toolprog" id="prog">0/4 plans decided</span>
+  <span class="savedok" id="saved"></span>
+  <span class="tspacer"></span>
+  <button type="button" class="btn btn-import" id="btn-import">Import annotations…</button>
+  <input type="file" id="file-import" accept=".json,application/json" hidden>
+  <button type="button" class="btn btn-export" id="btn-export">Export annotations</button>
+  <button type="button" class="btn btn-reset" id="btn-reset">Reset</button>
+  <div class="toolstatus" id="toolstatus" hidden></div>
+</div>
+<div class="idbwarn" id="idbwarn" hidden>
+  <strong>Autosave unavailable</strong> — IndexedDB could not be opened (private mode?).
+  Your selections and notes will <strong>not</strong> survive a reload. <strong>Export annotations</strong> still works
+  and is the durable handoff — export after deciding.
+</div>
+<noscript><div class="idbwarn">This page needs JavaScript for the option cards, the checkbox sweep, autosave and export; the read-only sections still render below.</div></noscript>
+
+<header>
+  <h1>Phase 0 — plans &amp; proposals for review</h1>
+  <p class="subtitle">generated 2026-12-26 · order <code>notes/offline-first-review/suggested-tackle-order.md</code> (<code>156c2dd</code>) · rulings of record <code>notes/offline-first-review/rulings-of-record.md</code> (<code>8bf4d06</code>)</p>
+  <div class="statusbar"><strong>Four work plans</strong> — pick per-item where a real choice exists; execution starts on your export</div>
+  <p class="meta">Decision copy for <code>file://</code> use. Your selections autosave to this browser (IndexedDB) as you go; <strong>Export annotations</strong> is the durable handoff. No server needed.</p>
+  <nav class="toc">
+    <p class="toctitle">Contents</p>
+    <ol>
+      <li><a href="#s0">§0 Context — what is already ruled vs. what this page decides</a></li>
+      <li><a href="#pl1">PL-1 — OF-09: formalize the offline-first stance (radio)</a></li>
+      <li><a href="#pl2">PL-2 — OF-05: the tada delta-probe defect (radio)</a></li>
+      <li><a href="#pl3">PL-3 — OF-23: generator env-preservation via drop-ins (radio)</a></li>
+      <li><a href="#pl4">PL-4 — the quick-wins sweep (checkboxes, opt-in per item)</a></li>
+      <li><a href="#s5">§5 Execution order (read-only)</a></li>
+      <li><a href="#closing">Closing — the handoff</a></li>
+    </ol>
+  </nav>
+</header>
+
+<main>
+
+<section id="s0">
+  <h2>§0 Context</h2>
+  <p>Phase 0 is the groundwork lane from <code>suggested-tackle-order.md</code>: agent-executable slices with <strong>no cutover risk</strong> — everything here lands before, and independent of, the ruled structural split whose sudo-gate + restart moment is Phase 1. Ten rulings are already of record (R1–R10: the OF-01 structural split, the offline-default mode vocabulary, console live-query, studio scuttle-and-rewrite, tada-desktop keep, Takeout scope, Caddy ratified low, spec §14 amend + refactor defer, the android consent gate, read-state as event facts) — see <code>rulings-of-record.md</code>. This page decides the remaining Phase-0 choices: the four PL items below.</p>
+  <p>Each plan carries the agent's proposal plus the real options. Where the agent recommends one, it is chipped and listed first; <strong>nothing is pre-selected</strong> — undecided is a valid export state.</p>
+  <div class="box">
+    <p><strong>How this page works:</strong> PL-1..PL-3 are single-choice radios (each option card carries a clear-selection link, because radios cannot be unselected by clicking); PL-4 is a checkbox sweep — check what you want executed, or submit "none — skip sweep". The comment boxes are for additions only; your selections and notes autosave as you go; <strong>Export annotations</strong> is the durable handoff.</p>
+  </div>
+  <p class="footnote">Execution note: each approved slice = fresh session + registered awt worktree; tests via each repo's <code>run_tests.sh</code>; webapp UI merges auto-deploy per standing rules. Sources: <code>suggested-tackle-order.md</code> Phase 0 · <code>00-synthesis.md</code> §2 rows OF-05/OF-09/OF-23 + §5 · <code>rulings-of-record.md</code> · study §1.4/§1.7 · <code>scripts/install-user-service.sh</code>.</p>
+</section>
+
+<section id="pl1">
+  <h2>PL-1 — OF-09: formalize the offline-first stance</h2>
+  <p class="part">The proposal — RFC-021 + PRD principle</p>
+  <div class="defcard">
+    <p>Draft <strong>RFC-021 “Offline-First Platform Constraint”</strong>: normative stance (every feature/app offline-first; no “you must be connected” dead-ends; offline changes queue for sync), the 3-point server directive as design constraint, the ruled mode vocabulary (offline default / online enhancement / degraded = local server absent), the three-tier naming scheme, the TLS cert approach (thread 3), the handshake direction as an explicit open section (pointer to rulings thread A).</p>
+    <p>Delta map per the RFC-019 landing gates: amends RFC-019 §12 app-platform (LAN tier), references the client-platform spec + webapp-write-lane memo as implementation substrate. The PRD gets one principle block + pointer (its zero-“offline” gap closes). Operator ratifies the draft before it lands as RFC.</p>
+  </div>
+  <p class="footnote">Stance of record: <code>notes/offline-first-stance.md</code> (RATIFIED 2026-12-23, <code>ae46d61</code>) — its scope line defers formalization to this item. The PRD gap is grep-verified: <code>plan/memogarden_prd_v0_11_0.md</code> contains zero “offline” (synthesis OF-09 row). Mode vocabulary, naming layers, cert approach: <code>rulings-of-record.md</code> R2 + R1 outcome (thread 3).</p>
+  <p class="part">Options — pick one (recommendation first)</p>
+  <div id="opts-PL-1">
+    <p class="footnote" id="opts-PL-1-loading">Rendering option cards…</p>
+  </div>
+  <div class="decide">
+    <span class="lbl">Status</span>
+    <span class="chip" id="chip-PL-1">Undecided</span>
+  </div>
+  <p><label class="lbl" for="comment-PL-1">Additional notes — conditions, caveats, amendments</label></p>
+  <textarea id="comment-PL-1" rows="4" spellcheck="true" aria-label="Additional notes for PL-1" placeholder="Conditions, caveats, amendments — carried verbatim in the export…"></textarea>
+</section>
+
+<section id="pl2">
+  <h2>PL-2 — OF-05: the tada delta-probe defect (file + fix)</h2>
+  <p class="part">The proposal — file the missing issue, then port the per-TYPE probe fix</p>
+  <div class="defcard">
+    <p>File the issue in <code>ngjunsiang/tada</code> (the defect's home — appkit package; the 12-24 sweep confirmed no issue exists in any tracker), body = the synthesis row + delta-report addendum evidence (<code>replica.ts:654</code>/<code>:694</code>, <code>entityTypes[0]</code> first-type filtering; billy-contrast).</p>
+    <p>Fix = port billy v0.2.0's per-TYPE probe pattern (<code>8ffb0e2</code>) into tada appkit: probes become per-entity-type cursors so a non-first-type-only amend converges without a full walk; port billy's probe test shape; verify the resurrection case (Recurrence-only series-end stamp) converges. Deploy after tests + review (webapp merge auto-deploys per standing rules).</p>
+  </div>
+  <p class="footnote">Evidence on disk: <code>~/ngjunsiang/tada/packages/appkit/src/session/replica.ts:654,:694</code> (verified live on tada main 12-24; billy immune via per-TYPE probes, v0.2.0). Sources: synthesis OF-05 row (P1, S–M) · <code>notes/sync-reliability/tada-p4-delta-report.md</code> ADDENDUM · <code>00-synthesis.md</code> §5 (the filing half is already a quick win).</p>
+  <p class="part">Options — pick one (recommendation first)</p>
+  <div id="opts-PL-2">
+    <p class="footnote" id="opts-PL-2-loading">Rendering option cards…</p>
+  </div>
+  <div class="decide">
+    <span class="lbl">Status</span>
+    <span class="chip" id="chip-PL-2">Undecided</span>
+  </div>
+  <p><label class="lbl" for="comment-PL-2">Additional notes — conditions, caveats, amendments</label></p>
+  <textarea id="comment-PL-2" rows="4" spellcheck="true" aria-label="Additional notes for PL-2" placeholder="Conditions, caveats, amendments — carried verbatim in the export…"></textarea>
+</section>
+
+<section id="pl3">
+  <h2>PL-3 — OF-23: generator env-preservation via drop-ins (behavior-neutral now)</h2>
+  <p class="part">The proposal — rework <code>scripts/install-user-service.sh</code></p>
+  <div class="defcard">
+    <p>Rework <code>scripts/install-user-service.sh</code>: (1) always emit <code>MEMOGARDEN_SCOPE_ENFORCEMENT=1</code> (or honor an existing line); (2) read the existing live unit's env lines the generator does NOT own and write them into <code>memogarden.service.d/local-overrides.conf</code> — never silently dropped (the 12-23 hand-edit trap); (3) keep the two owned slots as-is for now.</p>
+    <p><strong>Sequencing point — behavior-neutral today:</strong> the loopback-only default flips in Phase 1 WITH the split, so this slice is strictly behavior-neutral now. Acceptance: a dry-run reinstall must reproduce all three current binds + scope enforcement. Unit header + sysinfo tracked copy updated; README note in <code>systemd/user/</code>.</p>
+  </div>
+  <p class="footnote">Generator facts (read from the script today): <code>install-user-service.sh:85</code> emits exactly two <code>MEMOGARDEN_BINDS</code> slots (<code>$BIND,$PLATFORM_BIND</code>), and the emitted unit carries no <code>MEMOGARDEN_SCOPE_ENFORCEMENT</code> line; the unit header warns “edits here are overwritten on reinstall” (:72) — the 12-23 restore had to hand-edit for exactly this reason. Sources: synthesis OF-23 row (P2, “the env-preservation fix is valuable regardless” of the OF-01 shape) · <code>core</code> W5.</p>
+  <p class="part">Options — pick one (recommendation first)</p>
+  <div id="opts-PL-3">
+    <p class="footnote" id="opts-PL-3-loading">Rendering option cards…</p>
+  </div>
+  <div class="decide">
+    <span class="lbl">Status</span>
+    <span class="chip" id="chip-PL-3">Undecided</span>
+  </div>
+  <p><label class="lbl" for="comment-PL-3">Additional notes — conditions, caveats, amendments</label></p>
+  <textarea id="comment-PL-3" rows="4" spellcheck="true" aria-label="Additional notes for PL-3" placeholder="Conditions, caveats, amendments — carried verbatim in the export…"></textarea>
+</section>
+
+<section id="pl4">
+  <h2>PL-4 — the quick-wins sweep (opt-in per item)</h2>
+  <p class="part">The proposal — opt in per item; multi-select is the honest control</p>
+  <div class="defcard">
+    <p>The synthesis §5 quick-wins ladder plus the follow-up study's two sysinfo flags, presented as checkboxes — multi-select is the honest control here (same capturable-state principle as the radios). <strong>Every row is pre-UNCHECKED: you opt in per item.</strong> The agent's recommended set is chipped <span class="pchip p-reco">(rec)</span> on each recommended row. Effort: XS = minutes-scale, S = ≤ half-day. Sweep items parallelize per repo once approved.</p>
+  </div>
+  <p class="footnote">Item source: <code>00-synthesis.md</code> §5 (12 XS/S quick wins, no ruling dependency) minus the three items promoted into PL-1..PL-3 above (OF-05's filing half, OF-09, OF-23), plus SYS-1 from the study's sysinfo flags. Per-row sources live in the synthesis ladder §2.</p>
+  <div class="decide">
+    <span class="lbl">Sweep selection</span>
+    <span class="chip" id="chip-PL-4">Undecided</span>
+    <button type="button" class="clearlink" id="sweep-skip" aria-label="Submit the sweep as skipped — decided with zero items">none — skip sweep</button>
+    <button type="button" class="clearlink" id="sweep-clearall" aria-label="Clear all sweep checkboxes">clear all</button>
+  </div>
+  <div id="sweeplist">
+    <p class="footnote" id="sweeplist-loading">Rendering sweep items…</p>
+  </div>
+  <p class="footnote">Read-only note under the table: the <code>0.0.0.0:5353</code> UDP listener ATTRIBUTION needs a root probe — queued for the next root batch, not part of this sweep (see the sysinfo notes below).</p>
+  <p><label class="lbl" for="comment-PL-4">Additional notes — swap-ins, deferrals, conditions</label></p>
+  <textarea id="comment-PL-4" rows="4" spellcheck="true" aria-label="Additional notes for PL-4" placeholder="Swap-ins, deferrals, conditions — carried verbatim in the export…"></textarea>
+  <p class="part">Read-only sysinfo notes (not sweep items)</p>
+  <div class="box">
+    <p><strong>1. The <code>0.0.0.0:5353</code> UDP listener — attribution owed, not agent-executable.</strong> Its owner is invisible to non-root <code>ss</code>; avahi is inactive+disabled, so it is not avahi. Benign-looking (mDNS port, matches the 10-11 root-probe era inventory), but attribution needs the next root batch (<code>/tmp/sysinv-root.log</code> regeneration) — queued there, deliberately not part of this sweep (study §1.7 item 1).</p>
+    <p><strong>2. The artilab :7429 drift — the tombstone IS a sweep item (SYS-1 above).</strong> SECURITY-INVENTORY §2 still lists <code>7429 artilab.service</code> as live; the unit retired 2026-12-14 (README tombstone row; deployed file on disk, disabled; live <code>ss</code> shows no 7429). The strike-through lands on the next record-sync pass via SYS-1, alongside noting the 5353 flag (study §1.1 drift note).</p>
+  </div>
+</section>
+
+<section id="s5">
+  <h2>§5 Execution order (read-only)</h2>
+  <p>Dependency-honest default for the four approved slices — re-order freely via your export comments if you disagree:</p>
+  <ol class="blist">
+    <li><strong>PL-3 first</strong> — generator hygiene is the prerequisite for all unit surgery (the ladder's own note), including Phase 1's own unit work; and it is strictly behavior-neutral, so it lands with zero live risk.</li>
+    <li><strong>PL-2</strong> — independent S–M slice; closes a silent-divergence P1.</li>
+    <li><strong>PL-1</strong> — docs; the draft lands only after your ratification.</li>
+    <li><strong>PL-4 sweep last</strong> — the opted-in items parallelize per repo, so order within the sweep is free.</li>
+  </ol>
+  <div class="tablewrap">
+  <table>
+    <thead>
+      <tr><th>Slice</th><th>Produces</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>PL-3</td><td>Reworked <code>scripts/install-user-service.sh</code>: scope-enforcement emission + foreign env lines preserved into <code>memogarden.service.d/local-overrides.conf</code>; unit header + sysinfo tracked copy + <code>systemd/user/</code> README updated; a dry-run reinstall reproduces all three current binds + scope enforcement — zero live change.</td></tr>
+      <tr><td>PL-2</td><td>Issue filed in <code>ngjunsiang/tada</code> + the per-TYPE probe fix (billy <code>8ffb0e2</code> pattern) with billy's probe-test shape; resurrection case verified; webapp merge auto-deploys.</td></tr>
+      <tr><td>PL-1</td><td>RFC-021 draft (“Offline-First Platform Constraint”) + PRD principle block — awaiting your ratification before it lands as RFC.</td></tr>
+      <tr><td>PL-4</td><td>Each opted-in quick win merged in its own repo (XS/S each); SYS-1 lands the sysinfo record-sync (artilab :7429 tombstone + the 5353 flag noted).</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="box">
+    <p><strong>Operator gates in Phase 0: none.</strong> Merges on green tests + live verification per standing rules; webapp UI merges auto-deploy. The sudo-gate + restart authorization enters only at the Phase-1 cutover.</p>
+  </div>
+</section>
+
+<section id="closing">
+  <h2>Closing</h2>
+  <div class="box closing">
+    <p><strong>Export annotations</strong> and hand the JSON back — it records your per-plan radio picks (PL-1..PL-3), the sweep opt-ins (PL-4's selected item ids, or the skip flag), and per-item notes; no accept/reject flags anywhere. Everything autosaves to this browser's IndexedDB as you go, but the export is the durable handoff: download the JSON and return it to the session — <strong>execution starts on your export</strong>. — generated 2026-12-26</p>
+  </div>
+</section>
+
+</main>
+
+<p class="endmark">End of document · Phase 0 — plans &amp; proposals for review · 2026-12-26 · static HTML, no external assets · works offline on <code>file://</code></p>
+
+</div>
+
+<script>
+'use strict';
+
+/* =====================================================================
+   DATA — three radio plans (PL-1..PL-3) + the PL-4 checkbox sweep.
+   Proposal prose lives in the static HTML (renders without JS); this
+   array carries the DECISION state: options per plan (recommendation
+   FIRST — index 0 is the recommendation; nothing pre-selected) and the
+   sweep rows (id chip + title + repo + effort; (rec) chip per the
+   pinned table; OF-34 is deliberately NOT recommended).
+   `backticks` render as inline code via fmt(); every rendered string
+   keeps balanced backticks. User comments NEVER pass through fmt() —
+   they are values only.
+   ===================================================================== */
+const PLANS = [
+
+  /* PL-1 — OF-09 stance formalization (4 options) */
+  {
+    id: 'PL-1',
+    options: [
+      { title: 'RFC-021 + PRD principle', recommended: true,
+        detail: 'Full normative home in the RFC series — offline-first IS a design constraint, and the RFC-019 landing-gate precedent fits; PRD visibility closes OF-09’s grep gap (the PRD currently contains zero “offline”).' },
+      { title: 'PRD-only', recommended: false,
+        detail: 'One doc fewer, but the PRD is the wrong genre for constraint detail and the RFC slot is genuinely earned here.' },
+      { title: 'Non-RFC specification (client-platform genre)', recommended: false,
+        detail: 'Avoids RFC ceremony; weaker discoverability for a standing constraint.' },
+      { title: 'Defer to the planning session', recommended: false,
+        detail: 'Draft there instead.' }
+    ]
+  },
+
+  /* PL-2 — OF-05 tada delta-probe defect (3 options) */
+  {
+    id: 'PL-2',
+    options: [
+      { title: 'File + fix this phase', recommended: true,
+        detail: 'S–M, independent, closes a silent-divergence P1.' },
+      { title: 'File now, fix next phase', recommended: false,
+        detail: 'Issue tracks it; the fix lands with Phase-3 app-layer work.' },
+      { title: 'File in the memogarden org instead', recommended: false,
+        detail: 'Cross-repo tracker; weaker — the defect lives in the tada repo.' }
+    ]
+  },
+
+  /* PL-3 — OF-23 generator hygiene (3 options) */
+  {
+    id: 'PL-3',
+    options: [
+      { title: 'Full env-preservation via drop-ins now', recommended: true,
+        detail: 'Behavior-neutral, kills the reinstall trap permanently, Phase-1 safe.' },
+      { title: 'Scope-enforcement emission only', recommended: false,
+        detail: 'Thin fix; extra env lines still dropped on reinstall.' },
+      { title: 'Defer into the Phase-1 slice', recommended: false,
+        detail: 'One fewer Phase-0 item, but the reinstall trap stays live through Phase 1’s own unit work.' }
+    ]
+  }
+];
+
+/* PL-4 sweep rows — pinned table order; rec flags per the table
+   (9 rec rows; OF-34 is the only non-recommended row). */
+const SWEEP = {
+  id: 'PL-4',
+  items: [
+    { id: 'OF-31', title: 'tada SW header prose fix (“read-only viewer” → write lane + SSE)', repo: 'ngjunsiang/tada', eff: 'XS', rec: true, note: '' },
+    { id: 'OF-37', title: 'artilab README/HANDOVER refresh to platform-webapp reality', repo: 'memogarden-artilab', eff: 'XS', rec: true, note: '' },
+    { id: 'OF-33', title: 'readly repo `packages/web/dist` rebuild (or drop from expectations)', repo: 'memogarden-readly', eff: 'XS', rec: true, note: '' },
+    { id: 'OF-15', title: 'first-visit load-once ritual docs (+ sysinfo PROTOCOLS candidate)', repo: 'root + sysinfo', eff: 'XS', rec: true, note: '' },
+    { id: 'OF-25', title: '`HF_HUB_OFFLINE=1` pinning in embed/docling units (takes effect next cold start; no restart needed)', repo: 'sysinfo units', eff: 'XS', rec: true, note: '' },
+    { id: 'OF-29', title: 'tada persist “lane seen active” (cold boot never ReadOnlyViewerError)', repo: 'ngjunsiang/tada', eff: 'S', rec: true, note: '' },
+    { id: 'OF-30', title: 'billy SW background sync, wake-only worker (no credentials/IDB in worker)', repo: 'ngjunsiang/billy', eff: 'S', rec: true, note: '' },
+    { id: 'OF-34', title: 'long-offline session copy + IdP-era lifetime verify', repo: 'memogarden-api', eff: 'S', rec: false, note: '' },
+    { id: 'OF-39', title: 'android `NetworkType.CONNECTED` constraints + retry/backoff + restoral one-shot flush', repo: 'memogarden-android', eff: 'S', rec: true, note: 'needs device E2E' },
+    { id: 'SYS-1', title: 'sysinfo record-sync: artilab :7429 tombstone + note the 5353 flag', repo: 'sysinfo', eff: 'XS', rec: true, note: '' }
+  ]
+};
+
+const DOC_ID = 'phase0-plans-review';
+const DB_NAME = 'mg-offline-first-review';   // same db as the v2 review docs
+const DB_VERSION = 1;
+const AUTOSAVE_MS = 300;
+const PLAN_IDS = ['PL-1', 'PL-2', 'PL-3', 'PL-4'];
+
+/* ---------- state (4 decidable items) ----------
+   PL-1..PL-3: { selectedOption: 0-based index | null, comment, decidedAt }
+   PL-4      : { selectedOptions: [item ids], skipped: bool, comment, decidedAt }
+   "decided" for PL-4 = >=1 checkbox OR the explicit "none — skip sweep"
+   submission. Convention (shared by save/load/import/export, and kept
+   inside the pinned export shape): decidedAt set AND selectedOptions
+   empty <=> skipped. Any checkbox pick clears skipped; "clear all"
+   returns PL-4 to fully undecided. */
+const state = {};
+PLANS.forEach(function (p) { state[p.id] = { selectedOption: null, comment: '', decidedAt: null }; });
+state['PL-4'] = { selectedOptions: [], skipped: false, comment: '', decidedAt: null };
+
+let db = null;          // IDBDatabase or null
+let idbOK = false;
+let saveTimer = null;
+let dirty = false;
+
+/* ---------- helpers ---------- */
+function fmt(text) {
+  /* Author-controlled strings: `spans` become <code>; everything stays a
+     text node — user comments NEVER pass through here (values only). */
+  var frag = document.createDocumentFragment();
+  var s = String(text);
+  var parts = s.split('`');
+  if (parts.length % 2 === 0) { // unbalanced backticks: render plain
+    frag.appendChild(document.createTextNode(s));
+    return frag;
+  }
+  for (var i = 0; i < parts.length; i++) {
+    if (i % 2 === 1) {
+      var c = document.createElement('code');
+      c.textContent = parts[i];
+      frag.appendChild(c);
+    } else if (parts[i] !== '') {
+      frag.appendChild(document.createTextNode(parts[i]));
+    }
+  }
+  return frag;
+}
+
+function shortTime(iso) {
+  if (!iso) return '';
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function maybeTime(iso) {
+  var t = shortTime(iso);
+  return t ? ' ' + t : '';
+}
+
+function planById(id) {
+  for (var i = 0; i < PLANS.length; i++) if (PLANS[i].id === id) return PLANS[i];
+  return null;
+}
+
+function validOptionIndex(plan, v) {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < plan.options.length;
+}
+
+function setToolStatus(msg, kind) {
+  var n = document.getElementById('toolstatus');
+  n.hidden = false;
+  n.textContent = msg;
+  n.className = 'toolstatus ' + (kind || 'ok');
+}
+
+function markSaved() {
+  var n = document.getElementById('saved');
+  n.textContent = 'saved \u2713 ' + new Date().toLocaleTimeString('en-GB', { hour12: false });
+}
+
+/* ---------- IndexedDB (db `mg-offline-first-review` v1; store `rulings` [keyPath id], as the other v2 docs) ---------- */
+function openDB() {
+  return new Promise(function (resolve) {
+    if (typeof indexedDB === 'undefined') { resolve(null); return; }
+    var req;
+    try { req = indexedDB.open(DB_NAME, DB_VERSION); }
+    catch (e) { resolve(null); return; } // e.g. private mode throw
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (!settled) { settled = true; resolve(null); } // hung open -> proceed without IDB
+    }, 2000);
+    req.onupgradeneeded = function (ev) {
+      var d = ev.target.result;
+      if (!d.objectStoreNames.contains('rulings')) d.createObjectStore('rulings', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta');
+    };
+    req.onsuccess = function () {
+      if (settled) return;
+      settled = true; clearTimeout(timer); resolve(req.result);
+    };
+    req.onerror = function () {
+      if (settled) return;
+      settled = true; clearTimeout(timer); resolve(null);
+    };
+    req.onblocked = function () {
+      if (settled) return;
+      settled = true; clearTimeout(timer); resolve(null);
+    };
+  });
+}
+
+function idbLoad() {
+  return new Promise(function (resolve) {
+    if (!db) { resolve(null); return; }
+    var tx;
+    try { tx = db.transaction(['rulings'], 'readonly'); }
+    catch (e) { resolve(null); return; }
+    var store = tx.objectStore('rulings');
+    var out = {};
+    var pending = PLAN_IDS.length;
+    PLAN_IDS.forEach(function (id) {
+      var gr = store.get(id);
+      gr.onsuccess = function () { out[id] = gr.result || null; pending--; if (pending === 0) resolve({ ok: true, recs: out }); };
+      gr.onerror = function () { out[id] = null; pending--; if (pending === 0) resolve({ ok: true, recs: out }); };
+    });
+  });
+}
+
+function scheduleSave() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, AUTOSAVE_MS);
+}
+
+function flushSave() {
+  saveTimer = null;
+  if (!db) return; // autosave unavailable: warning already visible; Export still works
+  if (!dirty) return;
+  dirty = false;
+  var tx;
+  try { tx = db.transaction(['rulings'], 'readwrite'); }
+  catch (e) { setToolStatus('Autosave unavailable — Export is the durable handoff.', 'warn'); return; }
+  var store = tx.objectStore('rulings');
+  PLANS.forEach(function (p) {
+    var s = state[p.id];
+    store.put({ id: p.id, selectedOption: s.selectedOption, comment: s.comment, decidedAt: s.decidedAt });
+  });
+  var s4 = state['PL-4'];
+  /* Same shape as the export item (no separate skipped flag — the
+     empty-array + decidedAt convention reconstructs it on load). */
+  store.put({
+    id: 'PL-4',
+    selectedOptions: s4.selectedOptions.slice(),
+    comment: s4.comment,
+    decidedAt: s4.decidedAt
+  });
+  tx.oncomplete = function () { markSaved(); };
+  tx.onerror = function () { setToolStatus('Autosave write failed this cycle — Export still works.', 'warn'); };
+  tx.onabort = function () { setToolStatus('Autosave aborted — Export still works.', 'warn'); };
+}
+
+/* ---------- mutations ---------- */
+function setSelection(planId, i) {
+  var plan = planById(planId);
+  if (!plan || !validOptionIndex(plan, i)) return;
+  state[planId].selectedOption = i;
+  state[planId].decidedAt = new Date().toISOString();
+  dirty = true;
+  scheduleSave();          // autosave fires on selection
+  renderPlan(planById(planId));
+  renderProgress();
+}
+
+function clearPlan(planId) {
+  if (!planById(planId)) return;
+  if (state[planId].selectedOption === null) return;
+  state[planId].selectedOption = null;
+  state[planId].decidedAt = null;
+  dirty = true;
+  scheduleSave();
+  renderPlan(planById(planId));
+  renderProgress();
+}
+
+function setComment(itemId, text) {
+  if (PLAN_IDS.indexOf(itemId) < 0) return;
+  state[itemId].comment = text;
+  dirty = true;
+  scheduleSave();          // autosave fires on comment too
+}
+
+function toggleSweep(itemId, on) {
+  if (!sweepItemById(itemId)) return;
+  var s = state['PL-4'];
+  var i = s.selectedOptions.indexOf(itemId);
+  if (on && i < 0) {
+    s.selectedOptions.push(itemId);
+    s.skipped = false;
+    s.decidedAt = new Date().toISOString();
+  } else if (!on && i >= 0) {
+    s.selectedOptions.splice(i, 1);
+    if (s.selectedOptions.length === 0 && !s.skipped) s.decidedAt = null;
+  }
+  dirty = true;
+  scheduleSave();
+  renderSweep();
+  renderProgress();
+}
+
+function skipSweep() {
+  var s = state['PL-4'];
+  s.selectedOptions = [];
+  s.skipped = true;
+  s.decidedAt = new Date().toISOString();
+  dirty = true;
+  scheduleSave();
+  renderSweep();
+  renderProgress();
+}
+
+function clearSweep() {
+  var s = state['PL-4'];
+  if (s.selectedOptions.length === 0 && !s.skipped) return;
+  s.selectedOptions = [];
+  s.skipped = false;
+  s.decidedAt = null;
+  dirty = true;
+  scheduleSave();
+  renderSweep();
+  renderProgress();
+}
+
+function sweepItemById(id) {
+  for (var i = 0; i < SWEEP.items.length; i++) if (SWEEP.items[i].id === id) return SWEEP.items[i];
+  return null;
+}
+
+/* ---------- rendering ---------- */
+function buildOptionCard(p, i) {
+  var o = p.options[i];
+  var card = document.createElement('article');
+  card.className = 'defcard optcard';
+  card.id = p.id + '-card-' + i;
+
+  var h3 = document.createElement('h3');
+  h3.className = 'opthead';
+  var lbl = document.createElement('label');
+  lbl.className = 'opttitle';
+  lbl.setAttribute('for', p.id + '-opt-' + i);
+  var r = document.createElement('input');
+  r.type = 'radio';
+  r.name = p.id;                 // radio groups pl-1..pl-3: selecting one deselects the others
+  r.id = p.id + '-opt-' + i;
+  r.value = String(i);
+  lbl.appendChild(r);
+  var num = document.createElement('span');
+  num.className = 'optnum';
+  num.textContent = 'Option ' + (i + 1);
+  lbl.appendChild(num);
+  lbl.appendChild(document.createTextNode(o.title));
+  if (o.recommended) {
+    var reco = document.createElement('span');
+    reco.className = 'pchip p-reco';
+    reco.textContent = '(Recommended)';
+    lbl.appendChild(reco);
+  }
+  h3.appendChild(lbl);
+  var clear = document.createElement('button');
+  clear.type = 'button';
+  clear.className = 'clearlink';
+  clear.textContent = 'clear selection';
+  clear.setAttribute('aria-label', 'Clear the selection of ' + p.id + ' option ' + (i + 1));
+  h3.appendChild(clear);
+  card.appendChild(h3);
+
+  var para = document.createElement('p');
+  para.className = 'optpara';
+  para.appendChild(fmt(o.detail));
+  card.appendChild(para);
+
+  r.addEventListener('change', function () { if (r.checked) setSelection(p.id, i); });
+  clear.addEventListener('click', function () { clearPlan(p.id); });
+  return card;
+}
+
+function buildOptions(p) {
+  var host = document.getElementById('opts-' + p.id);
+  var loading = document.getElementById('opts-' + p.id + '-loading');
+  if (loading) loading.remove();
+  p.options.forEach(function (o, i) { host.appendChild(buildOptionCard(p, i)); });
+}
+
+function buildSweepRow(it) {
+  var row = document.createElement('div');
+  row.className = 'sweeprow';
+  row.id = 'pl-4-row-' + it.id;
+
+  var lbl = document.createElement('label');
+  lbl.className = 'rowmain';
+  var box = document.createElement('input');
+  box.type = 'checkbox';
+  box.id = 'pl-4-item-' + it.id;   // checkboxes pl-4-item-<id>
+  box.value = it.id;
+  lbl.appendChild(box);
+  var idc = document.createElement('span');
+  idc.className = 'pchip';
+  idc.textContent = it.id;
+  lbl.appendChild(idc);
+  var txt = document.createElement('span');
+  txt.className = 'rowtext';
+  txt.appendChild(fmt(it.title));
+  lbl.appendChild(txt);
+  row.appendChild(lbl);
+
+  var meta = document.createElement('span');
+  meta.className = 'rowmeta';
+  meta.appendChild(fmt('`' + it.repo + '`'));
+  meta.appendChild(document.createTextNode(' · ' + it.eff + (it.note ? ' · ' + it.note : '')));
+  row.appendChild(meta);
+
+  if (it.rec) {
+    var rec = document.createElement('span');
+    rec.className = 'pchip p-reco';
+    rec.textContent = '(rec)';
+    row.appendChild(rec);
+  }
+
+  box.addEventListener('change', function () { toggleSweep(it.id, box.checked); });
+  return row;
+}
+
+function buildSweepRows() {
+  var host = document.getElementById('sweeplist');
+  var loading = document.getElementById('sweeplist-loading');
+  if (loading) loading.remove();
+  SWEEP.items.forEach(function (it) { host.appendChild(buildSweepRow(it)); });
+}
+
+function renderPlan(p) {
+  p.options.forEach(function (o, i) {
+    var r = document.getElementById(p.id + '-opt-' + i);
+    var card = document.getElementById(p.id + '-card-' + i);
+    var sel = (state[p.id].selectedOption === i);
+    if (r) r.checked = sel;
+    if (card) card.classList.toggle('sel', sel);
+  });
+  var chip = document.getElementById('chip-' + p.id);
+  var so = state[p.id].selectedOption;
+  if (so === null) {
+    chip.textContent = 'Undecided';
+    chip.className = 'chip';
+  } else {
+    chip.textContent = 'Option ' + (so + 1) + ' selected' + maybeTime(state[p.id].decidedAt);
+    chip.className = 'chip chip-accept';
+  }
+}
+
+function renderSweep() {
+  var s = state['PL-4'];
+  SWEEP.items.forEach(function (it) {
+    var box = document.getElementById('pl-4-item-' + it.id);
+    var row = document.getElementById('pl-4-row-' + it.id);
+    var on = (s.selectedOptions.indexOf(it.id) >= 0);
+    if (box) box.checked = on;
+    if (row) row.classList.toggle('sel', on);
+  });
+  var chip = document.getElementById('chip-PL-4');
+  if (s.selectedOptions.length > 0) {
+    chip.textContent = s.selectedOptions.length + ' selected' + maybeTime(s.decidedAt);
+    chip.className = 'chip chip-accept';
+  } else if (s.skipped) {
+    chip.textContent = 'sweep skipped — none selected' + maybeTime(s.decidedAt);
+    chip.className = 'chip chip-accept';
+  } else {
+    chip.textContent = 'Undecided';
+    chip.className = 'chip';
+  }
+}
+
+function planDecided(id) {
+  if (id === 'PL-4') {
+    var s = state['PL-4'];
+    return (s.selectedOptions.length > 0) || s.skipped;
+  }
+  return state[id].selectedOption !== null;
+}
+
+function renderProgress() {
+  var n = 0;
+  PLAN_IDS.forEach(function (id) { if (planDecided(id)) n++; });
+  document.getElementById('prog').textContent = n + '/4 plans decided';
+}
+
+function renderAll() {
+  PLANS.forEach(function (p) { renderPlan(p); });
+  renderSweep();
+  PLAN_IDS.forEach(function (id) {
+    var ta = document.getElementById('comment-' + id);
+    ta.value = state[id].comment;
+  });
+  renderProgress();
+}
+
+/* ---------- export / import / reset ---------- */
+function buildExport() {
+  /* Pinned v2 shape:
+     {"doc":"phase0-plans-review","version":2,"generatedAt":"…",
+      "items":[
+        {"id":"PL-1","selectedOption":0-3|null,"optionTitle":"…","comment":"…","decidedAt":"…"},
+        {"id":"PL-2",…},{"id":"PL-3",…},
+        {"id":"PL-4","selectedOptions":["OF-31",…]|[],"comment":"…","decidedAt":"…"}
+      ],
+      "docComment":""}
+     selectedOption = 0-based index into that plan's options, or null.
+     PL-4 decidedAt + empty selectedOptions = the skip-sweep submission. */
+  var items = PLANS.map(function (p) {
+    var s = state[p.id];
+    return {
+      id: p.id,
+      selectedOption: s.selectedOption,
+      optionTitle: (s.selectedOption === null) ? null : p.options[s.selectedOption].title,
+      comment: s.comment,
+      decidedAt: s.decidedAt
+    };
+  });
+  var s4 = state['PL-4'];
+  items.push({
+    id: 'PL-4',
+    selectedOptions: s4.selectedOptions.slice(),
+    comment: s4.comment,
+    decidedAt: s4.decidedAt
+  });
+  return {
+    doc: DOC_ID,
+    version: 2,
+    generatedAt: new Date().toISOString(),
+    items: items,
+    docComment: ''
+  };
+}
+
+function exportAnnotations() {
+  var data = buildExport();
+  var now = new Date();
+  var fname = 'phase0-plans-annotations-' +
+    now.getFullYear() + '-' +
+    String(now.getMonth() + 1).padStart(2, '0') + '-' +
+    String(now.getDate()).padStart(2, '0') + '.json';
+  var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = fname;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  var parts = [];
+  PLANS.forEach(function (p) {
+    var so = state[p.id].selectedOption;
+    parts.push(p.id + ': ' + (so === null ? 'undecided' : 'option ' + (so + 1)));
+  });
+  var s4 = state['PL-4'];
+  var s4txt = (s4.selectedOptions.length > 0)
+    ? s4.selectedOptions.length + ' item' + (s4.selectedOptions.length === 1 ? '' : 's')
+    : (s4.skipped ? 'skipped' : 'undecided');
+  parts.push('PL-4: ' + s4txt);
+  var decided = PLAN_IDS.filter(planDecided).length;
+  setToolStatus('Exported ' + fname + ' — ' + decided + '/4 decided (' + parts.join(' · ') + '). Hand this JSON back to the session.', 'ok');
+}
+
+/* ---------- import: v2 of THIS doc only ---------- */
+function mergePlanItem(it) {
+  var plan = planById(it.id);
+  if (!plan) return false;
+  var s = state[it.id];
+  s.selectedOption = validOptionIndex(plan, it.selectedOption) ? it.selectedOption : null; // range check 0..len-1
+  s.decidedAt = (typeof it.decidedAt === 'string') ? it.decidedAt : null;
+  s.comment = (typeof it.comment === 'string') ? it.comment : '';
+  return true;
+}
+
+function mergeSweepItem(it) {
+  var s = state['PL-4'];
+  var arr = Array.isArray(it.selectedOptions) ? it.selectedOptions : [];
+  var sel = [];
+  arr.forEach(function (x) {                    // keep only known sweep ids, file order, deduped
+    if (typeof x === 'string' && sweepItemById(x) && sel.indexOf(x) < 0) sel.push(x);
+  });
+  s.selectedOptions = sel;
+  s.decidedAt = (typeof it.decidedAt === 'string') ? it.decidedAt : null;
+  s.comment = (typeof it.comment === 'string') ? it.comment : '';
+  s.skipped = (sel.length === 0 && s.decidedAt !== null); // the skip-sweep convention
+  return true;
+}
+
+function importV2(data) {
+  /* v2 of THIS doc: merge the PL-1..PL-4 items individually; tolerate
+     missing fields; range-check every selection; ignore foreign ids. */
+  var items = Array.isArray(data.items) ? data.items : [];
+  var merged = 0;
+  items.forEach(function (it) {
+    if (!it || typeof it.id !== 'string') return;
+    if (it.id === 'PL-4') { if (mergeSweepItem(it)) merged++; return; }
+    if (planById(it.id)) { if (mergePlanItem(it)) merged++; }
+  });
+  if (merged === 0) {
+    setToolStatus('Import merged nothing: the file carries no PL-1..PL-4 items.', 'warn');
+    return;
+  }
+  dirty = true;
+  scheduleSave();
+  renderAll();
+  var decided = PLAN_IDS.filter(planDecided).length;
+  var msg = 'Imported ' + merged + ' of 4 items — ' + decided + '/4 plans decided, notes in place — merged into state and autosave.';
+  if (!idbOK) msg += ' Autosave is OFF — export now to keep this.';
+  setToolStatus(msg, 'ok');
+}
+
+function importAnnotations(file) {
+  var reader = new FileReader();
+  reader.onerror = function () { setToolStatus('Import failed: could not read the file.', 'err'); };
+  reader.onload = function () {
+    var data;
+    try { data = JSON.parse(String(reader.result)); }
+    catch (e) { setToolStatus('Import refused: the file is not valid JSON.', 'err'); return; }
+    if (!data || typeof data !== 'object' || typeof data.doc !== 'string') {
+      setToolStatus('Import refused: wrong document (expected doc "phase0-plans-review"; no doc field found). Nothing was merged.', 'err');
+      return;
+    }
+    if (data.doc !== DOC_ID) {
+      setToolStatus('Import refused: wrong document (expected doc "phase0-plans-review", got "' + data.doc + '"). Nothing was merged.', 'err');
+      return;
+    }
+    if (Number(data.version) !== 2) {
+      setToolStatus('Import refused: unsupported export version (expected v2 of "phase0-plans-review", got version ' + JSON.stringify(data.version) + '). Nothing was merged.', 'err');
+      return;
+    }
+    importV2(data);
+  };
+  reader.readAsText(file);
+}
+
+function resetAll() {
+  var ok = window.confirm(
+    'Reset erases all four plans — the PL-1..PL-3 selections, the PL-4 sweep opt-ins and its skip flag, and every additional note — ' +
+    'both on this page and in this browser’s saved state (IndexedDB). Export first if you want a copy. Continue?'
+  );
+  if (!ok) return;
+  PLANS.forEach(function (p) {
+    state[p.id].selectedOption = null;
+    state[p.id].comment = '';
+    state[p.id].decidedAt = null;
+  });
+  state['PL-4'].selectedOptions = [];
+  state['PL-4'].skipped = false;
+  state['PL-4'].comment = '';
+  state['PL-4'].decidedAt = null;
+  dirty = true;
+  scheduleSave();
+  renderAll();
+  setToolStatus('Reset done — all four plans cleared.', 'ok');
+}
+
+/* ---------- IndexedDB failure path ---------- */
+function showIdbWarning() {
+  var w = document.getElementById('idbwarn');
+  if (w) w.hidden = false;
+  setToolStatus('Autosave unavailable — your selections will NOT survive a reload. Export works and is the durable handoff.', 'warn');
+}
+
+/* ---------- print: expand textareas + open details ---------- */
+function expandTextareas() {
+  Array.prototype.forEach.call(document.querySelectorAll('textarea'), function (t) {
+    t.style.height = 'auto';
+    t.style.height = (t.scrollHeight + 2) + 'px';
+    t.style.overflow = 'hidden';
+    t.style.resize = 'none';
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('details'), function (d) {
+    d.open = true;
+  });
+}
+function collapseTextareas() {
+  Array.prototype.forEach.call(document.querySelectorAll('textarea'), function (t) {
+    t.style.height = ''; t.style.overflow = ''; t.style.resize = '';
+  });
+}
+
+/* ---------- wiring + boot ---------- */
+function wireAll() {
+  document.getElementById('btn-export').addEventListener('click', exportAnnotations);
+  document.getElementById('btn-import').addEventListener('click', function () {
+    document.getElementById('file-import').click();
+  });
+  document.getElementById('file-import').addEventListener('change', function (ev) {
+    var f = ev.target.files && ev.target.files[0];
+    if (f) importAnnotations(f);
+    ev.target.value = ''; // allow re-importing the same file
+  });
+  document.getElementById('btn-reset').addEventListener('click', resetAll);
+  document.getElementById('sweep-skip').addEventListener('click', skipSweep);
+  document.getElementById('sweep-clearall').addEventListener('click', clearSweep);
+  PLAN_IDS.forEach(function (id) {
+    var ta = document.getElementById('comment-' + id);
+    ta.addEventListener('input', function () { setComment(id, ta.value); });
+  });
+  window.addEventListener('beforeprint', expandTextareas);
+  window.addEventListener('afterprint', collapseTextareas);
+}
+
+function applyLoaded(recs) {
+  /* Same db/store as the other v2 docs: records keyed PL-1..PL-4 (the
+     OF-01 record from the earlier doc is a different key and is never
+     read). Stale/malformed fields fall back to undecided/empty — never
+     to a guessed selection. */
+  PLANS.forEach(function (p) {
+    var rec = recs ? recs[p.id] : null;
+    if (!rec) return;
+    var s = state[p.id];
+    s.selectedOption = validOptionIndex(p, rec.selectedOption) ? rec.selectedOption : null;
+    s.comment = (typeof rec.comment === 'string') ? rec.comment : '';
+    s.decidedAt = (typeof rec.decidedAt === 'string') ? rec.decidedAt : null;
+  });
+  var r4 = recs ? recs['PL-4'] : null;
+  if (r4) {
+    var s4 = state['PL-4'];
+    var arr = Array.isArray(r4.selectedOptions) ? r4.selectedOptions : [];
+    var sel = [];
+    arr.forEach(function (x) {
+      if (typeof x === 'string' && sweepItemById(x) && sel.indexOf(x) < 0) sel.push(x);
+    });
+    s4.selectedOptions = sel;
+    s4.comment = (typeof r4.comment === 'string') ? r4.comment : '';
+    s4.decidedAt = (typeof r4.decidedAt === 'string') ? r4.decidedAt : null;
+    s4.skipped = (sel.length === 0 && s4.decidedAt !== null);
+  }
+}
+
+async function init() {
+  db = await openDB();
+  var loaded = null;
+  if (db) loaded = await idbLoad();
+  if (!db || !loaded) {
+    idbOK = false;
+    showIdbWarning();   // private mode / blocked / hung open: visible warning; Export still works
+  } else {
+    idbOK = true;
+    if (loaded.recs) applyLoaded(loaded.recs); // full load BEFORE first paint of state
+  }
+  PLANS.forEach(function (p) { buildOptions(p); });
+  buildSweepRows();
+  wireAll();
+  renderAll();
+}
+
+init().catch(function (err) {
+  setToolStatus('Init failed: ' + (err && err.message ? err.message : err) + ' — the read-only sections above still render; Export is unavailable.', 'err');
+});
+</script>
+</body>
+</html>
