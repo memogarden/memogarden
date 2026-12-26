@@ -10,7 +10,7 @@ S = one focused session slice · M = 2–3 slices or cross-repo (app + api/schem
 
 | Roadmap item | Ask | State 2026-12-26 |
 |---|---|---|
-| 1. ZCode: session spawning | spawn sessions (≠ fork); cross-project? control marker? | **LANDED** — zcode 4.2.0 ships CreateSession / ListSessions / SendToSession, live for agent sessions and the UI; cross-project spawn = yes (project param); spawned sessions are independent peers — discovery via the session list, and the spawn call itself is the handoff marker. DROPPED from the queue. |
+| 1. ZCode: session spawning | spawn sessions (≠ fork); cross-project? control marker? | **LANDED** — a ZCode product feature, present in the source since at least 4.0.0 and live on the installed 4.2.0: CreateSession / ListSessions / SendToSession for agent sessions and the UI; cross-project spawn = yes (project param); spawned sessions are independent peers — discovery via the session list, and the spawn call itself is the handoff marker. DROPPED from the queue. |
 | 2. tada: task-and-event timeline | evolve into one | **LANDED (v1 core view)** — TimelineView renders tasks and events as one stream (recon-tada §4). |
 | 3. tada: Event reviews | project-thread reviews | **PARTIAL** — v1 day-review exists (core `op: review`, event reconciliation, zero project awareness); project-thread review NOT STARTED → a design point inside the Projects slices. |
 | 4. tada: Projects | entity / threads / tab / dormant / close | **NOT STARTED both sides** — no Project entity in memogarden (entity types have none), single-string `follows_from`, zero Projects code in tada, no Projects branch (HEAD 8288510 is a defer-reject fix; recon-tada §2/§5). |
