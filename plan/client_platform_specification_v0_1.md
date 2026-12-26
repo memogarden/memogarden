@@ -23,6 +23,32 @@ identity — INV-1/INV-2/INV-7 the enrollment path honors), RFC-005 (API design
 §9.2 binding), RFC-012 (provider accounts — provider-node enrollment binds
 through it, unchanged).
 
+> **Amendment (2026-12-26, offline-first stance).** The ratified
+> offline-first stance (`notes/offline-first-stance.md`, operator
+> 2026-12-23) layers this spec:
+>
+> 1. **§9.1** — "future offline-first mitigation out of scope here" is
+>    SUPERSEDED: the stance is ratified platform law. This spec's local
+>    store + drain + outbox lanes ARE the offline-first posture; the
+>    mode vocabulary of record (ruling R2, 2026-12-25) is offline
+>    default / online enhancement / degraded = local server unreachable.
+> 2. **§11.3 (Host allowlist)** — the allowlist is LAN-blind today
+>    (`127.0.0.1`, `localhost`, `*.memogarden.localhost` only; fails
+>    closed on LAN-IP hosts — OF-22): the ruled three-tier naming adds
+>    the LAN tier (`memogarden.local` via mDNS, `memogarden.internal`
+>    as the static fallback, `memogarden.net` remote). Exact allowlist
+>    entries = open question for the offline-first planning session.
+> 3. **§8.2 / §9 (discovery, advertisement, transport)** — the threads
+>    opened 2026-12-26 layer on: mDNS TXT gains identity advertisement
+>    (the server-identity handshake thread: apps verify the enrolled
+>    instance identity before connecting — §8.1's `instance_id`
+>    fail-closed pinning is the anchor), and the naming/TLS thread
+>    evolves §9.4 (TOFU vs an enrollment-distributed internal CA;
+>    `provisional(2026-12-26):` agent recommendation, planning session
+>    to rule). ⚠ LAN-tier service workers require a secure context, so
+>    LAN webapps need proxy-terminating TLS or a native/API-only tier —
+>    this shapes the proxy.
+
 ---
 
 ## 1. Purpose, scope, and relationship to ratified RFCs

@@ -28,6 +28,20 @@ MemoGarden is a personal information management system designed as a data substr
 - **Zero private state for agents**: Transparency through shared tool access
 - **Local-first architecture**: Strong privacy defaults, personal-scale deployment
 
+> **Amendment (2026-12-26, offline-first stance).** Offline-first is a
+> platform constraint (ratified operator stance 2026-12-23; see AGENTS.md
+> principle #6 and `notes/offline-first-stance.md`): every feature and
+> every app must keep working without internet; offline changes queue
+> locally and sync later; the server itself survives network loss
+> (loopback fallback posture; sole exception: apps that are pure proxies
+> for live online services). Mode vocabulary of record (ruling R2,
+> 2026-12-25): **offline** is the default stance (full functionality,
+> loopback/LAN-served, no internet assumed); **online** is an
+> enhancement (multi-device sync, tunnel reachability); **degraded**
+> means even the local server is unreachable — temporary operation only.
+> This extends "Local-first architecture" above from a privacy default
+> to an availability constraint.
+
 ---
 
 ## Architecture Overview

@@ -5,6 +5,21 @@
 **Author:** MemoGarden Project  
 **Created:** 2026-02-02
 
+> **Amendment (2026-12-26, offline-first stance).** Two layers
+> (`notes/offline-first-stance.md`; rulings of record 2026-12-26):
+>
+> 1. **§3.1 (systemd integration)** — same unit rule as RFC-004 §6:
+>    `network-online.target` is boot ordering only; the daemon MUST run
+>    (loopback-served) with no network; online binds return only on a
+>    stable connection (the OF-01/P0 crash-loop class).
+> 2. **§3.2 (health checks)** — the connectivity-mode axis joins the
+>    health surface per ruling R2: `online` / `offline` / `degraded`
+>    (= even the local server is unreachable; temporary operation
+>    only), orthogonal to the existing `healthy`/`degraded`/`unhealthy`
+>    data-health axis. §7's operating modes remain the data-health
+>    vocabulary and are NOT renamed — the word collision is resolved by
+>    axis, not redefinition. Field shape lands with worklist item W4.
+
 ## Abstract
 
 This RFC specifies MemoGarden's runtime behavior, process lifecycle, installation procedures, and operational characteristics. It complements RFC-004 (which defines static structure and file locations) by detailing how MemoGarden processes start, run, signal readiness, handle failures, and shut down across different deployment contexts.

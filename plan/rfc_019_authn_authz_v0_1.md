@@ -6,6 +6,35 @@
 **Date:** 2026-12-13
 **Related:** RFC-010 (Agent Identity & Attribution), RFC-011 (Scopes, Grants & Access), RFC-015 (Operator Console & CLI), RFC-018 (App Enrollment — amended: consent surface split by mode; R6 break-glass recast; principles preserved, §6.0/§14), IdP spec (`plan/identity_provider_specification_v0_1.md`), Client-platform architecture + implementation proposal (successor work; not an RFC — referenced from §12)
 
+> **Amendment (2026-12-26, offline-first stance).** The ratified
+> offline-first stance (`notes/offline-first-stance.md`, operator
+> 2026-12-23) is platform law and layers this RFC:
+>
+> 1. **§0 decision 3 / §1.3 (outage posture)** — "offline-first
+>    mitigation is future work, not a v1 requirement" is SUPERSEDED:
+>    the stance is ratified and the mitigation is the OF worklist
+>    (`notes/offline-first-review/00-synthesis.md`; P0 = OF-01 bind
+>    crash-loop class, ruled 2026-12-26 as the structural split: the
+>    core binds loopback only, permanently; a separate LAN proxy binds
+>    the wildcard; foreign-LAN gate = static home-subnet firewall
+>    rule). §1.3's JWT-for-remote rule stands — remote access remains
+>    the online-enhancement plane; offline (the default stance) is
+>    loopback/LAN.
+> 2. **§10 (LAN/offline)** — three design threads opened 2026-12-26
+>    (rulings of record) evolve this section: the server-identity
+>    handshake (mDNS TXT identity advertisement + enrollment-pinned
+>    instance identity — the client-platform spec's §8.1/§8.2
+>    `instance_id` pinning is the anchor), the multi-backend LAN front
+>    door (the proxy generalizes beyond the core), and the three-tier
+>    naming + TLS scheme (`memogarden.localhost` / `memogarden.local`
+>    + `.internal` / `memogarden.net`; LAN-tier TLS via an
+>    enrollment-distributed internal CA — `provisional(2026-12-26):`
+>    agent recommendation, planning session to rule). §10.2's TOFU
+>    posture reads subject to that thread.
+> 3. **§10.5 / §12.2 (loopback-bound)** — the bind topology gains the
+>    ruled proxy split (item 1): the core process stays loopback-only;
+>    wildcard binds belong to the separate LAN proxy.
+
 ---
 
 ## 0. Summary decision table

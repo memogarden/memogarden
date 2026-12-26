@@ -6,6 +6,23 @@
 **Created:** 2026-01-30  
 **Updated:** 2026-02-02
 
+> **Amendment (2026-12-26, offline-first stance).** The ratified
+> offline-first stance (`notes/offline-first-stance.md`; server
+> directive from the sysinfo incident 2026-12-23) layers this RFC:
+>
+> 1. **§6 (systemd unit templates)** — `After=`/`Wants=`
+>    `network-online.target` express boot-time ordering only: the
+>    service MUST start and serve loopback with no network at all (the
+>    travel crash-loop class, OF-01/P0). The online posture returns
+>    only on a stable connection; degraded/offline periods queue work
+>    locally (provider timers, drains) and catch up opportunistically.
+> 2. **§5.1 config + container image (`MEMOGARDEN_BIND_ADDRESS`)** —
+>    the bind surface is re-anchored by the ruled structural split
+>    (2026-12-26): the core binds loopback only; non-loopback binds
+>    belong to the separate LAN proxy; direct `0.0.0.0` binds by the
+>    core process are superseded (including the Docker image ENV
+>    default).
+
 ## Abstract
 
 This RFC specifies the package structure for MemoGarden's codebase and how development artifacts map to deployed systems. MemoGarden uses explicit command verbs (`serve`, `run`, `deploy`) to determine configuration sources and file locations, with operator-declared resource profiles controlling runtime behavior.
