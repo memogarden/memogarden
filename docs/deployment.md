@@ -17,7 +17,8 @@ This guide covers deploying MemoGarden on Raspberry Pi (RPi) and other platforms
 5. [Deployment Verbs](#deployment-verbs)
 6. [Environment Variables](#environment-variables)
 7. [Running the Service](#running-the-service)
-8. [Troubleshooting](#troubleshooting)
+8. [Offline Webapps — the Pre-Trip Load-Once Ritual](#offline-webapps--the-pre-trip-load-once-ritual)
+9. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -370,6 +371,46 @@ systemctl --user status memogarden
 # From the repository root
 ./scripts/run.sh
 ```
+
+---
+
+## Offline Webapps — the Pre-Trip Load-Once Ritual
+
+MemoGarden's webapps (tada, billy, readly, artilab, missy — the platform
+surfaces under `/apps/<slug>/`) work offline only after their **service
+worker is installed** in that browser on that device. Until then there is
+no cached shell: an offline visit is a dead-end (the platform serves
+`entry.webapp` verbatim and the network error surfaces as a bare 503/failure —
+this is a physical property of SW shells, not a bug; all five apps share it).
+
+### The ritual (load ONCE before any trip where the phone will rely on offline MemoGarden)
+
+**Before leaving**, on the device(s) you'll travel with:
+
+1. On the network you'll travel with (or any online network — install needs
+   one online visit): open each webapp you'll use, once, at the URL you'll
+   actually travel with (`https://mg.ngjunsiang.me/apps/<slug>/`). The visit
+   installs the service worker and caches that origin's shell.
+2. **Repeat once per ORIGIN, not per app**: SW caches are per-origin. If
+   you'll use the LAN hostname offline (e.g. `http://<lan-ip>:7400/apps/…`
+   or any LAN-internal origin), open each app once on THAT origin too — the
+   tunnel origin's cache does not carry over. The travel-audit lesson: a
+   device with all five apps cached on `mg.ngjunsiang.me` still 503s on the
+   LAN origin.
+
+That's the whole ritual: one online visit per app per origin per device
+installs the worker; everything after that (offline reads, queued writes)
+works from the cache. Cold deep links (e.g. `/apps/artilab/a/<uuid>` on a
+fresh profile) 404 until the worker is installed — visiting the app root
+once is the fix.
+
+**Candidate standing protocol**: this ritual is filed as a provisional
+protocol candidate in `~/sysinfo/PROTOCOLS.md` (unratified); if the operator
+ratifies it, this section and PROTOCOLS should stay in sync.
+
+Source: `notes/travel-offline-audit/webapps.md` (trip risks #1 — the
+"serverless AND cacheless" physical reality) and the offline-first review
+(OF-15).
 
 ---
 
