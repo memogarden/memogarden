@@ -3,7 +3,9 @@
 Provenance: source = interpreted retreat artifact "social-layer" (`core_be8f2e4d`,
 Personal scope; pages 18–19; verbatim chain `core_5b7f5194` → retreat-2026-12).
 Source text: `~/ngjunsiang/retreat-scan-20261223/work/artifacts/social-layer.md`.
-This memo is this thread's triage — proposals, not rulings; operator lookover pending.
+This memo is this thread's triage. Status 2026-12-27: **reviewed by operator —
+parked** ("archiving this idea for now"); no design spikes scheduled. Ingested
+into memogarden as a Personal-scope artifact for future search.
 
 ## Reading the sheet
 
