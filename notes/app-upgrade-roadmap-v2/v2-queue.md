@@ -1,3 +1,6 @@
+<!-- SYNC RULE (operator directive 2026-12-26): the operator READS the HTML twin
+(v2-queue.html). Every change to this file must land together with its HTML
+counterpart in ONE commit — never update one without the other. -->
 # App-upgrade roadmap → v2 queue (THREAD 3, 2026-12-26)
 
 Source: retreat page-11 roadmap = Artifact core_d468c254 (scan file copy committed in the retreat-scan repo at 831d7aa). Method: every roadmap item was checked against the shipped state on 2026-12-26; the recon reports `recon-{readly,formit,terrarium,tada}.md` live in this directory. Design companion: Projects schema design = Artifact core_b0a7d939, section "memogarden-projects".
