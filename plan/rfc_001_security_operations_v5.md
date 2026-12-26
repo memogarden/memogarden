@@ -427,6 +427,17 @@ If encryption enabled:
 
 ## 7. Network Security
 
+> **Amendment (2026-12-26, offline-first stance).** The bind postures
+> below predate the ruled structural split (OF-01, rulings 2026-12-26):
+> the core server binds **loopback only, permanently**; LAN exposure is
+> a separate wildcard-binding proxy in front of it; foreign-LAN access
+> gates via a static home-subnet firewall rule. §7.2's direct `0.0.0.0`
+> bind and §7.3's "LAN access configurable" describe the core binding
+> directly — superseded for the core process by the proxy split (the
+> proxy owns all non-loopback binds). §1.6's satellite profile
+> ("operates offline, reconciles when connected") is already
+> stance-aligned.
+
 *Observed posture (2026-11): public surfaces ship as localhost binds
 behind a Cloudflare tunnel + Access (readly, operator console) — the
 tunnel+Access pattern is the publication posture alongside the

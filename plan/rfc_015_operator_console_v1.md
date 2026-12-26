@@ -19,6 +19,19 @@
 > type; today's endpoints remain JWT-implemented). See
 > `plan/rfc_019_authn_authz_v0_1.md` §14.
 
+> **Amendment (2026-12-26, offline-first stance; ruling R3).** The
+> console is **live-query by design, not online-only**: live queries
+> work without internet on localhost today; LAN reachability is the
+> open OF-22 item (the platform Host allowlist fails closed on LAN-IP
+> hosts); remote (tunnel) needs internet by nature. The console work
+> item is a truthful "server unreachable" notice (not an "offline"
+> notice) and a documented live-query posture — the console gains no
+> offline replica under the stance (live-query is its design), but it
+> is never a dead end. Hosting moves
+> to `/operator` under the memogarden origin per the client-platform
+> spec §10.6 (this RFC's §4 hosting pattern and §6 decision 6 are
+> superseded there).
+
 ## 1. Problem
 
 Every operator-governed surface is JWT-only by design — identity issuance (RFC-010 INV-1), grants (RFC-011 SG-4), scope minting (D1 `scope_mint_denied`), provider scope-policy ("boundary configuration is operator-governed") — while the only human transports are raw `curl` with a hand-minted JWT and three pre-RFC-010 Flask pages (login, api-keys, agents). The CLI is structurally API-key-only (`AuthManager` hard-codes `api_key`; keys as Bearer are rejected by design), so it cannot carry the operator role at all. Grants have no UI anywhere; providers, accounts, run history, occurrence review, and the Action audit have no human surface; the admin password cannot be changed (no endpoint exists); run history has no read endpoint (`provider_runs` is internal).

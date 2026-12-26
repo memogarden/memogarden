@@ -35,6 +35,18 @@
 > the DAILY path in localhost mode only; in IdP mode it is the
 > offline-pairing + break-glass path only (RFC-019 §14).
 
+> **Amendment (2026-12-26, offline-first stance).** Under the mode
+> vocabulary of record (ruling R2: offline default / online enhancement
+> / degraded = local server unreachable), this IdP is the
+> **online-enhancement plane**: loopback and LAN operation never
+> traverse it (Core's local identity lane — offline box-console
+> pairing, stored api keys, break-glass recovery — is already the
+> design). IdP unreachability does NOT degrade localhost/LAN operation.
+> The ruled three-tier naming (thread 3, rulings 2026-12-26) also feeds
+> §9.3: the `memogarden.net` internet tier unifies with the
+> managed-subdomains/wildcard direction
+> (`notes/managed-subdomains-design-direction.md`).
+
 ## 1. Goals
 
 This document specifies MemoGarden's self-hosted OpenID Connect (OIDC) identity

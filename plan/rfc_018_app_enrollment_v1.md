@@ -27,6 +27,23 @@ review vocabulary), RFC-012 (provider accounts), memogarden-idp
 > preserved as drafted (§11's break-glass framing reads as the
 > localhost-mode path under this amendment).
 
+> **Amendment (2026-12-26, offline-first stance).** Two ruled layers
+> (`notes/offline-first-stance.md`; rulings of record 2026-12-26):
+>
+> 1. **Identity pinning (§5/§6)** — the server-identity handshake
+>    thread: apps verify MemoGarden server identity before attempting
+>    connection. Enrollment is where instance identity anchors — the
+>    minted Agent + key already pin the instance, `/-/health` advertises
+>    `instance_id`, and the client-platform spec's connection registry
+>    fails closed on `instance_id` change. Protocol design lands in the
+>    offline-first planning session.
+> 2. **§5 / R4 (instance addressing)** — the ruled three-tier naming
+>    (`memogarden.localhost` / `memogarden.local` + `.internal` /
+>    `memogarden.net`) supersedes "managed per-user hostname" as the
+>    remote-tier shape; LAN instances are addressed by the LAN tier.
+>    Enrollment itself may stay online-time (RFC-019 §6.4); reconnect
+>    is offline-capable and MUST stay so.
+
 ## 1. Summary
 
 Linking an app to a MemoGarden instance becomes an **operator-consented
