@@ -20,10 +20,14 @@ Sync design (README §6):
   supersede (mark_superseded + a ``supersedes`` SystemRelation, done in
   the create_relations hook once the runtime committed the new fact —
   the telegram correction of whatsapp's relation omission).
-- per-file yield order: facts -> gated ConversationLog upsert (only when
-  the scan minted >= 1 new fact — no entity churn on dedup-only ticks)
-  -> raw File fact -> the ``originated_from`` edge (written in the hook
-  after the File fact commits; both endpoints exist by then).
+- per-file yield order: facts -> gated ConversationLog upsert -> raw
+  File fact -> the ``originated_from`` edge (written in the hook after
+  the File fact commits; both endpoints exist by then). The upsert gate
+  fires when the scan minted >= 1 new fact (no entity churn on
+  dedup-only ticks) OR when the entity is absent while this scan
+  deduped already-committed facts — crash recovery: a tick that died
+  between its fact commits and the upsert yield left the facts in Soil
+  with no entity and no cursor advance; the rescan heals the entity.
 - tool pairing: assistant ``tool_use`` blocks pair with the following
   user line's ``tool_result`` by id. A tool_use still unpaired at window
   end may be a boundary artifact (its result not yet appended): when the
@@ -283,6 +287,7 @@ class ClaudeImporter:
         slug = None
         pending: dict[str, dict] = {}  # tool_use id -> draft
         minted = 0
+        deduped_before = counters["facts_deduped"]  # per-scan baseline
 
         for line in lines:
             if line.slug:
@@ -347,9 +352,22 @@ class ClaudeImporter:
                     yield yielded
                     minted += 1
 
-        # Gated ConversationLog upsert: only a scan that minted >= 1 new
-        # fact touches the entity (§4 — no churn on dedup-only ticks).
-        if minted:
+        # Gated ConversationLog upsert — two triggers, both cheap:
+        # (1) the scan minted >= 1 new fact (the §4 no-churn gate);
+        # (2) CRASH RECOVERY: the entity is absent while this scan
+        #     DEDUPED facts — run 1 committed the file's facts but died
+        #     before its upsert yield (the cursor never advanced), so
+        #     this rescan dedups everything (minted lands 0) and without
+        #     trigger (2) the entity would stay missing forever, its
+        #     raw-File origin edge permanently unresolved. An absent
+        #     entity with NO deduped facts (unminted-only files) still
+        #     gets none — the §4 gate stays exact.
+        # The probe runs per SCANNED file only (unchanged-skipped files
+        # never reach it), so quiet ticks stay cheap.
+        scan_deduped = counters["facts_deduped"] - deduped_before
+        entity_uuid = self._find_entity_uuid(
+            "ConversationLog", conversationlog_key(ref.session_id, ref.agent))
+        if minted or (entity_uuid is None and scan_deduped):
             yield from self._upsert_log(ref, lines, start_offset, slug,
                                         counters)
 

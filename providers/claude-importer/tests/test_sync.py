@@ -523,6 +523,14 @@ def test_unminted_only_session_still_archives(provider, drain, soil_db,
     second = drain()
     assert second.facts == []  # cursor skip; nothing churns
 
+    # a state-loss full rescan must NOT mint an entity either: no facts
+    # were ever contributed, so the crash-repair trigger (absent entity +
+    # deduped facts) stays closed (§4 gate exact)
+    provider.state_path.unlink()
+    third = drain()
+    assert third.upserts == []
+    assert third.facts == []
+
 
 def test_capped_toolcall_is_summary_fidelity(provider, drain, tmp_path):
     project = provider.projects_root / MAIN_PROJECT
@@ -567,6 +575,55 @@ def test_crash_mid_tick_keeps_cursor_and_dedup_recovers(
     assert count_live(soil_db, "File") == 1
     entry = read_state(provider)["files"][str(path)]
     assert entry["offset"] == entry["size"] == path.stat().st_size
+
+
+def test_crash_before_entity_upsert_self_heals(provider, drain, soil_db,
+                                               fake_core):
+    """Regression (live backfill failure #2): run 1 committed a
+    sidechain's FACTS but died at its entity upsert (no cursor advance).
+    Run 2 rescanned: every fact deduped -> minted=0 -> the old
+    `if minted:` gate skipped the upsert, so the child entity stayed
+    missing forever and its raw-File origin edge logged edges_unresolved.
+    The absence-triggered repair (entity missing + this scan deduped
+    facts) makes crash recovery self-healing."""
+    install_main_session(provider.projects_root)
+    install_sidechain(provider.projects_root)
+    parent_key = {"source": "claude", "session": MAIN_SESSION}
+    child_key = {"source": "claude-sidechain", "session": MAIN_SESSION,
+                 "agent": "agent-abc123def456"}
+
+    # yields: main = 7 M + 2 T + upsert + File (1..11); sidechain =
+    # 2 M + upsert + File (12..15). Crash ON yield 14 = the runtime died
+    # before the sidechain entity committed; its 2 facts and the main
+    # scan are already in Soil, the cursor never advanced.
+    with pytest.raises(RuntimeError, match="simulated crash"):
+        drain(_raise_on=14)
+    assert fake_core.uuid_for(parent_key) is not None      # main healed ok
+    assert fake_core.uuid_for(child_key) is None           # child never was
+    assert count_live(soil_db, "Message") == 9             # 7 main + 2 side
+
+    # tick 2: full rescan; every fact dedups (minted=0) but the absent
+    # child entity repairs itself, and its raw File archives + edges
+    second = drain()
+    assert [u["key"] for u in second.upserts] == [child_key]
+    assert second.upserts[0]["data"]["parent_uuid"] == \
+        fake_core.uuid_for(parent_key)
+    assert [f._type for f in second.facts] == ["File"]  # raw copy only
+    summary = provider.last_summary
+    # only the sidechain rescans: the main file's scan COMPLETED before
+    # the crash, so its cursor was saved (advance-only-on-clean is per
+    # file) and tick 2 skips it as unchanged
+    assert summary["facts_deduped"] == 2                  # the sidechain's 2 M
+    assert summary["files_unchanged"] == 1
+    assert summary["edges_written"] == 1
+    assert summary["edges_unresolved"] == 0               # the old symptom
+    edges = relations(soil_db, "originated_from")
+    assert {e["target"] for e in edges} == {
+        fake_core.uuid_for(parent_key), fake_core.uuid_for(child_key)}
+
+    # tick 3: entity present + nothing minted -> no churn (gate intact)
+    third = drain()
+    assert third.facts == [] and third.upserts == []
 
 
 def test_corrupt_state_recovers_via_rescan(provider, drain, tmp_path):
