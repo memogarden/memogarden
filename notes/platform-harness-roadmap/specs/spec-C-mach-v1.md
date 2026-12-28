@@ -1,0 +1,341 @@
+# Spec C — harness schema rail + MACH v1 (W3+W4), with the MASH/T2/T4 items
+
+**Status: DRAFT SPEC — ratified from the 2026-12-27/28 discussion (27/27
+rulings + 2026-12-28 clarifications); living document, update as items
+ship; provenance: discussion doc v2.3 + the 8-node annotated-export chain
+(artifacts a3a36b08…5cb8b94a).**
+
+| Field | Value |
+|---|---|
+| Spec id | spec-C-mach-v1 |
+| Roadmap items | W3 (harness schema rail + ontologies) + W4 (MACH v1); carries the MASH harness half of W5 (T2 prompt patch + T4 Fold anchor contract) |
+| Proposed timing | January (execution-plan slot for W3; W4 January) — MASH studio UI stays with W5 (Feb) |
+| Status | queued |
+| Pair | `spec-C-mach-v1.md` + `.html` (this pair, MD+HTML lockstep) |
+
+## Goal
+
+Make agent harnesses first-class MemoGarden citizens, in the triage's three
+steps plus the MASH items this spec carries:
+
+1. **Step 1 — harness Core schema + registration rail:** the harness
+   declares its own Core schema and registers it with MemoGarden during
+   registration (the keystone line from the notes); standalone = the
+   unregistered case.
+2. **Step 2 — ontologies:** Intel + Ops ontologies shared with Control
+   Centre v4 (one design pass, two consumers), plus the MACH-specific
+   doctrinal ontology and the orders profile.
+3. **Step 3 — MACH v1:** ActivateTeam/Debrief task lifecycle, introspection
+   first (gates CC v4 S3), SendMessage queue + SendReport persistence,
+   chief-agent model, task sequencing, lifetime rules, full-capability
+   standalone.
+4. **MASH items:** the Studio harness with the T2 prompt patch (mandatory)
+   and the T4 Fold anchor contract (PROPOSAL status).
+
+## Ruling refs
+
+- **Keystone (notes, page 10 — MACH closing lines):** "Needs to declare its
+  own Core schema; register schema with MemoGarden during registration" ·
+  "Designed as a harness that can integrate with Memogarden, or run
+  standalone." Triage step 1 reads this as first-class citizenship through
+  the platform enrollment rail, with standalone as the unregistered case.
+- **Q25 (round 2, recorded inline) — the storage-shape reversal:** an Order
+  is "Plain Message facts + an orders metadata profile (NOT a separate
+  `_type`)" — this OVERRIDES the discussion's own-_type recommendation
+  ("Own `_type` extending Message … like Email extends Note"); the reversal
+  is part of the faithful record.
+- **Operator's military-orders-format ruling (per the ratify spec):** an
+  Order is basically the agent prompt under stricter requirements — a
+  military-orders-inspired format carrying task info, resource constraints
+  and coordination measures/signals; required profile fields: task
+  reference, resource constraints, coordination measures/signals, validity.
+- **Q10:** Team = entity with membership edges to Agent entities (four live
+  Agent rows today).
+- **Q11:** SendMessage/SendReport — delivery queues when the target is
+  mid-task or offline; reports persist as substrate facts.
+- **Q12:** "Session ends when task finishes" holds strictly — task-scoped
+  team sessions; long-running listeners/watches get a DIFFERENT lifetime
+  type.
+- **Q13:** full-capability standalone — teams and orders run in memory when
+  MemoGarden is absent (no dependency on the substrate for coordination).
+- **Q14:** doctrine mirrors sysinfo by reference — sysinfo stays canonical;
+  protocols are NOT migrated into MemoGarden entities.
+- **Q8:** doctrinal norm-field shapes are NOT settled now (deferred); norm
+  ENFORCEMENT is future work via cgroups/containers (roadmap "explicitly
+  parked").
+- **Q26 (round 2, recorded inline):** different split — the operator hands
+  tasks to the chief agent through an as-yet-unplanned chat app (may end up
+  as a MACH sidebar); MASH is the agent harness used in Memogarden Studio, a
+  different app.
+- **Q27 (round 3, recorded inline):** the chief agent is PERSISTENT across
+  tasks (continuity of coordination); team sessions remain task-scoped.
+- **Q22 (round 1):** the T3+T6 recon batch was sanctioned; both recon
+  reports (2026-12-27) are this spec's evidence base for introspection data
+  sources and the MASH items.
+- **CC v4 (control-centre-v4.md §3–§4):** the Intel/Ops ontologies are the
+  SAME ontologies MACH's Control block needs — one design pass, two
+  consumers; CC S3 (live agent lane) is GATED on MACH introspection.
+- **T2 finding (recon B):** ZCode's system prompt has NO statement that the
+  user cannot read the session stream — statement 1 asserts the opposite
+  (terminal-native default) — and the existing SendMessage tool is
+  agent-to-agent, not user-directed. A MASH deployment must patch/augment
+  the prompt.
+- **T4 proposal (recon B §4.4):** the Fold anchor contract — line-span +
+  boundary snippets + verification, no fragile ids, no character offsets —
+  is a PROPOSAL feeding the Fold API design, not a decided shape.
+- **Offline-first stance (AGENTS.md core philosophy; triage §1):** the
+  schema bridge must degrade gracefully offline — standalone operation is
+  the floor, MemoGarden registration the enhancement; no dead ends.
+
+## Design
+
+### 1. Harness Core schema declaration + registration rail (step 1)
+
+**Declaration draft — the harness Core schema, field level where ruled,
+OPEN where not.** Schemas are documentation grammar; entity data is
+schemaless JSON (the recurrence.yaml lesson), so declarations are additive
+data conventions over the existing stores, not new tables.
+
+- **Agent** (entity type — exists live, 4 rows). The harness declares its
+  USE of Agent entities: per-team model + tool endowment ("unit config,
+  loadout") rides entity data as additive keys. Field shapes beyond that
+  are not ruled — proposed keys at declaration time, confirmed in the
+  design session.
+- **Team** (NEW entity type — Q10). An entity with membership edges to
+  Agent entities. Proposed fields: label, status (active/debriefed/retired
+  — proposal), plus the team's task reference. The membership edge is new
+  relation vocabulary: proposed kind `member_of` (Team→Agent), registered in
+  the relations ledger (`schemas/relations.md` maintenance rules — kinds are
+  operators, backward-looking SVO per RFC-020 Part I; the exact kind name is
+  a ledger decision, not a new mechanism).
+- **Order** (NOT a new type — Q25). Message facts (`_type="Message"`) plus
+  an **orders metadata profile**. Message facts natively carry
+  `{native_id, sender, recipient, channel, message_type, in_reply_to,
+  subject, fragments, content_type, body, sent_at, edited, quote_preview,
+  attachments}` (live shape, recon A §1.5 item 4) — threading
+  (`in_reply_to`) comes free. The orders profile is REQUIRED to carry, per
+  the operator's military-orders-format ruling:
+  1. **task reference** — the task/order the message tasks (references the
+     team's task);
+  2. **resource constraints** — models, tools, quota/budget limits;
+  3. **coordination measures/signals** — deconfliction (who may touch what,
+     when) and signals;
+  4. **validity** — the order's validity window/conditions.
+  Profile fields ride fact `metadata` (the orders profile) with data
+  remaining Message-shaped — the Q25 ruling's storage split.
+- **Doctrine** (mirror-by-reference — Q14). Doctrine records reference
+  sysinfo paths (e.g. `PROTOCOLS.md` sections) rather than migrating
+  protocol text; sysinfo stays canonical. Norm fields are deferred (Q8
+  deferred — see Open items); what the declaration reserves is the
+  reference structure (pointer + retrieval note), not norm shapes.
+- **Report** (SendReport persistence — Q11). Reports persist as substrate
+  facts. Proposed shape (design session confirms): Message-family facts
+  with a reports metadata profile — symmetric with orders — OR
+  ActionResult-flavoured facts (they already look like ActionResults:
+  status/duration/error/counts per recon A §1.5 item 3). NOT decided in
+  this spec; the Q11 ruling pins only persistence-as-facts.
+
+**Registration via the platform enrollment rail.** The notes' keystone maps
+onto the platform enrollment rail from the client-platform work (client app
++ agent mint; RFC-018 enrollment — in IdP-mode the front door is the IdP
+device flow + a JWT-gated Core `enroll-app`; client-app requests mint an
+Agent + capability-scoped api key). The harness registers its schema during
+registration: the declaration (new entity type Team, new edge kinds, fact
+profiles) rides the enrollment/manifest mechanism. **Design constraint
+(cited):** the registration rail has NO update path for derived capabilities
+(sessions.yaml deploy note, 2026-11-19, cited in recon A) — get the
+declaration right first time or plan the rail's update path explicitly as
+part of this lane.
+
+**Standalone floor (Q13 + offline-first).** Full capability without
+MemoGarden: teams and orders run in memory; registration persists them.
+When the substrate is unreachable, coordination continues and persistence
+catches up on reconnect (offline-first stance: queue locally, sync later;
+loopback fallback posture).
+
+### 2. Ontologies (step 2 — one design pass, two consumers)
+
+- **Intel ontology** (shared with CC v4; control-centre-v4.md §3): Host,
+  Server, Code repository, Reverse proxy, API, Authentication,
+  Authorization, SDK/API Client, DNS server.
+- **Ops ontology** (shared): Reports, Obstacles/Blockers, Bugs,
+  Edits/Merges, Builds/deployments, Code push, Agent team (one colour per
+  provider in CC v4's rendering).
+- **Status and deployment state are fields** on those entities; edge style —
+  solid vs dashed, dark vs light blue, ended — derives from them at render
+  time (the diagram is a projection of entity state, not a stored picture).
+  CC v4's non-goals hold: no diagram editor, no topology auto-discovery, no
+  S1 probes, SDK stays a node type.
+- **Doctrinal ontology** (MACH-specific): coordination measures =
+  deconfliction (who may touch what, when); consumption norms = token/cost
+  budgets per team and provider; triggers = auto-activation conditions (a
+  team activates without being told); allocations = resource assignment
+  (models, tools, quota). **Norm-field shapes are OPEN (Q8 deferred)** —
+  the December/January ontology pass declares the ontology's STRUCTURE and
+  the orders profile; consumption-norm fields settle when the operator
+  returns to norms. Enforcement mechanics (cgroups/containers) stay parked.
+
+### 3. MACH v1 (step 3)
+
+Feature order per triage step 3: **introspection first**, then **SendMessage
+with message queue + SendReport**, then unit config/loadout.
+
+- **Introspection (FIRST — gates CC v4 S3).** Expose context length +
+  context breakdown per agent session. Data source (recon A T3): ZCode's
+  `~/.zcode/cli/db/db.sqlite` usage ledgers — `turn_usage` (per
+  `(session, turn_id)`: six token classes incl. cache
+  creation/read tokens, `computed_total_tokens`, `context_exceeded`,
+  TTFT, model request/retry and tool call/error counts), `model_usage`
+  (per model request: provider/model/variant, agent, finish_reason, token
+  classes, retries), `tool_usage` (per tool call: tool_name,
+  approval_status, timing, output/stdout/stderr bytes, `truncated`). The
+  ledgers already carry the breakdown CC v4's S3 renders (context-length
+  lines, per-provider quota bars, yellow/red statuses).
+- **ActivateTeam(wd, brief, …) / Debrief.** The task lifecycle verbs:
+  spawn a team with a working directory + briefing; after-action review on
+  close. Parameter semantics (what exactly `wd` and `brief` bind to) were
+  ruled in round 1 — the canonical record is the annotated-export chain;
+  read the exact binding from that record at design time rather than
+  re-deriving it here.
+- **SendMessage queue + SendReport.** Delivery queues when the target is
+  mid-task or offline (Q11); reports persist as substrate facts (Q11).
+  SendMessage exists agent-to-agent in ZCode today; queueing and SendReport
+  are new.
+- **Chief-agent model (Q26/Q27).** The operator does not manage agent
+  sessions — they hand tasks to the persistent chief agent, which
+  coordinates implementation and sequences tasks to respect on-device
+  resource constraints. MACH serves the CHIEF AGENT's coordination; the
+  command surface is a conversation with the chief agent (chat app
+  unplanned, dashed in D3 — see Open items). The chief agent is a
+  long-lived component (Q27); agent-team sessions it sequences stay
+  task-scoped (Q12).
+- **Task sequencing constraints.** The chief agent sequences task-scoped
+  team sessions to respect resource constraints (the operator's Q26
+  reframing: "coordinates implementation and sequences tasks to respect
+  on-device resource constraints") — sequencing consumes the introspection
+  plane (context load, quota state) and the doctrinal allocations when
+  norm fields settle.
+- **Lifetime rules (Q12).** "Session ends when task finishes" (the notes'
+  margin annotation, kept verbatim) is the team-session contract, enforced
+  at Debrief. Long-running listeners/watches are a DISTINCT lifetime type
+  (ruled); its name is open (Open items).
+- **Unit config / loadout** (last in the feature order): per-team model +
+  tool endowment on Agent/Team entity data (additive keys).
+
+### 4. MASH items (the Studio harness — W5's harness half)
+
+- **MASH = the agent harness used in Memogarden Studio** (Q26): read,
+  fold, thread, rename; light work only — "basic coding tools; leave
+  experiments, implementation, recon work to control harness" (the notes'
+  division of labour, kept verbatim). Fold is MemoGarden-native
+  DELIBERATE compaction (ZCode already auto-summarises long context; MASH
+  makes it explicit and invokable), and folding is the designed remedy for
+  CC v4's red status. MASH verbs: Fold(start, end, summary) · auto-expire
+  stale reads · New Chat(start) · Rename · SendMessage(reply_to). MASH is
+  a lens surface — to sessions what missy is to chat logs and artilab to
+  artifacts.
+- **T2 prompt patch (mandatory for any MASH deployment).** The T2 finding:
+  no statement anywhere in the assembled system prompt tells an agent the
+  user cannot read the session stream; statement 1 ("Text you output
+  outside of tool use is displayed to the user…") asserts a terminal-native
+  default; the existing SendMessage tool is agent-to-agent ("use SendMessage
+  with to: '<agentId>'"). The patch must make SendMessage-to-user the
+  channel and prose-not-reliably-seen explicit. Patch surfaces with product
+  precedent (no runtime fork): the `Custom System Prompt` injectionTarget
+  section, Output Styles, hooks, and the Desktop Context injection. The
+  patch lands in MASH (triage T2: "the prompt patch lands in MASH").
+- **T4 Fold anchor contract (PROPOSAL — recorded, not decided).** The
+  contract from recon B §4.4:
+
+  ```
+  Fold(target, start_line, end_line, summary)
+    target     : absolute path + content hash captured at Fold time
+                 (or, for session-stream content: message_id/part_id +
+                 sequence, mirroring ZCode's boundaryId/summaryMessageId)
+    start_line : 1-based, inclusive
+    end_line   : 1-based, inclusive
+    summary    : the fold's replacement text
+    [derived]  : first_line_text, last_line_text  <- boundary snippets
+                 (captured at Fold time from the target's current content)
+    [derived]  : reopen pointer = (target, start_line, end_line)
+                 analogous to <persisted-output>'s persistedPath
+  ```
+
+  Rules, each traced to observed evidence (recon B §4.4): never character
+  offsets (no ZCode surface emits or consumes them); 1-based line numbers
+  are the primary span (every read/search tool emits them); pin content
+  identity at Fold time (path + hash); boundary snippets verify the anchor
+  on unfold (mismatch = "anchor drifted", surfaced not silent); ambiguity
+  guard (widen the span rather than trust a bare line number); for
+  session-stream targets anchor at record ids, not lines; every fold
+  summary carries its reopen pointer. STATUS: proposal — feeds the Fold API
+  design in W5's studio work; where the summary STORES is Open (below).
+- **Build gate (triage):** "Do not build MASH UI before Steps 1–2 and the
+  T3/T6 investigations land." T3/T6 landed 2026-12-27 (both recon reports);
+  the remaining gate is this spec's steps 1–2.
+
+## Open items
+
+1. **OPEN — norm-field shapes (Q8 deferred).** The doctrinal ontology's
+   consumption-norm/trigger/allocation field shapes are not settled; the
+   ontology pass declares structure only. Enforcement mechanics
+   (cgroups/containers) are future and parked.
+2. **OPEN — chief-agent chat app.** The operator hands tasks to the chief
+   agent through an as-yet-unplanned chat app (Q26, dashed in D3); design
+   spike — may become a MACH sidebar.
+3. **OPEN — listeners/watches lifetime type name.** Q12 rules a distinct
+   lifetime type for long-running listeners/watches; the type's name and
+   declaration shape are unsettled.
+4. **OPEN — Fold's summary storage shape.** ConversationLog fold ops (the
+   live `conversation.fold()`, post-Spec-B fix) vs a new fold-record shape
+   (e.g. fold as an immutable SessionEvent + entity-side derived summary —
+   recon A T6 implication). Feeds W5's Fold API; NOT decided here, and
+   Spec B's defect fix is independent of it.
+5. **OPEN — the ZCode→MemoGarden mirror lane.** Two distinct ledgers today
+   (recon A): the Action/ActionResult ledger records Core-side operations
+   (recent Actions are Core API verbs, actor_type=agent), while harness
+   tool calls live in ZCode's own store (`part type=tool`, `tool_usage`) —
+   "merging or bridging them is a design-session question, not a recon
+   assumption."
+
+## Verify
+
+- **Rail:** the harness schema declaration registers through the enrollment
+  rail; a harness agent mint writes Team entities + membership edges +
+  orders Message facts carrying the four required profile fields (task
+  reference, resource constraints, coordination measures/signals,
+  validity); registration is idempotent.
+- **Introspection:** a live agent session reports context length +
+  breakdown matching its ZCode usage ledgers (read-only spot-check against
+  `~/.zcode/cli/db/db.sqlite`) — CC v4 S3's gate opens.
+- **Lifecycle:** a task-scoped team session ends at Debrief (session ends
+  when task finishes); a listener started under the distinct lifetime type
+  persists past its task's end.
+- **Standalone:** with MemoGarden unreachable, ActivateTeam/Debrief/
+  SendMessage/queue operate in memory (Q13); orders/doctrine/report
+  persistence resumes on reconnect (offline-first).
+- **Chief-agent model:** the chief agent persists across tasks (Q27) and
+  sequences team sessions within resource constraints (Q26).
+- **T2 patch:** a MASH-patched session's prompt names SendMessage-to-user
+  as the channel (inspectable via the prompt-snapshot record,
+  `runtime/prompt_snapshot`); agent behaviour follows the channel (a probe
+  message reaches the operator, not just the stream).
+- **T4 contract:** a proposed-shape fold round-trips (fold → verify boundary
+  snippets → unfold via reopen pointer) on a test target; char offsets
+  appear nowhere in the contract.
+- Roadmap W3/W4 status → landed (MASH UI stays with W5).
+
+## Rollback-or-revert note
+
+- Registration is additive (new type/edge kinds/profiles); revert = stop
+  minting and retire created entities via supersession; fact persistence is
+  never deleted. Because the rail has no update path for derived
+  capabilities, a schema-shape correction after landing needs an explicit
+  rail-update plan — another reason the declaration is confirmed at a
+  design session before registration.
+- The T2 prompt patch is a prompt/config change (Custom System Prompt /
+  Output Style / hooks surfaces) — reversible by restoring the previous
+  prompt configuration.
+- Introspection is read-only over ZCode's store (no writes under
+  `~/.zcode/` — it holds live operator sessions); reverting the exposure
+  removes only the CC S3 feed.

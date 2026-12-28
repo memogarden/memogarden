@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec B — delta-integrity lane (W2): handle_edit EntityDelta + conversation.fold() defect</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color:#1c1917; background:#fcfcfa; margin:0; line-height:1.55; }
+  main { max-width:980px; margin:0 auto; padding:1.5rem 1.25rem 3rem; }
+  h1 { font-size:1.5rem; line-height:1.25; margin:.2em 0 .5em; }
+  h2 { font-size:1.2rem; margin:2em 0 .55em; padding-bottom:.25em; border-bottom:2px solid #e7e5e4; }
+  h3 { font-size:1.02rem; margin:1.4em 0 .45em; color:#44403c; }
+  p, li, td, th { font-size:.95rem; }
+  ul, ol { padding-left:1.45em; }
+  li { margin:.28em 0; }
+  code { font-size:.88em; background:#f5f5f4; border:1px solid #e7e5e4; border-radius:3px; padding:0 .3em; }
+  .status { background:#fef3c7; border:1px solid #f59e0b; color:#78350f; font-weight:600; padding:.5em .9em; border-radius:6px; margin:.8em 0 1em; font-size:.92rem; }
+  table.meta { border-collapse:collapse; width:100%; font-size:.9rem; margin:.8em 0; }
+  table.meta th, table.meta td { border:1px solid #d6d3d1; padding:.32em .55em; text-align:left; vertical-align:top; }
+  table.meta th { background:#f5f5f4; width:11em; }
+  table { border-collapse:collapse; width:100%; font-size:.9rem; margin:.8em 0; }
+  th, td { border:1px solid #d6d3d1; padding:.32em .55em; text-align:left; vertical-align:top; }
+  th { background:#f5f5f4; }
+  .open { border-left:4px solid #b45309; background:#faf6ec; padding:.55em .9em; margin:.7em 0; border-radius:0 6px 6px 0; break-inside:avoid; }
+  .open .otag { font-weight:700; color:#92400e; }
+  .ref { margin:.45em 0; }
+  .ref .rname { font-weight:700; }
+  footer { margin-top:3rem; font-size:.8rem; color:#78716c; border-top:1px solid #e7e5e4; padding-top:.8em; }
+  @media print {
+    body { background:#fff; }
+    main { max-width:none; padding:0 1em; }
+    .status, td, th, .open { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    h2, h3 { break-after:avoid; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Spec B — delta-integrity lane (W2): handle_edit EntityDelta + conversation.fold() defect</h1>
+<p class="status">DRAFT SPEC — ratified from the 2026-12-27/28 discussion (27/27 rulings + 2026-12-28 clarifications); living document, update as items ship; provenance: discussion doc v2.3 + the 8-node annotated-export chain (artifacts a3a36b08…5cb8b94a).</p>
+
+<table class="meta">
+<tr><th>Spec id</th><td><code>spec-B-delta-integrity</code></td></tr>
+<tr><th>Roadmap item</th><td>W2 (delta-integrity lane) — Q3 ruling + recon finding</td></tr>
+<tr><th>Proposed timing</th><td>January, alongside W1's repo proximity (roadmap W2)</td></tr>
+<tr><th>Status</th><td>queued</td></tr>
+<tr><th>Pair</th><td><code>spec-B-delta-integrity.md</code> + <code>.html</code> (this pair, MD+HTML lockstep)</td></tr>
+</table>
+
+<h2>Goal</h2>
+<p>Close the two audit-integrity holes so every entity mutation audits as the PRD promises (the KEY LOOP: every Entity mutation writes an EntityDelta fact back into Soil):</p>
+<ol>
+<li><strong>handle_edit emits EntityDelta</strong> — agent-side entity edits via the Semantic API currently write no EntityDelta fact while provider-path edits do (gap G3); restore the PRD promise.</li>
+<li><strong>conversation.fold() stops bypassing the hash chain</strong> — the live fold operation writes a bare UPDATE with no hash/version refresh and no EntityDelta (recon finding, G3-class live defect).</li>
+<li><strong>Tests for both</strong>, and the RFC-017 audit interaction noted (deltas make trees complete).</li>
+</ol>
+
+<h2>Ruling refs</h2>
+<p class="ref"><span class="rname">Q3 ruling (round 1, ratified; discussion §1.4 G3):</span> fix handle_edit to emit EntityDelta. The gap as stated in the discussion doc: "Agent-side entity edits (handle_edit) write no EntityDelta fact, while provider-path edits do. This contradicts the PRD's promise that all Entity mutations create EntityDelta facts."</p>
+<p class="ref"><span class="rname">PRD (<code>plan/memogarden_prd_v0_11_0.md</code> §Facts and Entities → Entity):</span> "All Entity mutations create <code>EntityDelta</code> Facts in Soil"; hash chain properties — "Enables full history reconstruction", "Tamper detection"; EntityDelta — "EntityDeltas appear in timeline; Entities do not"; the PRD's own <code>update_entity</code> example ends with <code>create_entity_delta(uuid, new_hash, current.hash, new_data)</code>.</p>
+<p class="ref"><span class="rname">Recon A finding (recon-t3-t6-sessions.md §2.1):</span> <code>fold()</code> (lines 62–139) "writes <code>UPDATE entity SET data=?, updated_at=?</code> directly (lines 128–133) — it does not update <code>hash</code>/<code>version</code> and writes no EntityDelta fact, i.e. the same edit-delta hole the discussion doc names as G3, plus a stale hash in the entity chain."</p>
+<p class="ref"><span class="rname">Recon B schema implication (recon-t1-t2-t4-zcode.md, item 2):</span> "whatever is chosen, <code>conversation.fold()</code>'s hash/EntityDelta bypass … is a live defect to fix independently" — the fold fix does NOT wait on (and does not pre-empt) the T6 session-schema decision.</p>
+<p class="ref"><span class="rname">Roadmap W2:</span> ratifies the fix ("handle_edit emits EntityDelta — mirror provider_runtime diff shape; PRD promise restored"); proposed January, alongside W1's repo proximity. The canonical round-1 ruling text lives in the annotated-export chain (artifacts a3a36b08…5cb8b94a).</p>
+
+<h2>Design</h2>
+
+<h3>1. handle_edit → EntityDelta</h3>
+<ul>
+<li><strong>Current path (cited):</strong> <code>api/handlers/core.py</code> <code>handle_edit</code> (line 292) → <code>core.entity.update_data</code> (<code>memogarden-system/system/core/entity.py</code>, line 281) → <code>update_hash</code> — so the hash chain IS maintained on this path (data updated, <code>hash</code>/<code>previous_hash</code>/<code>version</code> refreshed), but NO EntityDelta fact is written. The omission is recorded in code: <code>api/entity_delta.py</code> module docstring — "the delta shape is the provider_runtime upsert machinery's generic field-diff (ops.changed = {field: {from, to}}) — verbs mirror it (the 12-12 precedent; handle_edit writes NO delta)".</li>
+<li><strong>The shape to mirror (provider_runtime upsert machinery, <code>api/provider_runtime.py</code>, delta write at ~740–780):</strong>
+<ul>
+<li><code>changed = {field: {"from": stored, "to": value}}</code> computed over the merged field set (only fields whose value changed);</li>
+<li>empty <code>changed</code> → no-op, no delta (the "noop" early return);</li>
+<li>EntityDelta fact data: <code>entity_uuid</code> (core_-prefixed, per the entitydelta schema), <code>entity_id</code> (plain — the RFC-008 orphan checker reads <code>data.entity_id</code>), <code>entity_type</code>, <code>commit</code> (new hash), <code>parent</code> (previous hash), <code>ops: {"changed": changed}</code>;</li>
+<li>metadata carries the lane stamp the recursion guards read (<code>metadata.source</code>; <code>metadata.lane</code> names the lane — entity_delta.py, memo §7 step 5).</li>
+</ul>
+</li>
+<li><strong>Fix:</strong> after the data write + hash refresh in handle_edit, emit the EntityDelta with the shape above. Proposal: reuse/extend <code>entity_delta.record_verb_write</code> (the shared EntityDelta + Action fact writer the notification/trigger verb family already uses) rather than a third writer; its contract — called only when something changed — matches the no-op early-return rule.</li>
+<li><strong>set/unset mapping:</strong> <code>set</code> fields appear as <code>{from: old|None, to: new}</code>; <code>unset</code> fields as <code>{from: old, to: None}</code> (to = null) — same representation the provider diff uses.</li>
+<li><strong>Transaction discipline (the load-bearing constraint):</strong> the EntityDelta is STATE AUDIT, not attribution. handle_edit's <code>with_audit</code> Action facts deliberately ride a separate immediate-commit context ("the audit trail is best-effort and never rides the caller's state transaction" — handlers/core.py). The EntityDelta must NOT be best-effort: it must land in the SAME <code>write_txn</code> as the entity write, including when a bulk caller passes its session (handle_edit's <code>core=</code> parameter — "one session, one commit"). The provider path tolerates a lost delta only because upserts replay (provider_runtime comment: "commits can lose an EntityDelta (recovered on the next upsert) but must never orphan one"); the API lane has no replay, so same-transaction is the only safe discipline.</li>
+<li><strong>Attribution stays as-is:</strong> the RFC-010 Action fact pair (actor/operation) continues via with_audit; the delta adds the state-audit half the KEY LOOP requires.</li>
+</ul>
+
+<h3>2. conversation.fold() fix</h3>
+<ul>
+<li><strong>Defect (cited):</strong> <code>memogarden-system/system/core/conversation.py</code>, <code>fold()</code> lines 62–139; the write at lines 128–133 is <code>UPDATE entity SET data = ?, updated_at = ? WHERE uuid = ?</code> — no <code>hash</code>/<code>previous_hash</code>/<code>version</code> update (stale hash in the entity chain) and no EntityDelta fact. G3-class: the mutation is invisible to the delta stream, and "timelines show deltas, not entities" (PRD) — folded ConversationLogs currently vanish from mutation history.</li>
+<li><strong>Fix:</strong> route the fold write through the same machinery as (1): compute <code>changed</code> (<code>summary: {from, to}</code>, <code>collapsed: {from, to}</code> — from values read from the pre-fold data), refresh hash/version (<code>update_data</code> → <code>update_hash</code>, or the explicit hash/version UPDATE the update_hash method performs), then emit the EntityDelta (commit/parent hashes + <code>ops.changed</code>) inside the same transaction. Keep the <code>FoldResult</code> contract (<code>log_uuid</code>, <code>summary</code>, <code>collapsed</code>) and the RFC-005 semantics (branch stays appendable; summary object with content/author/timestamp/optional fragment_ids) unchanged.</li>
+<li><strong>Independence:</strong> this fix lands regardless of the T6 session-schema outcome (recon B implication 2); the Fold storage-shape question for MASH (ConversationLog fold ops vs a new shape) remains open in Spec C and is NOT decided here.</li>
+</ul>
+
+<h3>3. Tests</h3>
+<ul>
+<li><strong>handle_edit:</strong> exactly one EntityDelta per state-changing edit; <code>commit</code> == the entity's new hash, <code>parent</code> == the previous hash; <code>ops.changed</code> matches the set/unset fields exactly (including <code>to: null</code> for unsets); no delta on a no-op edit; no delta on governance denials (IDENTITY_ENTITY_TYPES guard; Scope operator-governance gate) — denied edits change nothing and must write nothing; bulk caller (passed session): delta commits with the caller's transaction, not before it.</li>
+<li><strong>fold():</strong> hash chain verified after fold (new hash, previous_hash linkage, version bump); EntityDelta present with matching commit/parent; <code>FoldResult</code> unchanged; <code>ResourceNotFound</code> and empty-summary (<code>ValueError</code>) paths unchanged and delta-free.</li>
+<li><strong>Chain integrity:</strong> recompute the hash chain for an entity that was edited then folded (the PRD's tamper-detection property) — reconstruction from the EntityDelta stream in Soil must match the entity's version history.</li>
+</ul>
+
+<h3>4. RFC-017 audit interaction</h3>
+<ul>
+<li>The provenance walk (<code>api/provenance.py</code>) collapses relation endpoints to live versions and audits scope uniformity over the classification universe; mutation history, however, is reconstructable only from the EntityDelta stream. With G3 closed, entity mutations (edits and folds) become fully audited in the immutable layer — the delta stream is complete, and downstream timelines/audits see every mutation. No RFC-017 mechanism change is required by this spec; the note is recorded so the rules-doc lane (Spec D/W11) can rely on delta completeness.</li>
+</ul>
+
+<h2>Open items</h2>
+<div class="open"><span class="otag">OPEN —</span> none at design level: the ratification pins both fixes and the delta shape (provider_runtime diff). Two implementation-naming choices are left to the implementer and are NOT open design decisions: (a) the <code>metadata.source</code> / <code>metadata.lane</code> stamp values for the handle_edit lane (recursion guards read <code>metadata.source</code>; follow the entity_delta.py memo §7 step 5 convention); (b) whether fold's delta goes through <code>record_verb_write</code> or a direct writer with the identical shape.</div>
+
+<h2>Verify</h2>
+<ul>
+<li><code>./memogarden-api/run_tests.sh</code> and <code>./memogarden-system/run_tests.sh</code> green, including the new tests (§3).</li>
+<li>Live check (post-deploy, read-only): one Semantic API edit → exactly one EntityDelta fact in soil with <code>commit</code>/<code>parent</code> matching the entity's hash transition and <code>ops.changed</code> matching the edited fields; one <code>conversation.fold</code> → entity hash/version refreshed + EntityDelta present.</li>
+<li>Chain audit on a sample: recomputed chains pass (no stale-hash entities on the affected types).</li>
+<li>Doc echo: the <code>api/entity_delta.py</code> docstring's "handle_edit writes NO delta" note is updated when the fix lands (the code comment is the record the next reader trusts).</li>
+<li>Roadmap W2 status → landed.</li>
+</ul>
+
+<h2>Rollback-or-revert note</h2>
+<ul>
+<li>Emitted deltas are additive immutable facts; reverting the emission code stops future deltas but never deletes existing ones (the fossilization ladder, not deletion, is the only content-removal mechanism).</li>
+<li>The fold fix restores intended behaviour; reverting it would re-open the defect — acceptable only as a temporary emergency revert, flagged in the roadmap (status note) if ever done.</li>
+<li>No data migration is involved; hash chains are never rewritten by this lane.</li>
+</ul>
+
+<footer>Spec B (W2) — part of the platform &amp; harness roadmap drafts, notes/platform-harness-roadmap/specs/ · ratified from the thread 2 discussion (27/27 rulings + 2026-12-28 clarifications) · MD+HTML lockstep; parent commits.</footer>
+
+</main>
+</body>
+</html>

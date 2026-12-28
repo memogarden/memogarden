@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec A — recon-Note fix lane (W1): the Q5 work order</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color:#1c1917; background:#fcfcfa; margin:0; line-height:1.55; }
+  main { max-width:980px; margin:0 auto; padding:1.5rem 1.25rem 3rem; }
+  h1 { font-size:1.5rem; line-height:1.25; margin:.2em 0 .5em; }
+  h2 { font-size:1.2rem; margin:2em 0 .55em; padding-bottom:.25em; border-bottom:2px solid #e7e5e4; }
+  h3 { font-size:1.02rem; margin:1.4em 0 .45em; color:#44403c; }
+  p, li, td, th { font-size:.95rem; }
+  ul, ol { padding-left:1.45em; }
+  li { margin:.28em 0; }
+  code { font-size:.88em; background:#f5f5f4; border:1px solid #e7e5e4; border-radius:3px; padding:0 .3em; }
+  .status { background:#fef3c7; border:1px solid #f59e0b; color:#78350f; font-weight:600; padding:.5em .9em; border-radius:6px; margin:.8em 0 1em; font-size:.92rem; }
+  table.meta { border-collapse:collapse; width:100%; font-size:.9rem; margin:.8em 0; }
+  table.meta th, table.meta td { border:1px solid #d6d3d1; padding:.32em .55em; text-align:left; vertical-align:top; }
+  table.meta th { background:#f5f5f4; width:11em; }
+  table { border-collapse:collapse; width:100%; font-size:.9rem; margin:.8em 0; }
+  th, td { border:1px solid #d6d3d1; padding:.32em .55em; text-align:left; vertical-align:top; }
+  th { background:#f5f5f4; }
+  .open { border-left:4px solid #b45309; background:#faf6ec; padding:.55em .9em; margin:.7em 0; border-radius:0 6px 6px 0; break-inside:avoid; }
+  .open .otag { font-weight:700; color:#92400e; }
+  .olabel { font-weight:700; }
+  .ref { margin:.45em 0; }
+  .ref .rname { font-weight:700; }
+  footer { margin-top:3rem; font-size:.8rem; color:#78716c; border-top:1px solid #e7e5e4; padding-top:.8em; }
+  @media print {
+    body { background:#fff; }
+    main { max-width:none; padding:0 1em; }
+    .status, td, th, .open { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    h2, h3 { break-after:avoid; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Spec A — recon-Note fix lane (W1): the Q5 work order</h1>
+<p class="status">DRAFT SPEC — ratified from the 2026-12-27/28 discussion (27/27 rulings + 2026-12-28 clarifications); living document, update as items ship; provenance: discussion doc v2.3 + the 8-node annotated-export chain (artifacts a3a36b08…5cb8b94a).</p>
+
+<table class="meta">
+<tr><th>Spec id</th><td><code>spec-A-recon-note-fix</code></td></tr>
+<tr><th>Roadmap item</th><td>W1 (recon-Note fix lane) — bug fix, operator-ordered</td></tr>
+<tr><th>Proposed timing</th><td>Immediate — first lane (Q5 work order, 2026-12-27)</td></tr>
+<tr><th>Status</th><td>queued (fix lane: fresh session)</td></tr>
+<tr><th>Pair</th><td><code>spec-A-recon-note-fix.md</code> + <code>.html</code> (this pair, MD+HTML lockstep)</td></tr>
+</table>
+
+<h2>Goal</h2>
+<p>Execute the Q5 work order: the nightly reconciliation automation's annotations are wrong per the Q5 ruling — the recon loop minted Note ENTITIES where the notes' design puts content-carrier annotations in Note FACTS contained_by their parent. The lane:</p>
+<ol>
+<li><strong>Fix</strong> the automation to mint Note FACTS (soil <code>create_fact</code>, <code>_type="Note"</code>) with a <code>contained_by</code> system_relation to the reconciled transaction — NOT core entities.</li>
+<li><strong>Verify</strong> one nightly run observed end-to-end, plus fact counts.</li>
+<li><strong>Backport</strong> the 149 existing Note entities to Note facts.</li>
+<li><strong>Retire</strong> all Note entities and the Note entity schema row.</li>
+<li><strong>Refresh</strong> the discussion doc §1.3 / diagram D2 counts (cross-repo pointer edit; BUILDER-R's roadmap carries the living-protocol refresh).</li>
+</ol>
+
+<h2>Ruling refs</h2>
+<p class="ref"><span class="rname">Q5 ruling (2026-12-27, round 2, recorded inline in the discussion doc):</span> "Yes to both: Note = facts contained_by parent; document the two tombstones side by side."</p>
+<p class="ref"><span class="rname">Q5 work order (2026-12-27):</span> "The nightly recon automation minting Note ENTITIES is wrong per this ruling — treat as a bug. Fix the automation to create Note FACTS (contained_by the reconciled transaction), verify a nightly run, then backport the 149 existing Note entities to facts, retire all Note entities and the Note entity schema. Status: fix lane queued (fresh session); recon automation = the 'Daily reconciliation run' automation (owner session, prompt-driven against <code>~/memogarden</code>)."</p>
+<p class="ref"><span class="rname">Q24 ruling (round 2):</span> "Migrate — superseded by the stronger Q5 work order above."</p>
+<p class="ref"><span class="rname">Q5 agent investigation (2026-12-27, recorded inline):</span> the 149 live Note entities are reconciliation-loop annotations: text-only <code>{text, scopes}</code> payloads, created 2026-12-09 → 2026-12-16 (the nightly recon loop's F1–F5 period), ALL Finances-scoped, and NONE carry any relation — free-floating explanatory notes about reconciliations (e.g. "Lazada refund 145.36 … offsets the 2026-10-16 order … per operator"). The recon automation minted them; the operator never minted them by hand.</p>
+<p class="ref"><span class="rname">A2 (discussion §1.5):</span> "Note" carries three roles — fact type, entity type, base type extended by Email and Message (<code>schemas/email.yaml</code>). The Q5 ruling settles the content-carrier role: Note FACTS contained_by their parent; future annotation types extend there.</p>
+<p class="ref"><span class="rname">Counts (pinned live-DB inventory, 2026-12-26):</span> Note fact 881 · Note entity 149 · Transaction entity 19,157 · <code>reconciled_by</code> edges 2,007 · <code>contained_by</code> edges 52,397. Counts refresh post-backport (living protocol).</p>
+<p class="ref"><span class="rname">Supersession chain (faithful record):</span> Q24's ruling ("Migrate — superseded by the stronger Q5 work order above") folded the migrate-or-keep question into the Q5 work order; the lane is therefore a bug fix, not a refactor choice.</p>
+
+<h2>Design</h2>
+
+<h3>1. The fix (automation)</h3>
+<p>The "Daily reconciliation run" automation is prompt-driven from its owner session against <code>~/memogarden</code> (per the work order status line). The fix changes how the loop records reconciliation annotations:</p>
+<ul>
+<li><strong>Storage:</strong> soil facts via <code>soil.create_fact</code> (computes <code>integrity_hash</code> on write — INGEST-RECIPE.md verified-imports pattern), <code>_type="Note"</code>, <code>fidelity="full"</code>. Grounded in the PRD Note fact fields (<code>plan/memogarden_prd_v0_11_0.md</code> §Facts and Entities → Note: "General-purpose text fact with optional title and summary. Key fields: <code>description</code>, <code>summary</code>, <code>title</code>") — the recon notes' text maps to <code>data.description</code> (title/summary stay empty unless the run has them).</li>
+<li><strong>Timestamps:</strong> <code>realized_at</code> = the run's write moment (system time); <code>canonical_at</code> = the note's authoring moment (same, for fresh annotations — the run authors the note as it reconciles).</li>
+<li><strong>Relation:</strong> a <code>contained_by</code> system_relation from the Note fact to the reconciled Transaction entity — the notes' design edge for content-carrier annotations (schema-explainer §4, Note row: "prose rides Note facts contained_by their parent"; live precedent: 52,397 contained_by edges). NOT a core entity, and no entity is created for the annotation.</li>
+<li><strong>Scopes:</strong> fact <code>metadata.scopes</code> as a JSON array of plain scope uuids (INGEST-RECIPE §Scope pattern). The note joins the transaction's provenance tree, and scope uniformity across a provenance chain is REQUIRED (<code>api/provenance.py:10-17</code> — conflicted trees are marked incomplete and re-queue origins to Triage), so the note's scope stamp must match the transaction tree's effective scope (for fresh annotations: inherit the transaction's scopes at mint time).</li>
+<li><strong>Mechanics of the fix:</strong> the automation is prompt-driven, so the fix is a prompt/procedure change in the automation's definition (and, if the run invokes helper scripts, the helper's write path). Mint-once hygiene applies (INGEST-RECIPE gotchas): never reuse an existing fact uuid; keep write transactions short; no parallel chains for the same annotation.</li>
+</ul>
+
+<h3>2. Verify the fix (one nightly run observed)</h3>
+<p>Observe one full nightly run end-to-end before any backport:</p>
+<ul>
+<li>every annotation the run produces appears as a <code>soil_</code> Note FACT with a <code>contained_by</code> edge to the reconciled Transaction;</li>
+<li>zero new Note ENTITIES minted (the entity-type count for Note must not grow);</li>
+<li>the new facts carry <code>integrity_hash</code> (computed by <code>create_fact</code>) and the transaction tree's scope.</li>
+</ul>
+
+<h3>3. Backport (149 entities → facts)</h3>
+<p>One-shot migration script (INGEST-RECIPE hygiene: read-only pre-checks, short write transactions, mint-once, verify after):</p>
+<ul>
+<li>For each of the 149 live Note entities: mint a Note FACT with <code>data.description</code> = the entity's text payload; <code>realized_at</code> = migration run time; <code>canonical_at</code> = the entity's <code>created_at</code> (proposal — preserves the note's authoring moment in user-believed time, consistent with the two-timestamp semantics).</li>
+<li>Attach the <code>contained_by</code> edge to the resolved transaction. <strong>Resolution is the lane's first design decision — see Open item 1. It is NOT solved by this spec and must be designed and agreed before the backport runs.</strong></li>
+<li>Scope stamp per Open item 2 (recommendation: Finances, inherited from the transactions).</li>
+<li>Retire each source entity after its fact is verified: supersession against a fresh Tombstone — the system's standard soft-delete mechanism (the <code>/mg forget</code> mechanism; <code>provider_runtime._retire_entity</code> and task.yaml RESOLUTION both use it), which keeps the audit trail and leaves the superseded rows queryable via <code>superseded_by</code>. (Proposal — the work order says "retire"; supersession is the established mechanism and matches the Q5 ruling's second half: document the two tombstone mechanisms side by side. A hard DELETE is NOT proposed — facts are immutable and entities soft-delete by supersession.)</li>
+</ul>
+
+<h3>4. Retire the type</h3>
+<ul>
+<li>After the backport verifies: zero live Note entity rows (<code>superseded_by</code> set on all 149). The retirement is annotated in the discussion doc's §1.3/D2/§1.7 notes (which already carry the retirement-order annotation as of v2.3).</li>
+<li>Remove the Note entity schema row (entity type whitelist/schema registry) so no lane can mint Note entities going forward.</li>
+<li>Guard window: watch the following nightly runs — no new Note entities may appear (the automation fix from step 1 is what makes this hold).</li>
+</ul>
+
+<h3>5. Doc refresh (cross-repo pointer)</h3>
+<ul>
+<li>Discussion doc §1.3 text, diagram D2, and §1.7 table refresh with post-migration counts (Note fact 881 + backported count; entity side retired), per the annotations already in v2.3 ("counts as of 2026-12-26; refresh post-backport"). BUILDER-R's roadmap living protocol carries the refresh duty; this lane hands it the verified counts.</li>
+</ul>
+
+<h2>Open items</h2>
+<div class="open"><span class="otag">OPEN 1 —</span> <span class="olabel">Transaction resolution for the 149 relation-less entities (the lane's first design decision).</span> The entities carry NO relations, so "which transaction each note annotates" is not stored anywhere. Candidate resolution inputs, per the pinned evidence:
+<ul>
+<li>the notes' short-id text references (<code>lgs:</code>/<code>t7b:</code> style) embedded in the note text (the Q5 investigation found the notes are free-floating explanatory notes about reconciliations, e.g. "Lazada refund 145.36 … offsets the 2026-10-16 order … per operator");</li>
+<li><code>reconciled_by</code> edges (2,007 live) as the candidate transaction set per note's subject matter;</li>
+<li><code>created_at</code> proximity (entities created 2026-12-09 → 2026-12-16, the nightly loop's F1–F5 period) as a tiebreaker.</li>
+</ul>
+Weigh these at a design session; the backport must not run until the resolution rule is agreed and spot-checked against a sample of notes. Do not pretend this is solved — a wrong edge mints a wrong provenance tree (and RFC-017's audit would then propagate the error).</div>
+<div class="open"><span class="otag">OPEN 2 —</span> <span class="olabel">Scope-stamp choice for the backported facts.</span> Recommendation: <strong>Finances</strong> (inherited from the transactions the notes annotate). The pinned investigation found all 149 entities ALL Finances-scoped, so Finances is the continuity-preserving choice; the design session confirms.</div>
+
+<h2>Verify</h2>
+<ul>
+<li><strong>Fix gate:</strong> one nightly run observed end-to-end (step 2 above) — Note facts + contained_by edges present; zero new Note entities.</li>
+<li><strong>Backport gate:</strong> 149/149 entities retired (<code>superseded_by</code> set); 149 Note facts minted; spot-read a sample (short-id text reference present in <code>description</code>; scope stamp matches the transaction's tree; contained_by edge points at the resolved transaction). Verify queries run read-only at migration time — this spec runs NO DB access itself; all counts cited are the pinned 2026-12-26 inventory until the lane's own verify step refreshes them.</li>
+<li><strong>Integrity gate:</strong> <code>integrity_hash</code> present on every new fact; an RFC-017 scope-uniformity walk over the affected trees reports no new conflicted/incomplete origins.</li>
+<li><strong>Retirement gate:</strong> <code>SELECT count(*) FROM entity WHERE type='Note' AND superseded_by IS NULL</code> → 0 (run by the lane at migration time); Note schema row removed from the entity-type registry; the automation's next runs mint no Note entities.</li>
+<li><strong>Doc gate:</strong> discussion doc §1.3/D2/§1.7 refreshed with the post-migration counts; roadmap W1 status → landed.</li>
+</ul>
+
+<h2>Rollback-or-revert note</h2>
+<ul>
+<li>The backport is additive and soft: facts are immutable and the source entities survive as superseded rows, so reverting = stop using the new facts and un-supersede nothing (un-supersession is not a supported operation — treat any post-verify problem as a new corrective lane, never a delete).</li>
+<li>The schema-row removal is the only destructive step — do it LAST, after the retirement gate passes.</li>
+<li>The automation prompt change is reversible by restoring the previous prompt; keep the diff small so the restore is trivial.</li>
+</ul>
+
+<footer>Spec A (W1) — part of the platform &amp; harness roadmap drafts, notes/platform-harness-roadmap/specs/ · ratified from the thread 2 discussion (27/27 rulings + 2026-12-28 clarifications) · MD+HTML lockstep; parent commits.</footer>
+
+</main>
+</body>
+</html>

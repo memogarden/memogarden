@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec D — promotion-rules BRIEFING (W11): for operator correction — NOT the rules</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color:#1c1917; background:#fcfcfa; margin:0; line-height:1.55; }
+  main { max-width:980px; margin:0 auto; padding:1.5rem 1.25rem 3rem; }
+  h1 { font-size:1.5rem; line-height:1.25; margin:.2em 0 .5em; }
+  h2 { font-size:1.2rem; margin:2em 0 .55em; padding-bottom:.25em; border-bottom:2px solid #e7e5e4; }
+  h3 { font-size:1.02rem; margin:1.4em 0 .45em; color:#44403c; }
+  p, li, td, th { font-size:.95rem; }
+  ul, ol { padding-left:1.45em; }
+  li { margin:.28em 0; }
+  code { font-size:.88em; background:#f5f5f4; border:1px solid #e7e5e4; border-radius:3px; padding:0 .3em; }
+  .status { background:#fef3c7; border:1px solid #f59e0b; color:#78350f; font-weight:600; padding:.5em .9em; border-radius:6px; margin:.8em 0 1em; font-size:.92rem; }
+  .warning { background:#fffbeb; border:1.5px solid #d97706; color:#78350f; font-weight:600; padding:.6em .9em; border-radius:6px; margin:1em 0; font-size:.93rem; }
+  table.meta { border-collapse:collapse; width:100%; font-size:.9rem; margin:.8em 0; }
+  table.meta th, table.meta td { border:1px solid #d6d3d1; padding:.32em .55em; text-align:left; vertical-align:top; }
+  table.meta th { background:#f5f5f4; width:11em; }
+  table { border-collapse:collapse; width:100%; font-size:.9rem; margin:.8em 0; }
+  th, td { border:1px solid #d6d3d1; padding:.32em .55em; text-align:left; vertical-align:top; }
+  th { background:#f5f5f4; }
+  .open { border-left:4px solid #b45309; background:#faf6ec; padding:.55em .9em; margin:.7em 0; border-radius:0 6px 6px 0; break-inside:avoid; }
+  .open .otag { font-weight:700; color:#92400e; }
+  .ref { margin:.45em 0; }
+  .ref .rname { font-weight:700; }
+  .case { background:#fff; border:1px solid #e7e5e4; border-left:4px solid #d6d3d1; border-radius:8px; padding:.65em .9em .55em; margin:.9em 0; break-inside:avoid; }
+  .case .ctitle { font-weight:700; }
+  .rule { background:#f8fafc; border:1px solid #cbd5e1; border-left:4px solid #1d4ed8; border-radius:6px; padding:.55em .9em; margin:.7em 0; break-inside:avoid; }
+  .rule .pname { font-weight:700; color:#1e3a8a; }
+  .hazzy { display:inline-block; font-size:.78rem; font-weight:700; color:#92400e; background:#fef3c7; border:1px solid #f59e0b; border-radius:3px; padding:0 .4em; margin-top:.3em; white-space:nowrap; }
+  footer { margin-top:3rem; font-size:.8rem; color:#78716c; border-top:1px solid #e7e5e4; padding-top:.8em; }
+  @media print {
+    body { background:#fff; }
+    main { max-width:none; padding:0 1em; }
+    .status, td, th, .open, .rule, .case, .warning, .hazzy { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    h2, h3 { break-after:avoid; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Spec D — promotion-rules BRIEFING (W11): for operator correction — NOT the rules</h1>
+<p class="status">DRAFT SPEC — ratified from the 2026-12-27/28 discussion (27/27 rulings + 2026-12-28 clarifications); living document, update as items ship; provenance: discussion doc v2.3 + the 8-node annotated-export chain (artifacts a3a36b08…5cb8b94a).</p>
+<p class="warning">This is the BRIEFING for operator correction. The rules doc does not exist yet and is NOT written here. Corrections expected BEFORE rules are written (clarification 4).</p>
+
+<table class="meta">
+<tr><th>Spec id</th><td><code>spec-D-promotion-briefing</code></td></tr>
+<tr><th>Roadmap item</th><td>W11 (promotion-rules briefing → rules) — Q2 + clarification 4</td></tr>
+<tr><th>Proposed timing</th><td>January (roadmap W11)</td></tr>
+<tr><th>Status</th><td>queued — awaiting operator lookover</td></tr>
+<tr><th>Pair</th><td><code>spec-D-promotion-briefing.md</code> + <code>.html</code> (this pair, MD+HTML lockstep)</td></tr>
+<tr><th>What this is</th><td>The BRIEFING for operator correction. The rules doc does not exist yet and is NOT written here.</td></tr>
+</table>
+
+<h2>Goal</h2>
+<p>Prepare the ground for the promotion/derivation governance rules (gap G2 — "promotion/derivation rules are unwritten … per-type folklore") by giving the operator a correctable briefing:</p>
+<ol>
+<li>recap the two-layer model the rules will govern;</li>
+<li>assemble the governing vocabulary the Q2 ruling pins (RFC-017's provenance audit + the RFC-020 claim vocabulary);</li>
+<li>present the live evidence cases — what actually promoted, on what trigger, with the pinned counts;</li>
+<li>propose DRAFT per-type promotion rules — each tagged <code>hazzy-checkpoint: confirm with operator</code> per the Q2 comment;</li>
+<li>state the protocol: operator corrects FIRST, then the rules doc is written and ratified (clarification 4 — briefing first, operator corrects, THEN the rules doc gets written and ratified).</li>
+</ol>
+<p>Nothing in §4 is settled. Every draft rule is a proposal awaiting operator correction.</p>
+
+<h2>Ruling refs</h2>
+<p class="ref"><span class="rname">Q2 ruling (ratified):</span> write the promotion/derivation rules down as governance — via RFC-017's provenance audit and the RFC-020 v0.2 claim vocabulary (custody / derived / created) — leaving the data/metadata boundary a documented convention.</p>
+<p class="ref"><span class="rname">Clarification 4 (2026-12-28):</span> BRIEFING FIRST (this spec), operator corrects, THEN the rules doc gets written and ratified. Sequence is load-bearing: no rules document may be authored from this spec before the operator's corrections land.</p>
+<p class="ref"><span class="rname">G2 (discussion §1.4):</span> "promotion/derivation rules are unwritten. When a fact becomes an entity is implicit per type; the only formalized identity rule is the Event verdict dedupe" (the partial unique index on <code>json_extract(data,'$.event_uuid') WHERE _type='Event' AND superseded_by IS NULL</code>). RFC-017's provenance audit and the held RFC-020 v0.2 claim vocabulary are the ready-made formalization vehicles.</p>
+<p class="ref"><span class="rname">Q5 + Q24 (the recon-Notes case):</span> the 149 Note entities minted by the nightly recon automation are a ruled bug — an entity used where a fact was intended (Note facts contained_by the parent); work order = W1 (Spec A). The cautionary case motivating written rules.</p>
+<p class="ref"><span class="rname">hazzy-checkpoint tag:</span> per the Q2 comment, each draft rule in this briefing carries <code>hazzy-checkpoint: confirm with operator</code> — the tag marks it as awaiting operator confirmation or correction.</p>
+
+<h2>Design (briefing content)</h2>
+
+<h3>1. The two-layer model — recap</h3>
+<p>The rules will govern one loop and one pattern (PRD §Facts and Entities; discussion §1.1–§1.3):</p>
+<ul>
+<li><strong>Soil — facts</strong> (<code>soil_</code> uuids): immutable; supersession-based (a new fact + a <code>supersedes</code> relation replaces an old one — never an edit); <code>realized_at</code> (when the system saw it) vs <code>canonical_at</code> (when the user believed it happened — "transactions are beliefs" made structural); <code>integrity_hash</code> per fact; fidelity ladder full → summary → stub → tombstone (RFC-002); data/metadata split (standard schema vs provider extensions).</li>
+<li><strong>Core — entities</strong> (<code>core_</code> uuids): mutable; hash-chained (hash = SHA256(content + previous_hash)); versioned; <code>derived_from</code> provenance; <code>group_id</code> scoping; <code>superseded_by</code> reclassification (an entity is re-typed by superseding, not deleted).</li>
+<li><strong>The KEY LOOP:</strong> every Entity mutation writes an EntityDelta FACT back into Soil — mutable state is fully audited in the immutable layer; timelines show deltas, not entities. (The loop's two known holes — G3 — are being closed by W2/Spec B.)</li>
+<li><strong>The dual-layer pattern:</strong> the fact records the observed upstream occurrence (provider yield); the entity is the working, curated belief or container. Five types live on both layers (counts pinned 2026-12-26): Event (fact 10,635 / entity 21,883), Task (10,350 / 278), Note (881 / 149 — entity side under the Q5 retirement order), Session (SessionEvent 13,568 / entity 60), Notification (NotificationEvent 9 / entity 5).</li>
+<li><strong>The hole the briefing addresses:</strong> WHEN a fact should be promoted into an entity (or not) is per-type folklore, not written schema (G2).</li>
+</ul>
+
+<h3>2. The governing vocabulary</h3>
+<ul>
+<li><strong>RFC-017 — provenance audit (origin-first classification).</strong> <code>api/provenance.py</code> walks provenance trees over the inheritance edges RFC-017 §4.1 ratifies: soil <code>contained_by</code>, soil <code>result_of</code>, fact <code>metadata.derived_from</code>, Artifact <code>data.source.document_uuid</code> / <code>file_uuid</code> pointers. Trees are connected components; parentless members are origins. Verdicts (RFC-017 §4.4): every scope-bearing member must carry the same effective scope — conflicted/incomplete origins go back to Triage. Undecided ≡ the Triage stamp. The rules doc can rely on this machinery to audit whatever promotion rules it writes (scope uniformity is the audit's invariant; delta completeness — post-W2 — is the mutation-history invariant).</li>
+<li><strong>RFC-020 — the provenance ontology and its claim vocabulary.</strong>
+<ul>
+<li>Part I (RATIFIED 2026-12-10): relations principles — backward-looking SVO; kinds are operators, not nouns; <code>ref</code> vs relation; causal distance (containment <code>contained_by</code> strongest, <code>originated_from</code> direct action, <code>with_context</code> context-mediated); storage split (soil <code>system_relation</code> structural-provenance kinds vs core <code>user_relation</code> engagement-signal kinds).</li>
+<li>Part II (derivation epistemics — applied live 2026-12-17, DRAFT-provisional): the three claim types a fact can carry — <strong>byte custody</strong> (the content-addressed store + hash-bound record exists only on File and Document facts), <strong>faithful record</strong> (bytes faithful to the viewed content), <strong>subjective derivation</strong> (agent-generated content — an agent's rendering is a belief ABOUT the source, not a capture of it; stamped explicitly; absence of the stamp claims fidelity by construction). Every File fact carries custody, whatever else it carries.</li>
+<li>Part III (grant revocation — RATIFIED as direction, vocabulary reading PROVISIONAL): provenance roots (material as provided by the source) vs derived artifacts (the user's own, downstream) — deletion on grant revocation applies to roots, not derivations.</li>
+<li><strong>Version note (faithful):</strong> the Q2 ruling cites the HELD RFC-020 <strong>v0.2</strong> claim vocabulary as custody / derived / created; the WRITTEN RFC-020 on disk is v0.1, whose §6 table is byte custody / faithful record / subjective derivation. The v0.2 doc does not exist yet (see Open items). The briefing uses the vocabulary as the ruling pins it, with v0.1's table as the current written form.</li>
+</ul>
+</li>
+<li><strong>The data/metadata boundary:</strong> documented convention, not enforcement (A1, folded into the Q2 ruling) — the rules doc must keep saying so.</li>
+</ul>
+
+<h3>3. The live evidence cases</h3>
+<p>Six cases, each showing what promoted, on what trigger, with evidence. Counts are the pinned 2026-12-26 inventory.</p>
+
+<div class="case"><span class="ctitle">Case 1 — Event: fact→entity via verdict identity.</span> The Event ENTITY is "the belief about a concrete scheduled occurrence" (gcal); the Event FACT is immutable memory that something HAPPENED (<code>schemas/event.yaml</code> FACT section). The fact has three authors: (1) CONVERSION from a Task entity (the tada ontology's resolution), (2) provider yield (the day-walk's outage backstop), (3) <code>/mg add</code> direct authoring. The verdict rides <code>metadata.status</code> (source vocabulary: tada <code>completed | cancelled | skipped</code>; gcal <code>occurred</code>; gcal <code>did_not_occur</code> for the dismiss verdict). <code>data.event_uuid</code> is the optional core_ link to the belief entity (tada facts omit it — the Task is retired AT conversion; the native <code>source_id</code> is the stable join). The verdict identity is the ONLY formalized promotion rule live today: the partial unique index <code>json_extract(data, '$.event_uuid') WHERE _type='Event' AND superseded_by IS NULL</code>.</div>
+
+<div class="case"><span class="ctitle">Case 2 — Task: fact→entity via the tada cutover.</span> The 2026-11-19 review rejected 'Todo' as ontologically unclear and made Task the REQUEST-entity (<code>schemas/task.yaml</code>): a mutable Core entity with NO terminal stamp, whose lifecycle ends in CONVERSION, not a status flip. The old Task FACT type was retired (<code>schemas/types/facts/task.schema.json</code>) and old task facts were backported to Event facts. RESOLUTION contract: the provider yields the Event fact BEFORE the <code>retire_entity</code> Tombstone; a crash between them converges on replay; "a retired Task with no Event record is the unrecoverable direction and must never occur." Content rule: prose never rides the entity — Note facts (contained_by) carry content. The lopsided 10,350-facts-vs-278-entities split is the tada Core-era cutover, mid-migration, visible in the counts.</div>
+
+<div class="case"><span class="ctitle">Case 3 — Session: SessionEvent→entity registration.</span> The Session entity is a machine-bound Chromium profile custody record (<code>schemas/sessions.yaml</code>, RFC-013): natural key <code>(source, session, machine)</code>, ENTITY_UPSERTS contract; opaque browser state stays INSIDE the profile directory — "the PIS never models it." SessionEvent FACTS are the drained event stream (two-layer design, Layer 2 mirrored into Soil), contained_by the Session entity as the session diary: control transitions (<code>agent_request</code>, <code>operator_grant</code>, <code>operator_commandeer</code>, <code>agent_release</code>, <code>transition_refused</code>, <code>dispatch_refused</code>, <code>register_tab</code>, <code>unregister_tab</code>), lifecycle facts (<code>session_created/opened/dehydrated/rehydrated/culled</code>), plus live-grown kinds — 25 kinds absorbed with ZERO schema change (the envelope-as-data design: <code>event</code> discriminator, extra keys flow through). Downloads fold into File metadata (<code>download_captured</code> → File facts, ruling D2 — never a SessionEvent).</div>
+
+<div class="case"><span class="ctitle">Case 4 — Notification.</span> NotificationEvent facts (9) and Notification entities (5): the fact observes the upstream notification event; the entity is the working notification object of the notification/trigger verb family. The verb family's writes already land EntityDelta + Action fact pairs via <code>api/entity_delta.py</code> <code>record_verb_write</code> — the cleanest live example of the KEY LOOP done right on a dual-layer type.</div>
+
+<div class="case"><span class="ctitle">Case 5 — the docling File→Document→Artifact chain.</span> File fact (byte custody: content-addressed store, sha256, <code>metadata.scopes</code>) → Document fact (<code>metadata.derived_from</code> = THE provenance edge; "GENERATED, never hand-edited" engine output — its claim is engine-output custody, not truth) → verbatim Artifact entity (content inline; <code>data.source.document_uuid</code> / <code>file_uuid</code> pointers) → interpreted Artifact entities (<code>derived_from</code> the verbatim artifact; interpretation/extraction provenance in data). Scope uniformity across the whole chain is REQUIRED (<code>api/provenance.py:10-17</code> — conflicted trees re-queue origins to Triage). This is the richest live promotion chain: two fact tiers, then belief-layer curation as entities.</div>
+
+<div class="case"><span class="ctitle">Case 6 — the recon-Notes case (the ruled bug).</span> The nightly recon automation minted 149 Note ENTITIES (text-only <code>{text, scopes}</code>, created 2026-12-09 → 2026-12-16, ALL Finances-scoped, no relations) where the notes' design puts annotations in Note FACTS contained_by their parent — an entity used where a fact was intended. Ruled a bug (Q5 ruling + work order); the fix lane is W1 (Spec A). The caution: without written per-type rules, an automation lane can drift to the wrong layer and nothing catches it — which is exactly the governance gap Q2 rules on.</div>
+
+<h3>4. DRAFT per-type promotion rules (proposals — each awaiting correction)</h3>
+<p>Briefing scaffolding (not a decision): each rule below states a TRIGGER (when the rule fires), a STORAGE PATH (which layer/type carries what), and an AUDIT hook (which existing machinery checks it).</p>
+
+<div class="rule"><span class="pname">P1 — Event.</span> TRIGGER: the verdict (mark-occurred / provider yield / direct add). STORAGE: the Event FACT carries the occurrence memory (verdict in <code>metadata.status</code>); the Event ENTITY is the pre-verdict belief, retired at conversion (tada) or retained as the scheduled-occurrence belief (gcal); verdict identity dedupes facts. AUDIT: the partial unique index; RFC-017 trees for scoped events. <span class="hazzy">hazzy-checkpoint: confirm with operator</span></div>
+<div class="rule"><span class="pname">P2 — Task.</span> TRIGGER: request creation (entity, never a fact — the old Task FACT type is retired) and resolution (conversion). STORAGE: Task entity carries NO terminal stamp; resolution yields the Event fact BEFORE the Tombstone retirement; prose rides Note facts contained_by the task, never entity data. AUDIT: the conversion ordering contract (crash-safe on replay); delta stream for in-flight edits. <span class="hazzy">hazzy-checkpoint: confirm with operator</span></div>
+<div class="rule"><span class="pname">P3 — Note.</span> TRIGGER: any content-carrier annotation. STORAGE: Note FACTS contained_by their parent entity — no Note entities (the type is retiring via W1); future annotation types extend the fact. AUDIT: contained_by edges enter RFC-017 trees (scope uniformity applies). <span class="hazzy">hazzy-checkpoint: confirm with operator</span></div>
+<div class="rule"><span class="pname">P4 — Session (Terrarium, as-built).</span> TRIGGER: session lifecycle. STORAGE: Session entity = machine-bound custody record (natural key <code>(source, session, machine)</code>); SessionEvent facts = the drained event stream, contained_by the entity; downloads fold into File facts (never SessionEvents). Harness sessions: AWAIT the T6/schema-rail decision (Spec C carries the open item; recon evidence leans toward extending the Session plane — stated as evidence, NOT decided). AUDIT: drain invariants (presence-as-queue, ack-after-commit); refusal events logged for audit. <span class="hazzy">hazzy-checkpoint: confirm with operator</span></div>
+<div class="rule"><span class="pname">P5 — Notification.</span> TRIGGER: upstream notification event observed. STORAGE: NotificationEvent fact observes; Notification entity is the working object; entity mutations ride EntityDelta + Action pairs (the <code>record_verb_write</code> precedent). AUDIT: the delta stream; scope stamps at fact creation. <span class="hazzy">hazzy-checkpoint: confirm with operator</span></div>
+<div class="rule"><span class="pname">P6 — Document/Artifact chain.</span> TRIGGER: document ingestion and curation. STORAGE: byte custody has exactly ONE schema home — File and Document facts; belief-layer curation promotes to Artifact entities (verbatim first, interpretations <code>derived_from</code> the verbatim); agent-generated derivations carry the subjectivity stamp (RFC-020 Part II — absence of the stamp claims fidelity by construction). AUDIT: RFC-017 scope-uniformity walk over the whole chain; sha256 dedupe (live chain per sha). <span class="hazzy">hazzy-checkpoint: confirm with operator</span></div>
+<div class="rule"><span class="pname">P7 — the general mutation rule (all entity types).</span> TRIGGER: every entity mutation, on every path. STORAGE: an EntityDelta fact (the KEY LOOP; provider_runtime diff shape per W2). AUDIT: hash-chain reconstruction; timelines show deltas, not entities. <span class="hazzy">hazzy-checkpoint: confirm with operator</span></div>
+
+<p>The rules doc (written AFTER operator correction) would consolidate the confirmed rules, add the governing-vocabulary citations, and inherit the RFC-017/RFC-020 machinery as its audit layer.</p>
+
+<h3>5. Briefing protocol (clarification 4)</h3>
+<ol>
+<li>Operator reads this briefing and corrects — confirm, amend, or strike each <code>hazzy-checkpoint</code> rule (P1–P7) and the vocabulary framing (§2).</li>
+<li>Corrections are recorded (annotated copy / comments; the discussion-doc affordance pattern).</li>
+<li>THEN the rules doc is written from the corrected briefing and ratified.</li>
+<li>Roadmap W11 status moves only when the rules doc is ratified; this briefing itself stays advisory.</li>
+</ol>
+
+<h2>Open items</h2>
+<div class="open"><span class="otag">OPEN 1 —</span> <strong>RFC-020 v0.2 wording.</strong> The ruling cites the held v0.2 claim vocabulary (custody / derived / created); the written RFC-020 is v0.1 (byte custody / faithful record / subjective derivation). The v0.2 doc is unwritten; its final shape settles when RFC-020 v0.2 is drafted. The rules doc must pin which wording is canonical at that point.</div>
+<div class="open"><span class="otag">OPEN 2 —</span> <strong>The harness-session promotion rule.</strong> Pending the T6 session-schema decision (Spec C open item; recon A T6 records three options and states the live evidence leans (a) — evidence, not decision). P4 above deliberately covers only the Terrarium as-built case.</div>
+
+<h2>Verify</h2>
+<ul>
+<li>Operator lookover happens (this is the gate — a doc change awaiting operator correction, per the working agreements' merge gating).</li>
+<li>Each <code>hazzy-checkpoint</code> rule (P1–P7) ends up confirmed or corrected; corrections are recorded before any rules-doc authoring starts.</li>
+<li>The rules doc, when written, cites this briefing's corrected content and the RFC-017/RFC-020 machinery as its audit layer.</li>
+<li>No system behaviour changes from this spec alone — it is a briefing.</li>
+</ul>
+
+<h2>Rollback-or-revert note</h2>
+<p>Not applicable — the briefing is an advisory document and makes no system change; the only "revert" is superseding this draft with a corrected one before the rules doc is written.</p>
+
+<footer>Spec D (W11) — part of the platform &amp; harness roadmap drafts, notes/platform-harness-roadmap/specs/ · ratified from the thread 2 discussion (27/27 rulings + 2026-12-28 clarifications) · MD+HTML lockstep; parent commits.</footer>
+
+</main>
+</body>
+</html>
