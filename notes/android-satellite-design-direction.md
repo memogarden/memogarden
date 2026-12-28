@@ -7,7 +7,12 @@ designed, not ratified: this note is the thread's home; it graduates into
 a spec/design pass when scheduled. **Update (2026-12-28, later):** the
 loopback recognition ruling LANDED (§ below) — the Android PWA fallback
 path and the recognition rule are RULED; the scope/staleness design pass
-and the satellite-identity question remain open.
+and the satellite-identity question remain open. **External review
+received (2026-12-28):**
+`notes/satellite-handshake-review-fable-2026-12-28.md` (verbatim) —
+verdict: trust chain sound, TOFU rejection correct; core structural
+finding = the data path is unbound after recognition. Assessment +
+redesign = follow-up session (handoff issued).
 
 ## What prompted it
 
