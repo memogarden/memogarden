@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platform &amp; harness roadmap — Soil/Core platform, MACH, MASH, Control Centre v4</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color:#1c1917; background:#fcfcfa; margin:0; line-height:1.55; }
+  main { max-width:1020px; margin:0 auto; padding:1.5rem 1.25rem 3rem; }
+  h1 { font-size:1.5rem; line-height:1.25; margin:.2em 0 .5em; }
+  h2 { font-size:1.2rem; margin:2.1em 0 .6em; padding-bottom:.25em; border-bottom:2px solid #e7e5e4; }
+  h3 { font-size:1.02rem; margin:1.6em 0 .45em; color:#44403c; }
+  p, li, dd, td, th { font-size:.94rem; }
+  ul, ol { padding-left:1.45em; }
+  li { margin:.22em 0; }
+  code { font-size:.88em; background:#f5f5f4; border:1px solid #e7e5e4; border-radius:3px; padding:0 .3em; }
+  .status { background:#fef3c7; border:1px solid #f59e0b; color:#78350f; font-weight:600; padding:.5em .9em; border-radius:6px; margin:.8em 0 1em; }
+  .prov { font-size:.87rem; color:#57534e; background:#f5f5f4; border:1px solid #e7e5e4; border-radius:6px; padding:.6em 1em; margin:1em 0; }
+  .prov dt { font-weight:700; margin-top:.5em; color:#44403c; }
+  .prov dt:first-child { margin-top:.2em; }
+  .prov dd { margin:.1em 0; }
+  .chip { display:inline-block; font-size:.72rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; padding:.1em .55em; border-radius:999px; border:1px solid; vertical-align:middle; white-space:nowrap; }
+  .chip.queued { color:#1d4ed8; background:#eff6ff; border-color:#93c5fd; }
+  .chip.xref { color:#6d28d9; background:#f5f3ff; border-color:#c4b5fd; }
+  table { border-collapse:collapse; width:100%; font-size:.87rem; margin:.8em 0; }
+  th, td { border:1px solid #d6d3d1; padding:.32em .55em; text-align:left; vertical-align:top; }
+  th { background:#f5f5f4; }
+  td.qn, th.qn { white-space:nowrap; font-weight:700; }
+  .tw { overflow-x:auto; margin:.8em 0; }
+  .dim { color:#78716c; }
+  .rev { background:#fffbeb; border-left:4px solid #d97706; padding:.3em .6em; border-radius:0 4px 4px 0; }
+  .wi { background:#fff; border:1px solid #e7e5e4; border-left:4px solid #d6d3d1; border-radius:8px; padding:.7em 1em .6em; margin:1em 0; break-inside:avoid; }
+  .wi h3 { margin:.1em 0 .5em; }
+  .wi dl { margin:0; }
+  .wi dt { font-size:.72rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#78716c; margin:.5em 0 .12em; }
+  .wi dd { margin:0; }
+  footer { margin-top:3rem; font-size:.8rem; color:#78716c; border-top:1px solid #e7e5e4; padding-top:.8em; }
+  @media print {
+    body { background:#fff; }
+    main { max-width:none; padding:0 1em; }
+    .status, .prov, td, th, .wi { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    h2, h3 { break-after:avoid; }
+    .tw { overflow:visible; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+<h1>Platform &amp; harness roadmap — Soil/Core platform, MACH, MASH, Control Centre v4</h1>
+<p class="status">RATIFIED ROADMAP — ratified from the 2026-12-27/28 discussion (27/27 rulings + 2026-12-28 clarifications); living document, update as items ship; provenance: discussion doc v2.3 + the 8-node annotated-export chain (artifacts a3a36b08…5cb8b94a).</p>
+<dl class="prov">
+<dt>Document</dt>
+<dd>Living platform &amp; harness roadmap, authored 2026-12-28 in the memogarden root repo (<code>notes/platform-harness-roadmap/</code>). This HTML is the operator's copy; <code>roadmap.md</code> is the agents' copy — identical content, MD+HTML lockstep, one commit per update (the parent session commits; builders do not run git).</dd>
+<dt>Rulings doc of record</dt>
+<dd><code>/home/kureshii/ngjunsiang/retreat-scan-20261223/work/advice/thread2-discussion.html</code> (v2.3 = 27/27 recorded rulings; the 2026-12-28 clarifications revise two readings — see C1/C2 below).</dd>
+<dt>Draft specs</dt>
+<dd>Beside this file under <code>specs/</code> (same ratification lane; same status header, same lockstep rule): spec-A (W1), spec-B (W2), spec-C (W3+W4, MASH half of W5), spec-D (W11).</dd>
+</dl>
+</header>
+
+<section id="howto">
+<h2>How to read this roadmap</h2>
+<ul>
+<li><strong>Living protocol.</strong> Items move queued → in-flight → landed as they ship; each update is one commit covering MD + HTML in lockstep. Counts pinned "live 2026-12-26" (e.g. Note entity rows = 149) refresh from the owning lane's verify step, not from re-querying here.</li>
+<li><strong>Work items</strong> carry: WHAT / WHY (ruling refs) / GATING / PROPOSED MONTH / SPEC POINTER / STATUS.</li>
+<li><strong>Months</strong> align to the retreat execution plan (Dec–May, <code>work/artifacts/execution-plan.md</code>). It is now late December 2026 — December slots that never started are proposed for January.</li>
+<li><strong>Faithfulness rule.</strong> Rulings are recorded as ruled, including reversals and descopes (Q13, Q15/Q26, Q25, and the 2026-12-28 user_relation descope). No new design decisions are invented here; open choices are listed "OPEN — operator/design session".</li>
+<li><strong>Draft specs</strong> live beside this file under <code>specs/</code> (authored by the same ratification lane; each carries the same status header and the same MD+HTML lockstep rule).</li>
+</ul>
+</section>
+
+<section id="basis">
+<h2>Decision basis</h2>
+<p>One line per ruling; round noted; reversals flagged. Full text (comment boxes included) lives in the discussion doc's answer manifest and the minted chain's final export (5cb8b94a, the 27/27 canonical record).</p>
+<div class="tw">
+<table>
+<caption>The 27 rulings</caption>
+<thead><tr><th class="qn">Q</th><th>Ruling (one line)</th><th>Lands in</th></tr></thead>
+<tbody>
+<tr><td class="qn">Q1</td><td>Add all four identity/place types (Person, Persona, Place, Project), <strong>Project first</strong> (most complete design); field-level design deferred (round 1)</td><td>W7</td></tr>
+<tr><td class="qn">Q2</td><td>Write promotion/derivation rules as governance via RFC-017's provenance audit + the held RFC-020 v0.2 claim vocabulary (custody / derived / created); comment: "clarify promotion rules with me first — this part is hazy" → sequencing fixed by C4 (round 1)</td><td>W11</td></tr>
+<tr><td class="qn">Q3</td><td>Fix <code>handle_edit</code> to emit EntityDelta so every mutation path audits; comment: refactor for consistency, prevent future drift (round 1)</td><td>W2</td></tr>
+<tr><td class="qn">Q4</td><td>Write the relations-placement matrix; round-1 choice was "consolidate user_relation away (4 rows)" — <span class="rev"><strong>DESCOPED 2026-12-28</strong> by C2: user_relation stays, reserved</span> (round 1 + C2)</td><td>W10</td></tr>
+<tr><td class="qn">Q5</td><td>Yes to both: <strong>Note = facts contained_by parent</strong>; document the two tombstone mechanisms side by side; the nightly recon automation minting Note ENTITIES is a bug — work order: fix → verify a nightly run → backport the 149 entities → retire Note entity type + schema (round 2)</td><td>W1</td></tr>
+<tr><td class="qn">Q6</td><td>Keep one "session" name, disambiguated by qualifier, until T3/T6 land; Terrarium sessions are Session entities with metadata; SessionEvent facts are Session-related events; future harness sessions intend to use/extend the Session entity schema (round 1 + comment)</td><td>W3/W4 design context</td></tr>
+<tr><td class="qn">Q7</td><td><code>wd</code> = working directory; <code>brief</code> = briefing (fact) (round 1, fields)</td><td>W3/W4</td></tr>
+<tr><td class="qn">Q8</td><td>Visibility-first — CC v4 quota bars + yellow/red surfacing; no hard block; doctrinal norm FIELDS settle in a future discussion; enforcement expected later (via cgroups, containers, etc.) (round 1 + comment)</td><td>W3 (ontology), W6 S3; enforcement parked</td></tr>
+<tr><td class="qn">Q9</td><td>Order = Message under certain schema constraints — basically the agent prompt under stricter requirements, military-orders-inspired format carrying task info, resource constraints, and coordination signals/measures (round 1, comment; storage shape settled by Q25)</td><td>W3/W4</td></tr>
+<tr><td class="qn">Q10</td><td>Team = entity with membership edges to Agent entities (four live) (round 1)</td><td>W4</td></tr>
+<tr><td class="qn">Q11</td><td>SendMessage queues when the target is busy/offline; reports persist as substrate facts (round 1)</td><td>W4</td></tr>
+<tr><td class="qn">Q12</td><td>Task-scoped, strictly — listeners/watches get a different lifetime type (round 1)</td><td>W4</td></tr>
+<tr><td class="qn">Q13</td><td><span class="rev"><strong>Full-capability standalone</strong> (in-memory teams/orders) — OVERTURNS the recommended "deliberately minimal"</span> (round 1)</td><td>W4</td></tr>
+<tr><td class="qn">Q14</td><td>Doctrine mirrors sysinfo by reference — sysinfo stays canonical (round 1)</td><td>W3/W4</td></tr>
+<tr><td class="qn">Q15</td><td><span class="rev"><strong>No</strong> to the original MASH reading</span> — operator reframe: MACH not only coordinates task handoff/delegation to agent teams but also <strong>sequences tasks</strong> to avoid exhausting on-device resources; MACH is task-focused; the operator does not manage agent sessions but hands tasks to the chief agent to coordinate its implementation (round 1, comment; D3 redraw ordered)</td><td>W4/W5</td></tr>
+<tr><td class="qn">Q16</td><td>Seed the query-syntax design from the live semantic/search plane (round 1)</td><td>W8</td></tr>
+<tr><td class="qn">Q17</td><td>Studio = MASH's studio UI; the apps-list entry resolves to it; Memogarden Studio will use MASH for sessions; project-studio is its old name, unused since "Projects" was repurposed (round 1 + comment; rename formalized by C1)</td><td>W5</td></tr>
+<tr><td class="qn">Q18</td><td>Threads = generic relation-chain lens; tada v2's Projects tab stays task-specific (round 1)</td><td>W7 design context; thread ③ queue</td></tr>
+<tr><td class="qn">Q19</td><td>Document-plane boundary ruled now, on the notes' own boundaries: readly reads/annotates, formit fills, artilab edits, docling ingests (round 1)</td><td>W12 guardrail (thread ③ queue)</td></tr>
+<tr><td class="qn">Q20</td><td>Round 1: undecided ("remind me what memogarden#26 was"); round 2 comment RESOLVED: the Viewer feature is UI-side — custom fact/entity TYPE VIEWERS (Files render differently from Person, Event, ConversationLog) — NOT the #26 analyzer registry; separate concerns</td><td>W9</td></tr>
+<tr><td class="qn">Q21</td><td>Mint as an unscoped Artifact derived_from the source artifacts, after annotations (thread ③/④ precedent) (round 1)</td><td>Landed as the annotated-export chain (originated_from edges; RFC-017 walk deliberately avoided)</td></tr>
+<tr><td class="qn">Q22</td><td>Run the T3+T6 recon batch now (cheap, gates the harness schema) (round 1)</td><td><strong>LANDED</strong> — recon reports 2026-12-27 (see provenance links below)</td></tr>
+<tr><td class="qn">Q23</td><td>Living document — update in place as rulings land; exports carry state at export time (round 1)</td><td>Living protocol (this roadmap + the discussion doc)</td></tr>
+<tr><td class="qn">Q24</td><td>Migrate recon Note entities to Note facts (round 2) — superseded by the stronger Q5 work order</td><td>W1</td></tr>
+<tr><td class="qn">Q25</td><td>Plain Message facts + an orders metadata profile — <span class="rev"><strong>NOT</strong> a separate <code>_type</code> extending Message (OVERTURNS the own-<code>_type</code> recommendation)</span> (round 2)</td><td>W3/W4</td></tr>
+<tr><td class="qn">Q26</td><td>Different split — the operator hands tasks to the chief agent through an as-yet-unplanned chat app (may end up as a MACH sidebar); MASH is the agent harness used in Memogarden Studio, a different app (round 2)</td><td>W4/W5; chat app parked</td></tr>
+<tr><td class="qn">Q27</td><td>Chief agent <strong>persistent across tasks</strong> (continuity of coordination); team sessions remain task-scoped (round 3)</td><td>W4</td></tr>
+</tbody>
+</table>
+</div>
+<p>2026-12-28 clarifications (these REVISE earlier readings):</p>
+<div class="tw">
+<table>
+<caption>The four clarifications</caption>
+<thead><tr><th class="qn">#</th><th>Clarification</th><th>Lands in</th></tr></thead>
+<tbody>
+<tr><td class="qn">C1</td><td>mg-project-studio: <strong>RENAME app + repo</strong> (RFC-009 artifact-collab purpose stays; new name picked at rename time); per Q17 the renamed Studio uses MASH for sessions</td><td>W5</td></tr>
+<tr><td class="qn">C2</td><td>user_relation: <strong>STAYS in schema, reserved for future features (e.g. user-defined relations); out of scope for now</strong> — supersedes the round-1 "consolidate away" reading; Q4's remaining substance = the relations-placement matrix documenting current state incl. the reservation note</td><td>W10</td></tr>
+<tr><td class="qn">C3</td><td>Packaging: this is a NEW living platform roadmap — <strong>not</strong> an extension of thread ③'s app-upgrade queue; cross-reference it, don't duplicate; living protocol = MD+HTML lockstep, one commit per update, update as items ship</td><td>this roadmap</td></tr>
+<tr><td class="qn">C4</td><td>Promotion rules: <strong>BRIEFING FIRST</strong> (spec D), operator corrects, THEN the rules doc gets written and ratified</td><td>W11</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Provenance links</h3>
+<ul>
+<li>Discussion doc (rulings): retreat repo <code>/home/kureshii/ngjunsiang/retreat-scan-20261223/work/advice/thread2-discussion.html</code>.</li>
+<li>Minted annotated-export chain (8 Artifacts, one <code>originated_from</code> edge each; r3 = the 27/27 canonical record; unscoped per the operator ruling 2026-12-26): a3a36b08-5501-45c1-9312-71dc2a264963 (r1 export 1) → d74aaebb-7d5a-4978-b8de-6756616e85a5 (r1 2) → f4672ae9-3c8c-4580-bbdf-63b717b57f6f (r1 3) → 18dc84b6-98d6-4bc8-99e6-6ec798cfccb9 (r1 4) → d2a431f6-9aa0-4497-a903-cc8c22a81dc7 (r1 5) → 72dbbc10-1336-43d7-ab4b-19615f423be9 (r1 6) → c0c6960a-4b26-4741-8c18-8e5050241f45 (r2) → 5cb8b94a-0cac-47a1-979f-92813fc160bb (r3, 27/27). The first export additionally carries <code>originated_from</code> edges to the three source Artifacts: b0a7d939 (MemoGarden core design), 653c591e (Control Centre dashboard), 42a7a065 (Agent harnesses).</li>
+<li>Companion advice docs (retreat repo <code>work/advice/</code>): <code>schema-explainer.md</code>, <code>control-centre-v4.md</code>, <code>harness-triage.md</code>, recon reports <code>recon-t3-t6-sessions.md</code> (T3/T6, Subagent A) and <code>recon-t1-t2-t4-zcode.md</code> (T1/T2/T4, Subagent B) — both landed 2026-12-27 per Q22.</li>
+</ul>
+</section>
+
+<section id="workitems">
+<h2>Sequenced work items</h2>
+
+<div class="wi">
+<h3>W1 — recon-Note fix lane <span class="chip queued">queued</span></h3>
+<dl>
+<dt>What</dt>
+<dd>Fix the nightly recon automation (the "Daily reconciliation run" automation) to mint Note FACTS (<code>soil create_fact</code>, <code>_type="Note"</code>) with <code>contained_by</code> system_relation edges to the reconciled transactions — NOT core entities. Verify one nightly run observed + fact counts. Backport the 149 Note entities (live 2026-12-26) to Note facts. Retire all Note entities + the Note entity schema row. Refresh the discussion doc's §1.3/D2 counts after the backport. <strong>DESIGN STEP</strong> (the lane's first design decision, not solved): the 149 entities carry NO relations, so "which transaction each note annotates" must be resolved from the notes' short-id text references (<code>lgs:</code> / <code>t7b:</code> style) and/or <code>reconciled_by</code> edges + created_at proximity. OPEN: the scope stamp for backported facts (Finances, inherited from the transactions, recommended).</dd>
+<dt>Why</dt>
+<dd>Q5 ruling + work order (2026-12-27, operator-ordered bug fix); Q24 (migrate) superseded by the Q5 work order.</dd>
+<dt>Gating</dt>
+<dd>None — first lane.</dd>
+<dt>Proposed month</dt>
+<dd>Immediate (first lane).</dd>
+<dt>Spec pointer</dt>
+<dd><code>specs/spec-A-recon-note-fix.md</code></dd>
+</dl>
+</div>
+
+<div class="wi">
+<h3>W2 — delta-integrity lane <span class="chip queued">queued</span></h3>
+<dl>
+<dt>What</dt>
+<dd>Make agent-side entity edits (<code>handle_edit</code>) emit EntityDelta facts (mirror the provider-path diff shape; restores the PRD's promise that all entity mutations audit). Fix the <code>conversation.fold()</code> live defect: it UPDATEs the entity row directly without updating hash/version and writes no EntityDelta (recon found the bare UPDATE at <code>memogarden-system/system/core/conversation.py:129</code> — G3-class defect). Tests for both. Note the RFC-017 interaction: deltas make provenance trees complete.</dd>
+<dt>Why</dt>
+<dd>Q3 ruling + comment (consistent entity-edit paths, prevent future drift); recon-t3-t6-sessions.md §2.1 defect finding.</dd>
+<dt>Gating</dt>
+<dd>None; proposed alongside W1 for repo proximity (both touch memogarden-system).</dd>
+<dt>Proposed month</dt>
+<dd>Jan.</dd>
+<dt>Spec pointer</dt>
+<dd><code>specs/spec-B-delta-integrity.md</code></dd>
+</dl>
+</div>
+
+<div class="wi">
+<h3>W3 — harness schema rail + ontologies (MACH/MASH steps 1–2) <span class="chip queued">queued</span></h3>
+<dl>
+<dt>What</dt>
+<dd>Declare the harness Core schema (Agent/Team/Order/Doctrine/Report shapes; field level where ruled, OPEN where not) and register it through the platform enrollment rail. Intel + Ops ontologies — SHARED with Control Centre v4: one design pass, two consumers. Doctrinal ontology: norm FIELDS settle later (Q8); enforcement is future (cgroups/containers — parked). Orders schema = Message facts + an orders metadata profile (Q25; Q9's required content: task reference, resource constraints, coordination measures/signals, validity — military-orders-inspired format). Q7 fields: <code>wd</code> = working directory; <code>brief</code> = briefing (fact). Doctrine mirrors sysinfo by reference (Q14).</dd>
+<dt>Why</dt>
+<dd>harness-triage.md steps 1–2; execution-plan Dec slot "agent control harness-ontology" (never started → Jan); Q6/Q7/Q8/Q9/Q14/Q25 rulings; T3/T6 recon landed (Q22) so the schema gate is open.</dd>
+<dt>Gating</dt>
+<dd>T3/T6 recon (done 2026-12-27); W10's matrix rides with this lane.</dd>
+<dt>Proposed month</dt>
+<dd>Jan (execution-plan slot).</dd>
+<dt>Spec pointer</dt>
+<dd><code>specs/spec-C-mach-v1.md</code></dd>
+</dl>
+</div>
+
+<div class="wi">
+<h3>W4 — MACH v1 <span class="chip queued">queued</span></h3>
+<dl>
+<dt>What</dt>
+<dd>ActivateTeam(wd, brief, …) / Debrief verbs. Teams = entities with membership edges to Agent entities (Q10). <strong>Introspection first</strong> — context length + breakdown (gates CC v4 S3; T3's <code>db.sqlite</code> usage ledgers — <code>turn_usage</code> / <code>model_usage</code> / <code>tool_usage</code> — are the data source). SendMessage with a message queue when busy/offline + SendReport persisted as substrate facts (Q11). Chief-agent model: the operator hands tasks to the persistent chief agent (Q27); MACH sequences tasks to respect on-device resource constraints (Q15 reframe). Task-scoped team sessions + a distinct lifetime type for listeners/watches (Q12 — type name OPEN). <strong>Full-capability standalone</strong>: in-memory teams/orders when unregistered (Q13 — overturns the recommended "deliberately minimal"; registration is the enhancement, not the floor). Orders = Message facts + orders metadata profile (Q9/Q25).</dd>
+<dt>Why</dt>
+<dd>Q10/Q11/Q12/Q13/Q15/Q25/Q26/Q27; harness-triage.md step 3; execution-plan Jan slot "agent control harness".</dd>
+<dt>Gating</dt>
+<dd>W3 (schema + registration rail).</dd>
+<dt>Proposed month</dt>
+<dd>Jan.</dd>
+<dt>Spec pointer</dt>
+<dd><code>specs/spec-C-mach-v1.md</code></dd>
+</dl>
+</div>
+
+<div class="wi">
+<h3>W5 — Memogarden Studio (rename + MASH) <span class="chip queued">queued</span></h3>
+<dl>
+<dt>What</dt>
+<dd>RENAME the mg-project-studio app + repo (new name picked by the operator at rename time; RFC-009 artifact-collab purpose stays — C1). The renamed Studio uses MASH for sessions (Q17/Q26). MASH v1 verbs: Fold(start, end, summary), Rename, New Chat(start), SendMessage with reply_to; auto-expire stale reads. Fold = MemoGarden-native DELIBERATE compaction and the remedy for CC v4's red status; MASH ships only basic coding tools (experiments/implementation/recon stay with the control harness). MASH prompt patch per recon T2: the system prompt has no Studio-invisibility warning (it asserts terminal streaming — statement 1 in recon-t1-t2-t4) and today's SendMessage is agent-to-agent, so the patch must make SendMessage-to-user the named channel; patch surfaces exist (Custom System Prompt, Output Style, hooks, Desktop Context injection) without a runtime fork. Fold anchor contract PROPOSAL per recon T4: line-span + boundary snippets + verification, no char offsets (summary storage shape OPEN — see spec C's open list). Wireframe direction: Explorer/Studio v1 columns (Timeline / Viewer / Editor / Annotations). Studio artifact-routing policy: architecture → Map; frontend/design → Sketch/Wireframe/Component; spec/RFC → Artifact.</dd>
+<dt>Why</dt>
+<dd>Q15/Q17/Q26; C1 (rename); harness-triage.md step 4 + the Explorer/Studio v1 wireframe; recon T1/T2/T4 findings.</dd>
+<dt>Gating</dt>
+<dd>W3 (schema rail — "do not build MASH UI before Steps 1–2 and the T3/T6 investigations land"; T3/T6 landed).</dd>
+<dt>Proposed month</dt>
+<dd>Jan (studio harness; execution-plan Jan slots "agent studio harness", "Claude model config[?] for MASH"), Feb (UI).</dd>
+<dt>Spec pointer</dt>
+<dd><code>specs/spec-C-mach-v1.md</code> (MASH half)</dd>
+</dl>
+</div>
+
+<div class="wi">
+<h3>W6 — Control Centre v4 <span class="chip queued">queued</span></h3>
+<dl>
+<dt>What</dt>
+<dd>Three-zone topology dashboard as a new tab in the existing operator console (read-only render over MemoGarden entities; agent-first: no private data path; offline stale-marker posture). S1 = Intel schema + hand-seed today's topology + static SVG render (edge style derived from entity state). S2 = Ops overlay (Reports/Blockers/Bugs/Edits/Builds fed by existing signals: devcd deploy webhooks, recon journals, sysinfo incident index; green/black colouring first). S3 = live agent lane (context-length lines, quota bars, yellow/red, Phases checklist) GATED on W4 introspection. Per <code>work/advice/control-centre-v4.md</code>; non-goals hold: no diagram editor, no topology auto-discovery, no S1 live probes, SDK stays a node type. Four unresolved page marks go back to the operator (shaded bar, second server box, second memogarden-sdk, the four Phases rows).</dd>
+<dt>Why</dt>
+<dd>CC v4 decision doc; Intel/Ops ontologies shared with W3 (one design pass, two consumers).</dd>
+<dt>Gating</dt>
+<dd>S1/S2 ride the W3 ontology pass; S3 gated on W4 introspection.</dd>
+<dt>Proposed month</dt>
+<dd>S1 Jan, S2 Feb, S3 with W4.</dd>
+<dt>Spec pointer</dt>
+<dd><code>work/advice/control-centre-v4.md</code> (retreat repo) — no dedicated draft spec in this lane.</dd>
+</dl>
+</div>
+
+<div class="wi">
+<h3>W7 — memogarden-projects + identity/place plane <span class="chip queued">queued</span></h3>
+<dl>
+<dt>What</dt>
+<dd>Project first — most complete design (Q1). Person/Persona/Place design pass deferred; Earth's geo rides the future Android Location lane. Project = new Core entity riding existing container semantics (<code>contained_by</code>, 52,397 live edges 2026-12-26); closing is explicit, dormant-not-closed per the notes.</dd>
+<dt>Why</dt>
+<dd>Q1 ruling; execution-plan Jan slot "memogarden-projects".</dd>
+<dt>Gating</dt>
+<dd>None for the design pass. Implementation cross-references thread ③'s Projects slices (v2-queue #5–#7: Project entity + tab on the tada side; task→project association; multi-<code>follows_from</code>) — cross-reference, don't duplicate (C3). Q18 boundary: Threads = the generic relation-chain lens; the Projects tab stays task-specific.</dd>
+<dt>Proposed month</dt>
+<dd>Jan (design pass, execution-plan slot); implementation with tada v2 (thread ③ queue).</dd>
+<dt>Spec pointer</dt>
+<dd>None dedicated — design pass against <code>plan/memogarden_prd_v0_11_0.md</code> and the notes' memogarden-projects design (Artifact b0a7d939, §memogarden-projects).</dd>
+</dl>
+</div>
+
+<div class="wi">
+<h3>W8 — query-syntax design kickoff <span class="chip queued">queued</span></h3>
+<dl>
+<dt>What</dt>
+<dd>Design kickoff for the query syntax (one of the three defining pillars, yet undesigned). Seeded from the live semantic/search plane (Q16): memogarden-search's <code>search</code> verb semantic/hybrid strategies are the substrate candidate.</dd>
+<dt>Why</dt>
+<dd>Q16 ruling; tension T-a.</dd>
+<dt>Gating</dt>
+<dd>None — design only.</dd>
+<dt>Proposed month</dt>
+<dd>Feb.</dd>
+<dt>Spec pointer</dt>
+<dd>None dedicated — design kickoff.</dd>
+</dl>
+</div>
+
+<div class="wi">
+<h3>W9 — Viewer custom type viewers <span class="chip queued">queued (backlog)</span></h3>
+<dl>
+<dt>What</dt>
+<dd>UI-side per-type rendering in the Viewer: Files render differently from Person, Event, ConversationLog, etc. (Q20 as reframed round 2). NOT the memogarden#26 analyzer registry — separate concerns; #26's trigger and registry design stay their own lane.</dd>
+<dt>Why</dt>
+<dd>Q20 round-2 comment resolution (operator).</dd>
+<dt>Gating</dt>
+<dd>With Viewer app work (no Viewer app build scheduled yet).</dd>
+<dt>Proposed month</dt>
+<dd>Backlog.</dd>
+<dt>Spec pointer</dt>
+<dd>None dedicated.</dd>
+</dl>
+</div>
+
+<div class="wi">
+<h3>W10 — relations-placement matrix <span class="chip queued">queued</span></h3>
+<dl>
+<dt>What</dt>
+<dd>Write the relations-placement matrix documenting the CURRENT state: which store owns which edge kinds — soil.system_relation kinds (result_of, supersedes, contained_by, replies_to, reconciled_by, originated_from, triggers, explained_by, duplicate_of, superseded_by) vs core.user_relation — with the reservation note: user_relation STAYS in schema, reserved for future features (e.g. user-defined relations); out of scope for now (C2). Consolidation is OUT OF SCOPE.</dd>
+<dt>Why</dt>
+<dd>Q4 as clarified 2026-12-28 (C2) — the round-1 "consolidate away" reading is superseded.</dd>
+<dt>Gating</dt>
+<dd>Rides with W3 (the harness schema declares relations and needs the matrix).</dd>
+<dt>Proposed month</dt>
+<dd>With W3 (Jan).</dd>
+<dt>Spec pointer</dt>
+<dd>None dedicated — the matrix itself is the deliverable (doc, lands in this directory or docs/).</dd>
+</dl>
+</div>
+
+<div class="wi">
+<h3>W11 — promotion-rules briefing → rules <span class="chip queued">queued</span></h3>
+<dl>
+<dt>What</dt>
+<dd>Spec D is the BRIEFING: the two-layer model recap; the governing vocabulary (RFC-017 provenance audit + RFC-020 v0.2 custody/derived/created claims); the live evidence cases — Event (fact→entity via verdict identity), Task (fact→entity via tada cutover), Session (SessionEvent→entity registration), Notification, docling File→Document→Artifact chain, and the recon-Notes case (entity used where a fact was intended — the ruled bug) — then DRAFT per-type promotion rules as proposals. The operator corrects the briefing FIRST; the rules doc is written and ratified only after.</dd>
+<dt>Why</dt>
+<dd>Q2 ruling + its comment ("clarify with me first"); C4 (briefing-first sequencing).</dd>
+<dt>Gating</dt>
+<dd>Operator review of the briefing (the gate IS the sequencing).</dd>
+<dt>Proposed month</dt>
+<dd>Jan.</dd>
+<dt>Spec pointer</dt>
+<dd><code>specs/spec-D-promotion-briefing.md</code></dd>
+</dl>
+</div>
+
+<div class="wi">
+<h3>W12 — app-upgrade items (cross-reference) <span class="chip xref">cross-reference</span></h3>
+<dl>
+<dt>What</dt>
+<dd>readly v2 (newsletters, ebooks, PDF annotation), formit (PDF form fill), terrarium v2 (PWA install/uninstall, move tab to session, Android native viewer), tada v2 leftovers (Projects tab, schedule fields, event reviews), ZCode-related items. All live in thread ③'s living queue — cross-reference, no duplication (C3).</dd>
+<dt>Why</dt>
+<dd>Q19's document-plane boundary is the standing guardrail for that queue (readly reads/annotates, formit fills, artilab edits, docling ingests); Q18 keeps Threads vs Projects-tab separated there.</dd>
+<dt>Gating</dt>
+<dd>Owned by the thread ③ queue and its own recon reports.</dd>
+<dt>Proposed month</dt>
+<dd>Per that queue's bands (Now–Dec, Jan, backlog).</dd>
+<dt>Spec pointer</dt>
+<dd><code>notes/app-upgrade-roadmap-v2/v2-queue.md</code> (+ the HTML twin — the operator's copy).</dd>
+</dl>
+</div>
+</section>
+
+<section id="parked">
+<h2>Explicitly parked</h2>
+<ul>
+<li><strong>Chief-agent chat app design spike</strong> (W4 adjunct): the as-yet-unplanned app the operator hands tasks through (Q26); may become a MACH sidebar — dashed in diagram D3. Design spike only, no build commitment.</li>
+<li><strong>Identity/place field-level design</strong> (W7 adjunct): Person/Persona/Place fields + Earth geo (Android Location lane as the future source) — deferred by Q1 to a dedicated pass.</li>
+<li><strong>Norm enforcement mechanics</strong> (Q8 comment): cgroups/containers and any hard-limit machinery — future; visibility-first (CC v4) is the ruled posture until then; doctrinal norm FIELDS also settle later (Q8).</li>
+<li><strong>NFT/social items</strong> (thread ⑤ parked): out of this roadmap's scope; recorded in the retreat's social-layer triage.</li>
+</ul>
+</section>
+
+<section id="protocol">
+<h2>Living protocol</h2>
+<ul>
+<li>This roadmap updates as items ship: statuses move queued → in-flight → landed; months adjust when reality diverges; the decision-basis table gains rows only if the operator adds rulings (new rounds get new Q-numbers in the discussion doc, which stays the rulings doc of record).</li>
+<li>MD + HTML in lockstep: every update is ONE commit touching both files (parent commits; builders do not run git).</li>
+<li>Counts pinned "live 2026-12-26" (Note entities 149, Note facts 881, contained_by 52,397, user_relation 4 explicit_link, and the rest of the discussion doc's pinned inventory) refresh from the owning lane's verify step — e.g. W1's verify refreshes §1.3/D2 counts — never by re-querying from this document.</li>
+<li>Reversals stay recorded: Q13 (full-capability standalone over the recommended minimal), Q15/Q26 (the MASH reading reversed), Q25 (own-<code>_type</code> recommendation overridden), C2 (user_relation consolidation descoped). The decision-basis table is append-only in spirit: existing rows are corrected only via new rulings/clarifications.</li>
+<li>Minting: the discussion doc's exports are already minted unscoped (the 8-node chain, Q21/Q23); this roadmap and the draft specs mint as unscoped Artifacts after operator lookover (per the ratify spec) — the parent session owns that step.</li>
+</ul>
+</section>
+
+<footer>
+Platform &amp; harness roadmap · minted 2026-12-28 by the thread-2 ratification lane (BUILDER-R) · ratified from the 2026-12-27/28 discussion (27/27 rulings + the four 2026-12-28 clarifications) · rulings doc of record: <code>work/advice/thread2-discussion.html</code> (retreat repo) · MD twin: <code>roadmap.md</code> (identical content; update both in one commit).
+</footer>
+
+</main>
+</body>
+</html>
