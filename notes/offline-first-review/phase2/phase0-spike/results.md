@@ -209,5 +209,25 @@ trust. The CA (and the spike app, whose keystore key dies with the
 install) MUST be removed from the phone at teardown; the removal is
 recorded below before the session closes.
 
-**Teardown record:** (filled at teardown — worker deleted, device
-cleaned, settings restored)
+**Teardown record:** ALL EXECUTED 2026-12-28, verified:
+- **Security item RESOLVED**: MEMOSPIKE CA uninstalled from the phone's
+  user trust store (Settings → Trusted certificates → User → Uninstall;
+  the store retains ONLY the operational `MemoGarden Internal CA`,
+  untouched); spike app uninstalled (`me.memogarden.spike` — its
+  AndroidKeyStore alias is destroyed with the install);
+  `/sdcard/Download/memospike-ca.pem` and `/data/local/tmp/spike-leaf.pem`
+  removed from the device. The spike CA's key material remains in git
+  history on this branch (evidence); the CA must NEVER be installed on
+  any device — recorded as a standing caution for the ratification
+  lookover.
+- **Worker deleted**: `memogarden-sat-spike` removed from Cloudflare
+  (the workers.dev URL is dead; scaffold left at
+  `~/ngjunsiang/sat-spike-worker-20261228/` as inert scratch).
+- **Phone settings restored**: `screen_off_timeout` back to 15000
+  (operator's 15 s default), `svc power stayon` off, all adb
+  forwards/reverses cleared, host spike servers stopped (7401/7403/
+  7404/7405 all verified down).
+- **Branches pushed**: `agent/offline-first-phase2/design-threads`
+  (through `3e4cf25`) and `memogarden-android` `feat/phase0-spike`
+  (spike app `e89bde2`, new branch). Spike worktree deregistered and
+  removed; the design worktree claim stays live for the lane.
