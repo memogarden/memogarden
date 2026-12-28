@@ -145,7 +145,10 @@ profiles) rides the enrollment/manifest mechanism. **Design constraint
 (cited):** the registration rail has NO update path for derived capabilities
 (sessions.yaml deploy note, 2026-11-19, cited in recon A) — get the
 declaration right first time or plan the rail's update path explicitly as
-part of this lane.
+part of this lane. Per the round-1 operator correction (2026-12-28): the
+Session entity is the GENERIC app-session entity for any stateful app —
+Terrarium is the first instance; memogarden-studio's agent sessions will
+be Session entities too (T6 option (a) confirmed).
 
 **Standalone floor (Q13 + offline-first).** Full capability without
 MemoGarden: teams and orders run in memory; registration persists them.
