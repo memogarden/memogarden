@@ -157,15 +157,15 @@ Provenance links:
   the API today; the protocol design is roadmap W13). The **Intel/Ops/
   doctrinal ontologies are MACH-INTERNAL schemas** — the chief agent's
   (and its teams') situational model, NOT memogarden schemas ("they do
-  not necessarily map to user reality"). The memogarden-persisted
-  **PRESENTABLE SUBSET** is what CC v4 renders, pending the **C5
-  CHECKPOINT** (ruling or design decision at W3 kickoff):
-  Option 1 (parent lean) — MACH persists the presentable subset
-  (deployment records, report history, order history, host/service
-  topology facts) as its audit/presentation shadow, and CC v4 renders
-  that persisted plane as designed; Option 2 — CC v4 reads a MACH API
-  surface directly (breaks the read-only-over-MemoGarden,
-  no-private-data-path design; needs a MACH API + auth lane).
+  not necessarily map to user reality"). **C5 RESOLVED (v3.1, operator
+  rationale 2026-12-28): the internal ontology STAYS MACH-PRIVATE** —
+  it never appears in users' memogarden as native schema types; when
+  warranted it is recorded as agent-authored Artifacts (custom
+  metadata) or File blobs — content with scope, not schema. CC v4's
+  render source = the persisted plane + any situational SNAPSHOTS the
+  chief agent publishes as artifacts (records, not the model). The
+  round-2 options (persistable presentable subset vs MACH API lane)
+  are both superseded — neither is needed.
   Doctrinal ontology: norm FIELDS settle later (Q8 — as MACH-internal
   fields, C6); enforcement is future (cgroups/containers — parked).
   Orders schema = Message facts + an orders metadata profile (Q25;
@@ -254,12 +254,14 @@ Provenance links:
   editor, no topology auto-discovery, no S1 live probes, SDK stays a
   node type. Four unresolved page marks go back to the operator (shaded
   bar, second server box, second memogarden-sdk, the four Phases rows).
-- **WHY:** CC v4 decision doc; Intel/Ops ontologies shared with W3 (one
-  design pass, two consumers).
+- **WHY:** CC v4 decision doc; the schema design pass serves both
+  (orders/reports/doctrine shapes) — the Intel/Ops situational ontology
+  itself is MACH-internal (C5 resolved).
 - **GATING:** S1/S2 ride the W3 ontology pass — render source = the
-  memogarden-persisted projection pending the C5 ruling (spec C v3
-  checkpoint: persisted presentable subset [Option 1, parent lean] vs
-  MACH API [Option 2]); S3 gated on W4 introspection.
+  memogarden-persisted plane + situational snapshots the chief agent
+  publishes as artifacts (C5 RESOLVED v3.1: the internal ontology
+  stays MACH-private — records, not the model); S3 gated on W4
+  introspection.
 - **PROPOSED MONTH:** S1 Jan, S2 Feb, S3 with W4.
 - **SPEC POINTER:** `work/advice/control-centre-v4.md` (retreat repo) —
   no dedicated draft spec in this lane.

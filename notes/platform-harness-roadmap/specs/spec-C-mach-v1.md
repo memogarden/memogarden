@@ -7,7 +7,10 @@ resolution); v2.1 (2026-12-28): Open item 4 resolved — Fold storage
 convention pinned (overlay model; refs + snippets + span hash;
 triggered_by operator|agent|system); v3 (2026-12-28): operator review
 round 2 — internal/persisted plane split, Doctrine/Reports profiles,
-Agent sufficiency verified; living document, update as items ship;
+Agent sufficiency verified; v3.1 (2026-12-28): C5 checkpoint RESOLVED —
+internal ontology stays MACH-private (recorded as agent-authored
+artifacts/blobs when warranted); Orders/Reports get MemoGarden schemas
+(auditable communication); living document, update as items ship;
 provenance:
 discussion doc v2.3 + the 8-node annotated-export chain (artifacts
 a3a36b08…5cb8b94a).**
@@ -35,11 +38,13 @@ steps plus the MASH items this spec carries:
    self-declaring external (schema registration does not exist in the
    API today; the protocol design is roadmap W13); standalone keeps
    local shapes (Q13; v3 C4: memory + device storage).
-2. **Step 2 — ontologies (v3: the MACH-internal plane):** the Intel +
-   Ops + doctrinal ontologies are MACH-INTERNAL schemas (C5 — the
-   situational model driving harness presentation, NOT memogarden
-   schemas); what CC v4 renders is the memogarden-persisted PRESENTABLE
-   SUBSET, pending the C5 checkpoint (§2).
+2. **Step 2 — ontologies (v3: the MACH-internal plane; v3.1: the
+   boundary is RESOLVED):** the Intel + Ops + doctrinal ontologies are
+   MACH-INTERNAL schemas (C5 — the situational model driving harness
+   presentation, NOT memogarden schemas); CC v4's render source = the
+   persisted plane + any situational SNAPSHOTS the chief agent
+   publishes as artifacts — the internal model stays in MACH (§2,
+   RESOLVED block).
 3. **Step 3 — MACH v1:** ActivateTeam/Debrief task lifecycle, introspection
    first (gates CC v4 S3), SendMessage queue + SendReport persistence,
    chief-agent model, task sequencing, lifetime rules, full-capability
@@ -103,9 +108,14 @@ steps plus the MASH items this spec carries:
   SAME ontologies MACH's Control block needs — one design pass, two
   consumers; CC S3 (live agent lane) is GATED on MACH introspection.
   v3 (C5): the ontologies are MACH-INTERNAL schemas, so the
-  shared-design reading's RENDER PATH is the flagged tension — CC v4's
-  data path needs a ruling at W3 kickoff (the C5 checkpoint, §2:
-  persisted presentable subset vs MACH API).
+  shared-design reading's RENDER PATH was the flagged tension. v3.1
+  (RESOLVED): CC v4's render source = the persisted plane + any
+  situational SNAPSHOTS the chief agent publishes as artifacts; the
+  internal model stays in MACH. The "one design pass, two consumers"
+  framing is revised: the schema DESIGN PASS still serves both (the
+  orders/reports/doctrine shapes), but the internal ontology is
+  MACH-private and CC v4 renders records, not the model (§2 RESOLVED
+  block).
 - **T2 finding (recon B):** ZCode's system prompt has NO statement that the
   user cannot read the session stream — statement 1 asserts the opposite
   (terminal-native default) — and the existing SendMessage tool is
@@ -156,10 +166,13 @@ steps plus the MASH items this spec carries:
   messages + profiles, Doctrine artifacts + profile, Team/Agent
   membership, Session + fold events) and the MACH-internal plane (the
   Intel/Ops/doctrinal situational model); the CC v4 render path is the
-  flagged CHECKPOINT (§2, Options 1/2).
+  flagged CHECKPOINT (§2, Options 1/2). v3.1: that checkpoint is
+  RESOLVED by operator rationale (§2's RESOLVED block) — the Options
+  are superseded.
 - **C6 — open-items disposition:** nothing beyond the two schema planes
   needs an immediate answer; each remaining open's deferral point is
-  stated (Open items); the ONLY gate at Items 1–2 is the C5 checkpoint.
+  stated (Open items); the ONLY gate at Items 1–2 is the C5 checkpoint
+  (v3.1: RESOLVED — §2).
 
 ## Design
 
@@ -265,7 +278,7 @@ later; loopback fallback posture). v2 note stands: there is no
 registration step to switch on — when integrated, the schemas are simply
 already in memogarden.
 
-### 2. The two planes + the ontologies (step 2; v3 — operator review round 2, C5)
+### 2. The two planes + the ontologies (step 2; v3 — operator review round 2, C5; v3.1 — boundary RESOLVED)
 
 **The C5 ruling: the Intel/Ops/doctrinal ontologies are MACH-INTERNAL
 schemas — NOT memogarden schemas** ("they do not necessarily map to user
@@ -274,15 +287,31 @@ reality"). They are internal schemas in MACH, modelling the chief agent's
 control harness presents information to the user. Spec C's design
 therefore splits into TWO planes:
 
-1. **MemoGarden-persisted plane** (the ruled pieces — declared in §1):
-   Order messages + the orders profile (Q25), Report messages + the
-   reports profile (C3), Doctrine artifacts + the doctrine profile (C2),
-   Team/Agent membership (Q10 — Agent entities live, C1-verified), and
-   Session entities + fold events (round-1 correction 4).
+1. **MemoGarden-persisted plane (user-visible)** (the ruled pieces —
+   declared in §1): Order messages + the orders profile (Q25), Report
+   messages + the reports profile (C3), Doctrine artifacts + the
+   doctrine profile (C2), Team/Agent membership (Q10 — Agent entities
+   live, C1-verified), and Session entities + fold events (round-1
+   correction 4). Orders/Reports MUST show up — auditable
+   operator↔agent communication, hence MemoGarden schemas.
 2. **MACH-internal plane** (NOT memogarden schemas): the Intel/Ops/
-   doctrinal situational model — the chief agent's and teams' working
-   understanding (live state, resource accounting, engagement geometry),
-   driving harness presentation.
+   doctrinal situational ontology — the chief agent's (and teams')
+   understanding of the system (live state, resource accounting,
+   engagement geometry), driving harness presentation. It NEVER appears
+   in users' memogarden as native schema types.
+
+**Recording note (v3.1):** the internal state, when warranted, lands in
+memogarden as agent-authored Artifacts (custom metadata) or File blobs —
+CONTENT with scope, not SCHEMA (never native schema types in users'
+memogarden) — e.g. a situational snapshot the chief agent publishes for
+the operator's review.
+
+**Multi-user implication (v3.1):** native MACH schema types would be
+globally visible to every principal and confusing to other operators;
+keeping the ontology internal (or as scopeable content) preserves their
+memogarden view. **Presentation freedom:** MACH-specific concepts may be
+UI-labelled differently for friendlier UX; the internal ontology stays
+internal regardless of labels.
 
 The ontology content below is Plane-2 material — kept from v2, now under
 the internal-plane framing:
@@ -296,7 +325,7 @@ the internal-plane framing:
 - **Status and deployment state are fields** on those entities; edge style —
   solid vs dashed, dark vs light blue, ended — derives from them at render
   time (the diagram is a projection of entity state, not a stored picture;
-  render source per the C5 checkpoint below).
+  render source per the RESOLVED plane boundary below, v3.1).
   CC v4's non-goals hold: no diagram editor, no topology auto-discovery, no
   S1 probes, SDK stays a node type.
 - **Doctrinal ontology** (MACH-specific): coordination measures =
@@ -310,21 +339,34 @@ the internal-plane framing:
   friendly evolution). Enforcement mechanics (cgroups/containers) stay
   parked.
 
-**CHECKPOINT (v3 — the flagged CC v4 tension; needs a ruling or design
-decision at W3 kickoff).** The CC v4 decision (`control-centre-v4.md`)
-had CC v4 rendering Intel/Ops entities FROM memogarden ("one design
-pass, two consumers"). Under C5 the ontologies are internal, so CC v4's
-data path needs one of:
+**RESOLVED (v3.1) — the plane boundary (operator rationale).** The C5
+checkpoint (v3 — the flagged CC v4 tension: persisted presentable
+subset vs MACH API, Options 1/2) is RESOLVED by the operator's
+rationale (2026-12-28, pinned brief `spec-C-v31-corrections.md`),
+quoted near-verbatim as the GOVERNING text:
 
-- **Option 1 (parent lean):** MACH persists the PRESENTABLE SUBSET as
-  memogarden entities — the parts that map to operator reality
-  (deployment records, report history, order history, host/service
-  topology facts) — and CC v4 renders that persisted plane as designed.
-  The live working model stays internal; the persisted subset is its
-  audit/presentation shadow.
-- **Option 2:** CC v4 reads from a MACH API surface directly (breaks the
-  read-only-over-MemoGarden, no-private-data-path design; needs a MACH
-  API + auth lane).
+> MACH is a control plane for agents; the operator hands tasks over to
+> MACH for implementation. From the operator perspective, the key
+> entities are tasks, messages, toolcalls, etc. Any other operator
+> (aside from the owner) would likely not be interested in the
+> MACH-specific ontology. UI-wise these may be labelled differently to
+> present a friendlier UI/UX to users. Therefore the internal ontology
+> should NOT show up in users' memogarden — potentially adding to their
+> confusion; it represents the chief agent's understanding of the
+> system. It may be recorded in memogarden as an agent-authored
+> document/artifact (with custom metadata) or as a File blob. Orders
+> and Reports MUST show up in memogarden — being auditable
+> communication between operator and agent, they get MemoGarden
+> schemas.
+
+Consequence (the checkpoint's Options 1/2 are both superseded — neither
+a presentable-subset persistence lane nor a MACH API lane): the
+internal ontology stays MACH-private (the §2 lists); when warranted it
+is recorded in memogarden as agent-authored Artifacts (custom metadata)
+or File blobs — CONTENT with scope, not SCHEMA; the memogarden-schema
+plane is Orders/Reports/Doctrine/membership/sessions (§2); CC v4
+renders the persisted plane + published situational snapshots —
+records, not the model.
 
 ### 3. MACH v1 (step 3)
 
@@ -515,9 +557,10 @@ fix remains independent of this convention.
 immediate answer beyond Items 1–2?): NO — nothing beyond the two schema
 planes needs an immediate answer.** Each remaining open's deferral point
 is stated below; fold summary storage is already RESOLVED (round 1, the
-overlay convention). The ONLY gate at Items 1–2 is the C5 checkpoint
-(the internal-vs-persisted boundary, which shapes what — if anything —
-persists).
+overlay convention). The Items 1–2 gate — the C5 checkpoint (the
+internal-vs-persisted boundary, which shapes what — if anything —
+persists) — is RESOLVED (v3.1, §2): the boundary is pinned, no gate
+remains on the schema add.
 
 1. **OPEN — norm-field shapes (Q8 deferred).** The doctrinal ontology's
    consumption-norm/trigger/allocation field shapes are not settled; the
@@ -582,10 +625,11 @@ persists).
   SendMessage/queue operate locally — memory + device storage such as
   IDB (Q13 as clarified by C4); orders/doctrine/report persistence
   resumes on reconnect (offline-first).
-- **Two planes (v3, C5):** the Intel/Ops/doctrinal situational model
-  runs as MACH-internal state (no memogarden writes for it); the C5
-  checkpoint (persisted presentable subset vs MACH API) resolves at W3
-  kickoff, before CC v4 S1/S2 render work.
+- **Two planes (v3, C5; boundary RESOLVED v3.1):** the Intel/Ops/
+  doctrinal situational model runs as MACH-internal state (no
+  memogarden writes for it — recorded, when warranted, only as
+  agent-authored Artifacts/File blobs); CC v4 S1/S2 render from the
+  persisted plane + published situational snapshots.
 - **Chief-agent model:** the chief agent persists across tasks (Q27) and
   sequences team sessions within resource constraints (Q26).
 - **T2 patch:** a MASH-patched session's prompt names SendMessage-to-user
