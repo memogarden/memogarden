@@ -23,6 +23,15 @@
 >    core process are superseded (including the Docker image ENV
 >    default).
 
+> **Amendment (2026-12-28, satellite handshake spec v0.3).** The §12.2
+> provider registration schema gains a `type` field —
+> `type: server | satellite | app`, optional, default `server`
+> (backward compatible with every registered provider today). A
+> `type: satellite` registration gates attestation + TLS-leaf minting
+> at approval (the loopback satellite's identity material) per the
+> protocol spec of record,
+> `plan/satellite_handshake_specification_v0_3.md` §4.
+
 ## Abstract
 
 This RFC specifies the package structure for MemoGarden's codebase and how development artifacts map to deployed systems. MemoGarden uses explicit command verbs (`serve`, `run`, `deploy`) to determine configuration sources and file locations, with operator-declared resource profiles controlling runtime behavior.
@@ -957,6 +966,7 @@ only modules whose origin resolves under an allowlisted **provider root**
 | 2.1 | 2026-11-05 | Provider registration resolved: server-side registry + API-resource registration + in-process execution (§12.2, supersedes entry-point discovery); added memogarden-client repo and `memogarden` CLI entry point to §2.1; documented client vs server command surfaces |
 | 2.2 | 2026-11-05 | §12.2 origin pin: registration activates operator-placed code only (provider roots, plugin-dir loader, runtime re-check); auth transport note (X-API-Key canonical, Bearer-for-API-keys undecided) |
 | 2.3 | 2026-11-21 | Schematic review after first production deployments — goal and profile architecture unchanged: §5.2 enforcement points (systemd cgroup controls per profile; in-process self-limiting demoted), §5.3 canonical env-var set as shipped + port convention, §6 lingering semantics + §6.3 ingest companion units, §1.1 dependency-principle wording, implementation-experience note. |
+| 2.4 | 2026-12-28 | §12.2 registration schema gains `type: server \| satellite \| app` (optional, default `server`); a `type: satellite` registration gates attestation + TLS-leaf minting at approval (satellite handshake spec v0.3 §4) |
 
 ---
 

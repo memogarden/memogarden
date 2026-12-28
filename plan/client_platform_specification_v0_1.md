@@ -49,6 +49,129 @@ through it, unchanged).
 >    LAN webapps need proxy-terminating TLS or a native/API-only tier —
 >    this shapes the proxy.
 
+> **Amendment (2026-12-28, offline-first Phase 2 — Thread C: naming tiering ratified).**
+> Rulings of record:
+> `notes/offline-first-review/rulings-of-record.md` §"Phase-2 thread
+> resolutions (2026-12-28)" (commit `0aa51a8`); empirical backing = the
+> phone-verify addendum (`notes/offline-first-review/phase1-close-out.md`,
+> 2026-12-27).
+>
+> 1. **Naming tiers RATIFIED as-is** (names unchanged:
+>    `memogarden.localhost` / `memogarden.local` / `memogarden.internal` /
+>    `memogarden.net`). Roles of record: `.localhost` = the same-computer
+>    tier (RFC 6761); `.local` = the mDNS-capable desktop tier
+>    (Linux+avahi, macOS, Windows 10+) AND the DNS-SD
+>    identity-advertisement carrier — its "auto-discovery default" role is
+>    RETIRED (empirically dead in Android browsers, 12-27 addendum);
+>    `.internal` = the static-DNS universal LAN name, resolved by explicit
+>    configuration (router DNS entry RECOMMENDED — one config covering
+>    every LAN device incl. phones; desktop hosts-file fallback;
+>    first-touch bootstrap as the no-config lane); `.net` = the
+>    remote/tunnel tier, the online-enhancement plane (R2).
+> 2. **§9.2 supersessions.** (a) The advertiser of record = **avahi**
+>    (landed Phase-1, operator-gated; the address record `memogarden.local`
+>    is live today) — "python-zeroconf embedded in the memogarden process
+>    is the ruled default" is SUPERSEDED; zeroconf-in-process stays an
+>    allowed alternative for packaged installs. (b) The DNS-SD TXT field
+>    list of record supersedes §9.2's: `instance`, `pk` (instance identity
+>    pubkey), `name` (instance_name), `ver` (api_version), `idm`
+>    (identity_mode), `tls=1`, `port=8443` — the port is the LAN proxy
+>    listener, NOT loopback 7400. (c) DNS-SD service advertisement +
+>    identity verification are designed in the server-identity handshake
+>    spec (`plan/server_identity_handshake_specification_v0_1.md`, landing
+>    in this same Phase-2 session): discovery is a handshake concern
+>    (lanes: DNS-SD TXT where mDNS works / static names /
+>    typed-first-touch), never authentication (§9.1's rule stands).
+> 3. **§9.4 supersession.** The LAN TLS default = **own-CA-distributed
+>    trust** (the internal CA installed into the device trust store /
+>    delivered at enrollment) + instance identity pinning (handshake
+>    spec); the TOFU-SPKI-pin mechanism is SUPERSEDED as the LAN DEFAULT
+>    and remains the native-app fallback where no CA is installed. Cert
+>    approach ratified by execution (ECDSA P-256 CA + leaf minted and live
+>    2026-12-26): mint-at-install is the standing model; the leaf re-mints
+>    INDEPENDENTLY of the CA, so SAN churn (e.g. LAN IP change) needs only
+>    a proxy cert redeploy — never device re-trust.
+> 4. **§11.3 (Host allowlist).** Exact-name matching STANDS (suffix
+>    matching rejected); the LAN exact entries `memogarden.local` +
+>    `memogarden.internal` are live (Phase-1); raw-IP entries stay
+>    REJECTED (operator ruling 2026-12-27). PROPOSAL awaiting operator
+>    ruling `provisional(2026-12-28):` — an identity-verified host lane: a
+>    raw-IP Host accepted ONLY when the connection's TLS cert chains to
+>    the instance CA (IP SAN covered) AND the instance identity verifies
+>    per the handshake; browser-side TLS hostname validation already kills
+>    DNS-rebinding for browser clients (the instance cert carries no
+>    attacker-name SAN). Default stays closed until the operator rules.
+>    PARKED (2026-12-28, operator direction): the lane stays closed
+>    pending the Android-satellite revisit
+>    (`notes/android-satellite-design-direction.md`).
+> 5. **Phone-on-LAN un-park path** (lifts the 2026-12-27 PARK):
+>    RECOMMENDED = one router DNS entry
+>    (`memogarden.internal A <box-LAN-IP>`) — zero code; CA + SANs +
+>    allowlist entry are all live, so phone Chrome works immediately once
+>    the name resolves. Chrome is the LAN browser of record (Firefox
+>    ignores Android user CAs; its per-browser "use system certificate
+>    store" toggle is an operator-optional fix).
+
+> **Amendment (2026-12-28, offline-first Phase 2 — Thread A: server-identity handshake of record).**
+> Rulings of record:
+> `notes/offline-first-review/rulings-of-record.md` §"Phase-2 thread
+> resolutions (2026-12-28)" (commit `0aa51a8`); protocol spec of record:
+> `plan/server_identity_handshake_specification_v0_1.md` (the
+> OQ-2/OQ-4/OQ-5 answer — discovery → identity verification → negotiated
+> connection).
+>
+> 1. **§9 (discovery) re-homes to the handshake's discovery lanes.**
+>    Lanes of record: **D1** DNS-SD (`_memogarden._tcp.local.` + identity
+>    TXT, where mDNS works), **D2** static names (`memogarden.internal`
+>    via router DNS, hosts-file fallback), **D3** typed/first-touch
+>    entry, and **stored-config reconnect** (no discovery at all — §9.3's
+>    no-IdP-round-trip rule stands). §9.1's "mDNS is discovery, never
+>    authentication" STANDS and gains the verification layer above it:
+>    the handshake verifies the advertised identity against the pinned
+>    instance before any session auth (spec §6).
+> 2. **§8.1 (shared registry) extension.** Registry entries gain pin
+>    fields beside `instance_id`: `pubkey`, `key_id`,
+>    `tls_ca_fingerprint`, `tls_leaf_fingerprint` — recorded at
+>    enrollment (the RFC-018 amendment's `server_identity` block) or at
+>    first-touch capture (TOFU-style pre-pin of the public identity
+>    document). The fail-closed rule extends from `instance_id` alone to
+>    ANY pin-field change: surface to the user, reconnect only on an
+>    explicit user-confirmed re-pin gesture; never auto-re-pin.
+>    `discovered_via` values map to lanes D1 (`mdns`) / D2 (`static`) /
+>    D3 (`typed` | `manual`).
+> 3. **§11.1 (path map).** `/-/identity` joins the reserved-path
+>    universe: an unauthenticated identity document, public material
+>    only, nonce proof per spec §4 (the RFC-019 §11.1 registry is
+>    amended in step).
+> 4. **§10.2 cross-reference.** Enrollment completion records
+>    `server_identity` pins (the RFC-018 amendment block; spec §7): the
+>    enrollment payloads gain the instance's public identity block, and
+>    the app records it per item 2.
+
+> **Amendment (2026-12-28, loopback recognition ruling — operator).**
+> Ruling of record: `notes/offline-first-review/rulings-of-record.md` §
+> "Loopback recognition ruling (2026-12-28)"; loopback transport
+> profile: handshake spec §8.
+>
+> 1. **Recognition rule (normative, all apps):** a source at ANY address
+>    form — loopback, LAN name, raw IP, tunnel — is recognized as
+>    MemoGarden ONLY after a successful handshake (the server-identity
+>    handshake spec's verification). Discovery/scanning UIs MUST display
+>    only successfully-handshaken servers.
+> 2. **Loopback and on-device names are UNTRUSTED by default:** any
+>    local process can serve on `127.0.0.1`, and on desktop systems any
+>    local process can claim any hostname (hosts-file). Neither ports,
+>    names, nor addresses are on-device trust anchors — keys are.
+>    `127.0.0.1` is acceptable as a CANDIDATE source address (e.g. the
+>    Android satellite lane), never as trust.
+> 3. **Android PWA fallback path of record:** PWA → on-device satellite
+>    over loopback, gated by the recognition rule
+>    (`notes/android-satellite-design-direction.md`); the satellite's
+>    own identity wiring (an app identity the instance attests) is that
+>    direction's first design question. The server-side Host allowlist
+>    is UNCHANGED by this ruling (`127.0.0.1` already accepted on the
+>    loopback listener; the raw-IP lane stays parked).
+
 ---
 
 ## 1. Purpose, scope, and relationship to ratified RFCs
@@ -297,6 +420,17 @@ Normative:
   (§12).
 - App `version` and store `schema_version` (§6.4) are independent counters;
   the manifest MUST NOT conflate them.
+
+> **Provisional field sketch (2026-12-28, offline-first Phase 2 — Thread
+> B).** An optional `server:` block for user-created NON-platform backends
+> is DESIGNED-but-PARKED `provisional(2026-12-28):` — not ratified, no
+> live use case: `listen: 127.0.0.1:<port>` (loopback-only — the standing
+> invariant that no MemoGarden component binds a non-loopback interface)
+> + `path_prefix: /apps/<slug>/srv/` (fronted by the platform, never by
+> proxy config). Absent block = statics + BFF only (the norm). Full
+> semantics, the per-app-hostname rejection, and the landing trigger:
+> `notes/offline-first-review/phase2/front-door-design.md` §4 (rulings
+> B-1..B-4, rulings-of-record.md §"Phase-2 thread resolutions").
 
 ### 4.2 Slug rules
 
@@ -1175,6 +1309,18 @@ Normative:
   §7.3), `api/schemas/drain.py`, `api/middleware/capabilities.py`
   (`app_drain` route set), and system `EntityOperations.find_by_ref`
   (type-agnostic external-ref lookup, §7.3 mapping of record).
+
+> **Status note (2026-12-28, ground truth of record).** The migration
+> gates above have been satisfied and executed: all seven surfaces have
+> migrated (readly 12-13, artilab 12-14, billy 12-16, missy 12-17, tada
+> backend 12-16/17 — the reminder gate closed on the phone 12-15 via the
+> unified notification layer, shelf arc field-verified); ports
+> 7427–7431 are retired. The body's still-live wording (e.g. "the old
+> PWA stays live", "tada.service … gates") predates the migrations and
+> is retained per the additive-only amendment rule. Recorded as ground
+> truth by the offline-first Phase-2 review (ruling B-1,
+> rulings-of-record.md §"Phase-2 thread resolutions";
+> `notes/offline-first-review/phase2/front-door-design.md` §2).
 
 ### 13.2 What migrates vs what retires, per data class
 

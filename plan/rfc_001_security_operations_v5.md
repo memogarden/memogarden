@@ -16,6 +16,16 @@
 > credentials cannot manage credentials) is unchanged; today's endpoints
 > remain JWT-implemented. See `plan/rfc_019_authn_authz_v0_1.md` §2, §14.
 
+> **Amendment (2026-12-28, satellite handshake spec v0.3).** The
+> satellite registration profile mints satellite-class enrolled keys
+> with NO expiry (protocol spec
+> `plan/satellite_handshake_specification_v0_3.md` §4; RFC-018 carries
+> the registration-profile amendment) — §4.1's 30-day auto-rotation
+> default is NOT applied to that class: day-30 rotation would sever a
+> long-offline satellite's drain path, and revocation remains the
+> compromise story. Whether a no-expiry profile should extend beyond
+> satellites stays this RFC's question, unchanged.
+
 ## Abstract
 
 This RFC specifies the security architecture and operational design for MemoGarden across three deployment profiles: device (dedicated hardware), system (shared server), and personal (desktop/laptop). The **system profile is the default target**; device profile adds a watchdog layer for always-on operation. Each profile makes different assumptions about hardware access, resource priority, and security requirements while sharing a common core architecture.

@@ -35,6 +35,68 @@
 >    ruled proxy split (item 1): the core process stays loopback-only;
 >    wildcard binds belong to the separate LAN proxy.
 
+> **Amendment (2026-12-28, offline-first Phase 2 — Thread C: naming + TLS ratified).**
+> Rulings of record:
+> `notes/offline-first-review/rulings-of-record.md` §"Phase-2 thread
+> resolutions (2026-12-28)" (commit `0aa51a8`).
+>
+> 1. **§10.1 (Discovery)** — the advertiser of record = **avahi** (landed
+>    Phase-1, operator-gated; the "advertisement via python-zeroconf"
+>    ruling is SUPERSEDED; zeroconf-in-process stays an allowed
+>    packaged-install alternative). The `.local` tier's role per the
+>    ratified naming: mDNS-capable desktop tier (Linux+avahi, macOS,
+>    Windows 10+) + DNS-SD identity-advertisement carrier — NOT a
+>    universal auto-discovery name (empirically unresolvable in Android
+>    browsers, 12-27 addendum); `.internal` is the static-DNS universal
+>    LAN tier (router DNS entry RECOMMENDED). DNS-SD TXT identity
+>    advertisement + the verification handshake are designed in
+>    `plan/server_identity_handshake_specification_v0_1.md` (landing in
+>    this same Phase-2 session).
+> 2. **§10.2 / §15.3 (Transport / TOFU rationale)** — the TOFU posture
+>    ("long-lived self-signed certificate; first use pins it") is
+>    SUPERSEDED as the LAN DEFAULT by the landed reality: an owned
+>    internal CA (ECDSA P-256, name-constrained to the memogarden names +
+>    loopback + private IP ranges; CA ≈2036, leaf ≈2031, minted
+>    2026-12-26) with CA-distributed trust (device trust store /
+>    enrollment lane) + instance identity pinning per the handshake spec.
+>    TOFU-SPKI remains the native-app fallback where no CA is installed.
+>    The leaf re-mints independently of the CA: SAN churn (e.g. LAN IP
+>    change) = proxy cert redeploy only, never device re-trust.
+> 3. **§10.4 (Outage authn)** stands unchanged for the plain-HTTP fallback
+>    (scoped keys only); identity VERIFICATION (as opposed to discovery)
+>    requires the TLS+CA layer — over plain HTTP the handshake degrades to
+>    discovery only (the handshake spec's verification profiles).
+
+> **Amendment (2026-12-28, offline-first Phase 2 — Thread A: server-identity handshake of record).**
+> Rulings of record:
+> `notes/offline-first-review/rulings-of-record.md` §"Phase-2 thread
+> resolutions (2026-12-28)" (commit `0aa51a8`); protocol spec of record:
+> `plan/server_identity_handshake_specification_v0_1.md`.
+>
+> 1. **§10.1 (Discovery)** — the mDNS advertisement evolves into a DNS-SD
+>    service advertisement with identity TXT keys of record: `instance`
+>    (uuid), `pk` (instance identity pubkey), `name` (instance_name),
+>    `ver` (api_version), `idm` (identity_mode), `tls` (1|0), `port=8443`
+>    (the LAN proxy listener — NOT loopback 7400). Discovery re-homes to
+>    the handshake's lanes (D1 DNS-SD where mDNS works / D2 static names
+>    / D3 typed-first-touch, + stored-config reconnect; spec §5).
+> 2. **§10.2 (Transport)** — TOFU is subsumed by the handshake's pinning:
+>    first-touch capture of the public identity document + the
+>    enrollment-delivered `server_identity` pins (spec §7). Verification
+>    profiles per lane (spec §8): LAN = internal-CA chain + name/IP-SAN +
+>    instance pin (+nonce proof); tunnel = web PKI (CF edge cert) +
+>    instance pin — the pin is the LOAD-BEARING identity check where CF
+>    terminates TLS; plain HTTP = DISCOVERY ONLY, never verification.
+> 3. **§11.1 (Reserved paths)** — `/-/identity` joins the reserved and
+>    served set: unauthenticated, public material only (instance_id,
+>    instance_name, pubkey, key_id, CA/leaf fingerprints; nonce proof per
+>    spec §4).
+> 4. **§6 (App enrollment)** — the enrollment completion payload gains
+>    `server_identity` {instance_id, pubkey, key_id,
+>    tls_ca_fingerprint, tls_leaf_fingerprint} (the RFC-018 amendment
+>    block; spec §7) — §6.0's "everything else is learned through the
+>    protocol" now explicitly includes the instance's pin material.
+
 ---
 
 ## 0. Summary decision table

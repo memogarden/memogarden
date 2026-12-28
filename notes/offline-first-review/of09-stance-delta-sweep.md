@@ -112,6 +112,12 @@ Judgment-heavy material deliberately NOT edited into any doc:
   option but changes the ruled naming) — `provisional(2026-12-26):`.
   Operator must rule; the outcome amends client-platform §9.4 + RFC-019
   §10.2/§15.3 (TOFU posture) for real.
+  **RESOLVED (2026-12-28, Thread C/C-4):** the minted CA+leaf are LIVE
+  (ratified by execution); mint-at-install is the standing model; leaf
+  re-mints independently of the CA (SAN churn ≠ device re-trust);
+  TOFU-SPKI superseded as the LAN default by CA-distributed trust +
+  instance pinning (stays the native-app fallback). §9.4/§10.2/§15.3
+  amended.
 - **Q2 — Server-identity handshake protocol (thread 1; OQ-2 + OQ-4 +
   OQ-5 converge).** LAN discovery → identity verification → negotiated
   connection. Working shape: mDNS TXT advertises `instance_id` + instance
@@ -122,17 +128,47 @@ Judgment-heavy material deliberately NOT edited into any doc:
   Tailscale, Matrix `.well-known`; anti-pattern SSDP/UPnP. Open: where
   the protocol spec lives (client-platform §9 extension vs RFC-019 §10
   extension vs its own memo), and the pin-at-enrollment wire detail.
+  **RESOLVED (2026-12-28, Thread A):** spec of record =
+  `plan/server_identity_handshake_specification_v0_1.md` (own process
+  spec, house rule — RFC-021 not minted); design: separate Ed25519
+  instance identity keypair + `/-/identity` surface (nonce proof) +
+  enrollment `server_identity` block (the wire detail) + discovery
+  lanes D1 DNS-SD TXT / D2 static names / D3 typed-first-touch; v0 of
+  the ladder (TLS CA-chain + `/-/health` instance_id) is LIVE today.
+  Pointer amendments land in RFC-019 §10/§11.1, client-platform
+  §8/§9/§11.1, RFC-018 §5/§6.
 - **Q3 — Multi-backend LAN front door (thread 2).** The proxy
   generalizes beyond the core to user-created apps: negotiation handled
   on the app's behalf; apps know standard hostnames, verify identity,
   authenticate. Touches the client-platform app model (§3/§11/§13) and
   concentrates firewall exposure into one gated place. Open: which
   surfaces move behind it, and what `memogarden.app.yaml` must declare.
+  **RESOLVED (2026-12-28, Thread B):** the front door of record is the
+  live topology itself (one gated proxy :8443 + tunnel → loopback
+  platform); all seven surfaces already ride it — nothing moves; the
+  standing invariant is platform law (no non-loopback binds; LAN
+  exposure only through the front door); `memogarden.app.yaml` gains a
+  DESIGNED-but-PARKED `server:` block for user-created non-platform
+  backends (loopback-listen declaration, `/apps/<slug>/srv/` prefix —
+  lands with the first real use case). Design memo:
+  `notes/offline-first-review/phase2/front-door-design.md`.
 - **Q4 — Host allowlist LAN entries (OF-22 implementation).** Concrete
   allowlist universe for the LAN tier: `memogarden.local` (mDNS),
   `memogarden.internal` (static fallback), raw LAN-IP hosts — and
   whether the allowlist matches by suffix, exact host, or resolved
   identity. Client-platform §11.3 amendment waits for this ruling.
+  **RESOLVED (2026-12-28, Thread C/C-3):** the LAN entries landed as
+  EXACT names in Phase 1 and exact matching STANDS (suffix matching
+  rejected — exactness is the rebinding defense). Raw-IP entries stay
+  REJECTED (operator ruling 12-27). One proposal awaits operator
+  ruling at spec review: the identity-verified host lane (raw-IP Host
+  accepted only behind a CA-chained TLS cert + verified instance
+  identity — browser-side hostname validation already kills rebinding
+  for browser clients). **DISPOSITIONED (2026-12-28, operator
+  direction): the lane is PARKED — stays closed** pending the
+  Android-satellite revisit (`notes/android-satellite-design-direction.md`);
+  the router DNS entry stands as the near-term action item (static DNS
+  confirmed available on the home router).
 - **Q5 — Provider-runtime network-absence mechanics.** The constraint
   is recorded (RFC-004 note: queue locally, catch up opportunistically,
   online binds return only on stability). Open mechanics: backoff

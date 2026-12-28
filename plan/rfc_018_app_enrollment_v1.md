@@ -44,6 +44,83 @@ review vocabulary), RFC-012 (provider accounts), memogarden-idp
 >    Enrollment itself may stay online-time (RFC-019 §6.4); reconnect
 >    is offline-capable and MUST stay so.
 
+> **Amendment (2026-12-28, offline-first Phase 2 — Thread A: enrollment identity pinning).**
+> Rulings of record:
+> `notes/offline-first-review/rulings-of-record.md` §"Phase-2 thread
+> resolutions (2026-12-28)" (commit `0aa51a8`); protocol spec of record:
+> `plan/server_identity_handshake_specification_v0_1.md` (its §7 is this
+> amendment's wire detail).
+>
+> 1. **§6 step 5 (Complete)** — the single-show completion payload gains
+>    a `server_identity` block: {`instance_id`, `pubkey`, `key_id`,
+>    `tls_ca_fingerprint`, `tls_leaf_fingerprint`}. This is the
+>    instance's PUBLIC metadata, served by the instance — NOT an
+>    operator-minted grant (§7's mint list is unchanged). The app records
+>    it as pins.
+> 2. **§5 (linking model)** — the app's one prior fact (knows only the
+>    instance URL) is unchanged. First contact MAY capture the public
+>    identity document as a TOFU-style pre-pin; the completion payload's
+>    `server_identity` MUST match the captured pin — mismatch = abort +
+>    operator surface. Enrollment completes only over a pin-grade channel
+>    (spec §8: TLS with CA-chain validation).
+> 3. **§9 (trust invariants)** — the pin set (instance_id + pubkey + CA
+>    fingerprint) is fail-closed: any change at a known URL surfaces to
+>    the user and requires an explicit user-confirmed re-pin gesture
+>    (extends the client-platform spec's §8.1 fail-closed rule to the
+>    full pin set; never auto-re-pin). Re-enrollment remains the recovery
+>    path for legitimate server replacement (§5).
+> 4. **§12 (HTTP-only) stands** — the handshake rides the same transport;
+>    no second transport. Over loopback or TLS-terminated surfaces the
+>    completion payload is pin-grade; a plain-HTTP hop (none exists in
+>    the landed topology: the LAN proxy is TLS-only, the core
+>    loopback-only) would reduce it to discovery-grade (spec §8's
+>    verification profiles).
+
+> **Amendment (2026-12-28, offline-first Phase 2 — satellite
+> registration profile). FLAGGED FOR OPERATOR LOOKOVER.** Protocol
+> spec of record: `plan/satellite_handshake_specification_v0_3.md`
+> (its §4 mint lane + CA policy and §5 capability are this amendment's
+> wire detail). Item 3's no-expiry key profile is that spec's §14.10
+> operator-approval detail; §5's capability carries the same lookover
+> flag in the spec itself.
+>
+> 1. **§6 step 1 (Request) — satellite payload.** A registration whose
+>    manifest declares `type: satellite` (the RFC-004 §12.2 amendment)
+>    additionally carries: the app pubkey, an Ed25519 self-signature
+>    over the mint string v2 (`mg-satellite-mint-v2` — binds
+>    instance_id + pubkey + TLS SPKI hash; the instance_id binding is
+>    the anti-replay anchor), and the TLS key's P-256 PKCS#10 CSR.
+>    **Verify before sign**: the core verifies the mint self-sig, the
+>    CSR self-sig, and the CSR-SPKI ↔ mint-string SPKI binding BEFORE
+>    storing anything as mintable — any failure rejects closed. The
+>    claimed pubkey passes a small-order / canonical-encoding check at
+>    mint (spec §12 pins the identity encoding as must-REJECT,
+>    `neg/mint-small-order`).
+> 2. **§6 step 4 (Mint) — what satellite approval mints.** The
+>    **attestation**: an instance-key-signed
+>    `mg-satellite-attestation-v2` document, 90 d default validity
+>    (`provisional(2026-12-28)`, spec §4/§14.6). The **TLS leaf**:
+>    issued by the internal CA with IP SAN `127.0.0.1` ONLY — SANs
+>    requested inside the CSR are ignored, never honored — with a
+>    non-identifying subject (opaque serial, no device name), per the
+>    host leaf precedent (1825 d). The CA's real boundary is
+>    ISSUANCE-SIDE refusal: loopback leaves are issued only inside
+>    satellite registration. NameConstraints stay as non-browser
+>    defense-in-depth — Chrome does not enforce them on user-store CAs
+>    (Phase-0 P-nc, resolved negative; probe trail in
+>    `notes/offline-first-review/phase2/phase0-spike/results.md`).
+> 3. **The satellite API key carries NO EXPIRY** — this resolves §18
+>    OQ#1 for the satellite class. R3 permits enrolled keys that carry
+>    none ("can carry expiry like any key"); RFC-001's 30-day
+>    auto-rotation default is NOT applied (day-30 rotation would sever
+>    the drain path of a long-offline satellite — the long-offline trap
+>    returning through the key door, spec §4). Revocation remains the
+>    compromise story (existing key machinery).
+> 4. **Re-attestation and rotation.** Re-attestation rides the existing
+>    provider-update path (same pubkey, fresh mint-string self-sig);
+>    key rotation = a NEW satellite registration, the operator retiring
+>    the old row (§18 OQ#4's one-tap-replace recommendation applies).
+
 ## 1. Summary
 
 Linking an app to a MemoGarden instance becomes an **operator-consented
@@ -368,6 +445,12 @@ call, not a design constraint).
    keys) or a TTL with a rotation story? Recommendation: no default TTL
    in v1 (the expiry machinery exists; a rotation flow deserves its own
    design once device churn is real).
+
+   *Annotation (2026-12-28, satellite registration profile — amendment
+   above, item 3):* resolved FOR THE SATELLITE CLASS — that profile
+   mints the API key with NO expiry
+   (`plan/satellite_handshake_specification_v0_3.md` §4). This question
+   stands unchanged for every other key class.
 2. **Provider-name namespacing** — free-form operator naming at review,
    or a device-slug convention enforced at mint? Recommendation:
    convention, not enforcement.
