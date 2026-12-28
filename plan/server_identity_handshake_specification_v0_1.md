@@ -129,6 +129,15 @@ clients ALWAYS send it when establishing or refreshing a pin (first
 contact, enrollment capture, re-pin); steady-state reconnect MAY verify
 via the `/-/health` `instance_id` match alone between full verifications.
 
+**Loopback profile (ruling 2026-12-28):** on loopback the transport may
+be plain HTTP — there is no network adversary on-device (§9), so TLS is
+not the load-bearing layer there; the nonce proof is. A loopback source
+is recognized as MemoGarden ONLY if its identity response validates
+against pinned keys. What a SATELLITE (an on-device app serving a
+replica) proves — it cannot hold the instance key — is the Android
+satellite design pass's first question
+(`notes/android-satellite-design-direction.md`).
+
 The Host allowlist applies unchanged (exact names). The raw-IP path exists
 only inside the `provisional(2026-12-28):` identity-verified host lane
 pending operator ruling (Thread C C-3; §11).
@@ -232,6 +241,12 @@ No step ever auto-re-enrolls (re-enrollment = operator act, RFC-018 §6).
   topology no LAN plain-HTTP hop exists: the proxy is TLS-only and the
   core is loopback-only — this profile exists for the posture's honesty,
   not as a live path.
+- **Loopback (ruling 2026-12-28):** plain HTTP allowed; verification =
+  identity nonce proof (TLS not required — no network adversary
+  on-device). A source that fails the proof is NOT MemoGarden, whatever
+  its address; apps scanning for MemoGarden sources display ONLY
+  successfully-handshaken servers (the recognition rule, client-platform
+  amendment 2026-12-28).
 
 **What each layer proves:**
 
@@ -258,6 +273,15 @@ No step ever auto-re-enrolls (re-enrollment = operator act, RFC-018 §6).
   plain-HTTP first touch is discovery-grade only, §8);
 - malicious enrolled apps (the authn plane's problem);
 - device-level compromise.
+
+**Loopback / on-device (ruling 2026-12-28):** on any device, any local
+process can bind a loopback port, and on desktop systems any local
+process can claim any hostname (hosts-file). On-device, neither names,
+ports, nor addresses are trust anchors — recognition is HANDSHAKE-ONLY
+(§8 loopback profile) and the trust anchors are keys. Residual risk over
+plain-HTTP loopback: a local process able to intercept non-proof
+payloads could tamper data while relaying valid proofs — treated as
+device compromise (out of model, above).
 
 **Anti-pattern avoided:** SSDP/UPnP-style discovery without identity (the
 survey's ruling; R1 outcome). Prior art absorbed: DNS-SD TXT

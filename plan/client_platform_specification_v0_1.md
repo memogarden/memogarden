@@ -148,6 +148,30 @@ through it, unchanged).
 >    enrollment payloads gain the instance's public identity block, and
 >    the app records it per item 2.
 
+> **Amendment (2026-12-28, loopback recognition ruling — operator).**
+> Ruling of record: `notes/offline-first-review/rulings-of-record.md` §
+> "Loopback recognition ruling (2026-12-28)"; loopback transport
+> profile: handshake spec §8.
+>
+> 1. **Recognition rule (normative, all apps):** a source at ANY address
+>    form — loopback, LAN name, raw IP, tunnel — is recognized as
+>    MemoGarden ONLY after a successful handshake (the server-identity
+>    handshake spec's verification). Discovery/scanning UIs MUST display
+>    only successfully-handshaken servers.
+> 2. **Loopback and on-device names are UNTRUSTED by default:** any
+>    local process can serve on `127.0.0.1`, and on desktop systems any
+>    local process can claim any hostname (hosts-file). Neither ports,
+>    names, nor addresses are on-device trust anchors — keys are.
+>    `127.0.0.1` is acceptable as a CANDIDATE source address (e.g. the
+>    Android satellite lane), never as trust.
+> 3. **Android PWA fallback path of record:** PWA → on-device satellite
+>    over loopback, gated by the recognition rule
+>    (`notes/android-satellite-design-direction.md`); the satellite's
+>    own identity wiring (an app identity the instance attests) is that
+>    direction's first design question. The server-side Host allowlist
+>    is UNCHANGED by this ruling (`127.0.0.1` already accepted on the
+>    loopback listener; the raw-IP lane stays parked).
+
 ---
 
 ## 1. Purpose, scope, and relationship to ratified RFCs

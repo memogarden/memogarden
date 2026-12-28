@@ -470,3 +470,38 @@ app.
 **B-4 Firewall posture of record**: ONE rich rule tcp/8443 from
 192.168.1.0/24 (landed Phase-1); new apps NEVER add firewall rules;
 foreign-LAN = default-deny.
+
+### Loopback recognition ruling (operator, 2026-12-28)
+
+> "add 127.0.0.1 to Host allowlist, but consider it untrusted: any
+> on-device app with requisite permissions can serve on 127.0.0.1 (and
+> actually on any private hostname on non-android systems). Require
+> successful handshake to be recognised as a Memogarden source. So any
+> app scanning for memogarden sources should only display
+> successfully-handshaken servers. This is the fallback path on Android
+> for PWAs."
+
+Ruling (recording agent's decomposition):
+
+- **Recognition rule (client-side law, all apps):** a source at ANY
+  address form — loopback, LAN name, raw IP, tunnel — is recognized as
+  MemoGarden ONLY after a successful handshake (instance-identity
+  verification). Scanning/discovery UIs MUST display only
+  successfully-handshaken servers.
+- **Loopback and on-device names are UNTRUSTED by default:** any local
+  process can serve on `127.0.0.1`, and on desktop systems any local
+  process can claim any hostname (hosts-file). On-device, neither
+  ports, names, nor addresses are trust anchors — keys are.
+  `127.0.0.1` is acceptable as a CANDIDATE source address (the Android
+  satellite lane), never as trust.
+- **Server-side Host allowlist: UNCHANGED by this ruling** — `127.0.0.1`
+  is already accepted on the loopback listener (client-platform §11.3 of
+  record); the raw-IP lane stays PARKED (C-3 disposition above).
+- **The Android PWA fallback path of record:** PWA → on-device satellite
+  over loopback, gated by the recognition rule — complementing the name
+  origin (router DNS entry) and the tunnel.
+- Lands as: handshake spec §8 loopback profile + §9 threat-model note +
+  §4 pointer; client-platform amendment block (recognition rule);
+  `notes/android-satellite-design-direction.md` gains the ruling + the
+  elevated first design question (what a satellite proves — its own app
+  identity; the instance key lives on the server).

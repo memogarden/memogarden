@@ -4,7 +4,10 @@
 session, AUQ exchange) — the Android surface gets revisited in light of
 the mDNS limitation before the raw-IP lane question is re-opened. Not yet
 designed, not ratified: this note is the thread's home; it graduates into
-a spec/design pass when scheduled.
+a spec/design pass when scheduled. **Update (2026-12-28, later):** the
+loopback recognition ruling LANDED (§ below) — the Android PWA fallback
+path and the recognition rule are RULED; the scope/staleness design pass
+and the satellite-identity question remain open.
 
 ## What prompted it
 
@@ -76,3 +79,37 @@ None decided here. For the pass: satellite scope + consistency model;
 whether PWA fetch is satellite-first-then-server; whether NSD discovery
 lands in the app earlier than the satellite itself; how app-assisted
 handoff composes with the allowlist; PNA/CORS mechanics.
+
+## Ruling landed (2026-12-28, later): loopback recognition
+
+> "add 127.0.0.1 to Host allowlist, but consider it untrusted: any
+> on-device app with requisite permissions can serve on 127.0.0.1 (and
+> actually on any private hostname on non-android systems). Require
+> successful handshake to be recognised as a Memogarden source. So any
+> app scanning for memogarden sources should only display
+> successfully-handshaken servers. This is the fallback path on Android
+> for PWAs."
+
+- **The Android PWA fallback path is RULED:** PWA → on-device satellite
+  over loopback, gated by the recognition rule (handshake-verified
+  sources only). Lands in handshake spec §8 (loopback profile) + §9,
+  client-platform amendment (recognition rule), rulings-of-record §
+  "Loopback recognition ruling". Server-side Host allowlist UNCHANGED
+  (`127.0.0.1` already accepted on the loopback listener; the raw-IP
+  lane stays parked).
+- **mDNS roles clarified** (resolving the session's chat ambiguity): the
+  BOX advertises — avahi, landed (address record `memogarden.local` →
+  192.168.1.49 today; the DNS-SD `_memogarden._tcp` + identity TXT
+  service advertisement is handshake-spec v1 work). The APP DISCOVERS
+  (NsdManager browse/resolve). The app advertises only its OWN future
+  services (e.g. the satellite) under their own names — never
+  `memogarden.local` (RFC 6762 conflict with the box's record).
+- **First design-pass question (elevated by the ruling): what does a
+  satellite PROVE?** The instance identity key lives on the server, so a
+  satellite cannot sign with it — the PWA→satellite handshake needs an
+  APP identity. Recommended direction to evaluate: core-signed
+  ATTESTATION of an app identity key (minted at enrollment into
+  AndroidKeyStore) — the PWA verifies the attestation chain to its
+  already-pinned instance key plus a live nonce proof from the satellite
+  key; offline-verifiable, no new trust root. TOFU on loopback is NOT
+  acceptable (an impostor present at first touch would get pinned).
