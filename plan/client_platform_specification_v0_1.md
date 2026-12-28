@@ -394,6 +394,17 @@ Normative:
 - App `version` and store `schema_version` (§6.4) are independent counters;
   the manifest MUST NOT conflate them.
 
+> **Provisional field sketch (2026-12-28, offline-first Phase 2 — Thread
+> B).** An optional `server:` block for user-created NON-platform backends
+> is DESIGNED-but-PARKED `provisional(2026-12-28):` — not ratified, no
+> live use case: `listen: 127.0.0.1:<port>` (loopback-only — the standing
+> invariant that no MemoGarden component binds a non-loopback interface)
+> + `path_prefix: /apps/<slug>/srv/` (fronted by the platform, never by
+> proxy config). Absent block = statics + BFF only (the norm). Full
+> semantics, the per-app-hostname rejection, and the landing trigger:
+> `notes/offline-first-review/phase2/front-door-design.md` §4 (rulings
+> B-1..B-4, rulings-of-record.md §"Phase-2 thread resolutions").
+
 ### 4.2 Slug rules
 
 - Pattern: lowercase ASCII letters, digits, hyphens; MUST start with a
@@ -1271,6 +1282,18 @@ Normative:
   §7.3), `api/schemas/drain.py`, `api/middleware/capabilities.py`
   (`app_drain` route set), and system `EntityOperations.find_by_ref`
   (type-agnostic external-ref lookup, §7.3 mapping of record).
+
+> **Status note (2026-12-28, ground truth of record).** The migration
+> gates above have been satisfied and executed: all seven surfaces have
+> migrated (readly 12-13, artilab 12-14, billy 12-16, missy 12-17, tada
+> backend 12-16/17 — the reminder gate closed on the phone 12-15 via the
+> unified notification layer, shelf arc field-verified); ports
+> 7427–7431 are retired. The body's still-live wording (e.g. "the old
+> PWA stays live", "tada.service … gates") predates the migrations and
+> is retained per the additive-only amendment rule. Recorded as ground
+> truth by the offline-first Phase-2 review (ruling B-1,
+> rulings-of-record.md §"Phase-2 thread resolutions";
+> `notes/offline-first-review/phase2/front-door-design.md` §2).
 
 ### 13.2 What migrates vs what retires, per data class
 

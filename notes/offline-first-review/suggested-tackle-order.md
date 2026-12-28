@@ -40,12 +40,23 @@ installs on the LAN origin; WAN pulled → core unaffected.
 11. **Thread A: server-identity handshake spec** — mDNS TXT advertisement
     + RFC-018/019 enrollment identity + CA pinning; RFC-level (RFC-021
     candidate). Answers OQ-2 (gate placement) and closes the OQ-4 design
-    thread.
+    thread. **DONE 2026-12-28** — landed as the process spec
+    `plan/server_identity_handshake_specification_v0_1.md` (RFC-021 NOT
+    minted — the process-spec house rule supersedes the RFC candidate;
+    rulings A-1..A-8).
 12. **Thread C ratification**: naming layering (.local primary / .internal
     static fallback / .net internet) + the cert approach.
+    **DONE 2026-12-28** — ratified as-is with role changes (.local loses
+    auto-discovery-default, dead in Android browsers; .internal = the
+    universal LAN tier via router DNS entry — the recommended phone
+    un-park); cert approach ratified by execution; rulings C-1..C-5;
+    client-platform + RFC-019 amendment blocks landed.
 13. **Thread B front-door generalization design** — strictly after 11
     (inherits its identity model); multi-backend negotiation for
-    user-created apps.
+    user-created apps. **DONE 2026-12-28** —
+    `notes/offline-first-review/phase2/front-door-design.md` (nothing
+    moves; loopback-bind invariant as platform law; app.yaml `server:`
+    sketch provisional+parked).
 
 ## Phase 3 — hard deadline + P1 app-layer
 
