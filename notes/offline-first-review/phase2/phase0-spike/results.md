@@ -160,3 +160,54 @@ risks found") + a "Continue installation" confirmation before the
 install proceeded; a real prompt, drivable, ~2 min delay. ADB installs
 remain available (SG developer-verification watch item benign on this
 device today).
+
+## Test (d) — frozen-vs-killed listener matrix (specialUse FGS)
+
+**Verdict: PASS — P2–P4 all LIVE (and P5's deeper soak too); the
+freezer never bit, no hang case ever materialized.**
+
+Probe: `curl -m 8 --cacert … https://127.0.0.1:7401/` over
+`adb forward tcp:7401 tcp:7401`. Classification: exit 0 = LIVE,
+28 = HANG (frozen), 7/35 = DEAD-class.
+
+| Phase | State | Result |
+|---|---|---|
+| P1 | app foreground, screen on | **LIVE** (http=200, exit 0) |
+| P2 | HOME, ~12 s (the §11 freezer window) | **LIVE** (http=200, exit 0); `curProcState=2` — the FGS holds the app OUT of the cached class the freezer targets |
+| P3 | backgrounded ~72 s | **LIVE** (http=200, exit 0) |
+| P4 | screen off 60 s → wake | **LIVE** (http=200, exit 0) |
+| P5 | screen off ~5 min → wake | **LIVE** (http=200, exit 0); process alive, service intact |
+| P6 | `am force-stop` (killed reference) | **DEAD** (http=000, exit 35 through the forward — the forward terminates host-side TCP, so a dead device port reads as TLS connect error, not bare refusal) |
+
+Interpretation for spec §14 open question 6 (the 5 s client timeout):
+**no frozen-listener hang was observed in any phase on this device** —
+the `specialUse` FGS keeps the app out of the freezer's cached class
+(the observed `curProcState=2`), so the §11 "frozen listener accepts
+then hangs" shape never materialized here. The 5 s default stands as a
+reasonable defensive guard rather than a tuned response to observed
+hangs; other OEM skins may behave differently (single-device datum,
+recorded as such). No realme battery dialogs appeared at any phase
+(DND was scheduled-active on the phone during P4/P5 and did not affect
+the listener).
+
+## Phase-0 summary and ratification inputs
+
+| Test | Verdict | Ratification input |
+|---|---|---|
+| (a) user-CA leaf on 127.0.0.1 | **PASS** | A2 ruling's browser leg holds |
+| (nc) nameConstraints | **FAIL as specified** | §4 CA policy re-scope: NC = OpenSSL-class + issuance hygiene only, NOT browser-enforced |
+| (b) KeyStore TLS | **PASS** | §3/§11 satellite TLS materialization works exactly as designed (incl. cert replacement + non-exportable key) |
+| (c) LNA grant-first-drain-later | **PASS** | §11 normative pattern proven end to end (Chrome 159) |
+| (d) FGS lifecycle | **PASS** | specialUse sufficient on this device; 5 s timeout stands as defensive default |
+
+**SECURITY TEARDOWN ITEM (mandatory, from the (nc) finding):** the
+spike CA's private key is committed on a pushed branch AND Chrome
+ignores user-CA nameConstraints — while `memospike-ca.pem` stays
+installed on the phone, anyone holding the repo key material could
+forge leaves for ARBITRARY hostnames that this phone's Chrome would
+trust. The CA (and the spike app, whose keystore key dies with the
+install) MUST be removed from the phone at teardown; the removal is
+recorded below before the session closes.
+
+**Teardown record:** (filled at teardown — worker deleted, device
+cleaned, settings restored)
