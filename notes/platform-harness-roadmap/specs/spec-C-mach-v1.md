@@ -3,7 +3,10 @@
 **Status: DRAFT SPEC — ratified from the 2026-12-27/28 discussion (27/27
 rulings + 2026-12-28 clarifications); v2 (2026-12-28): operator review
 incorporated (registration reality, introspection source, mirror-lane
-resolution); living document, update as items ship; provenance:
+resolution); v2.1 (2026-12-28): Open item 4 resolved — Fold storage
+convention pinned (overlay model; refs + snippets + span hash;
+triggered_by operator|agent|system); living document, update as items
+ship; provenance:
 discussion doc v2.3 + the 8-node annotated-export chain (artifacts
 a3a36b08…5cb8b94a).**
 
@@ -300,10 +303,83 @@ with message queue + SendReport**, then unit config/loadout.
   guard (widen the span rather than trust a bare line number); for
   session-stream targets anchor at record ids, not lines; every fold
   summary carries its reopen pointer. STATUS: proposal — feeds the Fold API
-  design in W5's studio work; where the summary STORES is Open (below).
+  design in W5's studio work; where the summary STORES is now pinned (v2.1)
+  — see the Fold storage convention subsection below.
 - **Build gate (triage):** "Do not build MASH UI before Steps 1–2 and the
   T3/T6 investigations land." T3/T6 landed 2026-12-27 (both recon reports);
   the remaining gate is this spec's steps 1–2.
+
+### 5. Fold storage convention (Open item 4 — RESOLVED 2026-12-28)
+
+Operator ruling 2026-12-28, pinned in the convention brief
+(`spec-C-open4-fold-convention.md`); v2.1 carries it as the Fold design
+input for W5, completing the T4 anchor proposal above. Verbatim intent:
+UI-wise the summary is clearly marked as a separate section; the original
+messages/toolcalls are KEPT but not inserted into agent context; the
+agent sees `Summary: <contents>`; summaries are treated as system
+messages while metadata accurately tracks WHO triggered (operator |
+agent; system if a future mechanism provides it) and the MESSAGE SPAN
+covered; metadata exposes enough for the agent to RETRIEVE the original
+span for investigation.
+
+**The overlay model — originals untouched.** A fold is a SessionEvent
+fact (kind `fold`), an OVERLAY on the session stream: original
+events/messages are never deleted or reordered — facts stay immutable
+(soil philosophy). The fold FACT is the record; the "system message"
+treatment happens at CONTEXT-ASSEMBLY and UI render time, not in
+storage:
+
+- **Context assembler:** covered span refs are EXCLUDED from agent
+  context; a single synthetic system-role message is rendered in their
+  place: `Summary: <summary text>`.
+- **UI:** the summary renders as a clearly-marked separate section with
+  expand-to-original (the originals are one query away).
+
+**Fact shape** (SessionEvent, kind `fold`):
+
+| Field | Shape |
+|---|---|
+| `kind` | `"fold"` |
+| `start_ref`, `end_ref` | span boundaries in the session stream — NATIVE message/event ids where the source provides them, ordinal positions otherwise (native preferred; default chosen by parent) |
+| `start_snippet`, `end_snippet` | boundary content snippets captured at fold time (drift verification per the T4 anchor contract) |
+| `span_count` | number of covered events (sanity check) |
+| `span_sha256` | hash of the covered span content at fold time (drift detection — facts are immutable, but harness-side streams can be revised; the overlay mapping is what the hash protects) |
+| `summary` | the summary TEXT, inline (thinnest-viable; the fact IS the summary record — no separate artifact; if summaries ever grow large, an optional content_path spill can be added later without schema change) |
+| `triggered_by` | `operator` \| `agent` \| `system` — system RESERVED for a future auto-compaction mechanism (e.g. mirrored ZCode auto-summarisation would record triggered_by=system so the timeline shows it); MASH v1 makes folds deliberate, so mostly operator/agent |
+| `summary_model` | optional — the model that authored the summary |
+| `absorbs` | optional — refs of earlier fold facts subsumed by a RE-FOLD (see Re-folds) |
+| standard provenance | contained_by the Session entity; metadata source/session/machine + actor fields |
+
+**Agent retrieval path:** the fold fact exposes start_ref/end_ref +
+span_count; the agent investigates by querying the session's event
+stream over that ref range (contained_by the Session entity). The
+summary block rendered to the agent also carries the refs (sufficient
+metadata per the requirement). Humans: UI expand = the same query.
+
+**Re-folds:** a new fold may cover a span that includes an earlier
+summary's span (re-summarise as context ages). The earlier fold fact
+STAYS (immutable history); the new fold lists absorbed folds in
+`absorbs`; the context assembler applies the NEWEST covering fold per
+span (older overlapping folds are superseded in view only).
+
+**New Chat(start=`<frag>`)** composes with the same machinery: new
+Session entity; the old session gains a fold covering everything up to
+the split point ("new session = fold entire session" margin note); the
+summary is mirrored into the new session's initial context.
+
+**Plane note:** ConversationLog's existing fold/summary ops remain the
+CHAT-LOG lane (different plane, per recon A's discipline finding) — no
+conflict; the convention above is for session streams (Session entity +
+SessionEvent facts), per T6 option (a).
+
+**Generalization:** applies to ANY stateful app's session stream
+(correction 4): refs are that app's stream identifiers; the convention
+is app-agnostic by construction.
+
+**Resolution note:** supersedes the earlier OPEN framing
+(ConversationLog fold ops vs a new fold-record shape): the fold-record
+shape wins — fold as an immutable SessionEvent overlay; Spec B's defect
+fix remains independent of this convention.
 
 ## Open items
 
@@ -317,11 +393,6 @@ with message queue + SendReport**, then unit config/loadout.
 3. **OPEN — listeners/watches lifetime type name.** Q12 rules a distinct
    lifetime type for long-running listeners/watches; the type's name and
    declaration shape are unsettled.
-4. **OPEN — Fold's summary storage shape.** ConversationLog fold ops (the
-   live `conversation.fold()`, post-Spec-B fix) vs a new fold-record shape
-   (e.g. fold as an immutable SessionEvent + entity-side derived summary —
-   recon A T6 implication). Feeds W5's Fold API; NOT decided here, and
-   Spec B's defect fix is independent of it.
 
 ### Resolved in review (2026-12-28)
 
@@ -339,6 +410,11 @@ with message queue + SendReport**, then unit config/loadout.
   Claude-provider playbook (sysinfo `61e629c`, CLAUDE-EXPORT-INGEST.md);
   the T3 recon's schema findings (session/message/part → Session entity
   + event/usage facts mapping).
+- **RESOLVED — Fold storage convention (was Open 4; 2026-12-28).** Fold
+  storage convention pinned — see the Fold storage convention subsection
+  (§5 above); kind `fold` SessionEvent + overlay model (originals
+  untouched; the synthetic system-role summary renders at
+  context-assembly/UI time).
 
 ## Verify
 
