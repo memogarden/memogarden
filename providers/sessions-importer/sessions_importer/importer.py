@@ -132,6 +132,11 @@ class SessionsImporter:
         # main_sha256) — collected during the walk (fresh AND deduped
         # resources), resolved and inserted in the post-loop lane below.
         edge_pairs: list[tuple[str, str, str]] = []
+        # Visit-origin intents (FG-8, slice 6): (session, sha256,
+        # page_url) of THIS run's FRESH save_page Files — resolved to the
+        # earliest live PageVisit and inserted in the post-loop lane
+        # below. Deduped re-drains append nothing.
+        visit_intents: list[tuple[str, str, str]] = []
 
         with soil:
             for sdir in self._session_dirs():
@@ -167,6 +172,17 @@ class SessionsImporter:
                         if pending is not None:
                             self._discard(pending)
                         pending = staged
+                        # FG-8 (slice 6): a fresh save_page File gains an
+                        # originated_from edge to the earliest live
+                        # PageVisit of its page url. Fresh drains only —
+                        # a deduped re-drain appends nothing (its edge
+                        # minted at the original drain; no historical
+                        # rescan). The actual probe+INSERT runs post-loop.
+                        if (fact["metadata"].get("capture") == "save_page"
+                                and fact["metadata"].get("url")):
+                            visit_intents.append(
+                                (manifest["name"], store_digest,
+                                 fact["metadata"]["url"]))
                 yield from self._drain_events(soil, manifest, sdir)
                 # C5: the session becomes a Core entity; its drained facts
                 # (this run's AND legacy) gain their relations — downloads
@@ -206,6 +222,12 @@ class SessionsImporter:
             for edge_session, resource_digest, main_digest in edge_pairs:
                 self._backfill_containment(
                     soil, edge_session, resource_digest, main_digest)
+            # Visit-origin edges ride the SAME lane (b99de98 deadlock
+            # lesson): the resolve+INSERT runs only after the runtime has
+            # committed this run's file facts AND the events' PageVisit
+            # facts — both endpoint probes must see them, and the write
+            # lock must collide with no later yield.
+            self._backfill_visit_origins(soil, visit_intents)
         if pending is not None:
             # Normal completion: the last fact was committed before the
             # runtime asked for the item after it (StopIteration).
@@ -804,6 +826,86 @@ class SessionsImporter:
             evidence=None,
             metadata=None,
         ))
+
+    # -------------------------------------------------- visit origins (FG-8)
+
+    def _backfill_visit_origins(
+        self, soil, intents: list[tuple[str, str, str]],
+    ) -> None:
+        """save_page Files -> the earliest live PageVisit of their page
+        url, `originated_from` (registry row 11 — item → item is legal;
+        the muse File→PageVisit precedent minted these by hand —
+        scripts/mint_savepage_provenance_20261217.py — slice 6 automates
+        the pairing at import time).
+
+        Scope: THIS run's fresh save_page Files only (intents collected
+        during the walk) — no historical rescan; dedupe makes re-drains
+        mint nothing new. Target resolution (muse convention preserved):
+        among LIVE (`superseded_by IS NULL`) PageVisit facts of the
+        session, the page url matched under trailing-slash normalization
+        (`rstrip('/')` both sides; scheme/host/path otherwise exact),
+        earliest by (visited_at, seq) wins — a legal target may predate
+        the batch (restore-replay accepted by the mint lanes; not solved
+        here). No live visit → skipped with ONE aggregated warning
+        (ordinary downloads keep File→Session only).
+
+        UNIQUE(kind, source, target) + the same NOT EXISTS probe pattern
+        as the containment lane make reruns no-ops. Runs in the
+        post-loop lane (b99de98 deadlock lesson — see sync())."""
+        conn = soil._get_connection()
+        minted = 0
+        unresolved = 0
+        for session, digest, page_url in intents:
+            file_uuid = SessionsImporter._file_uuid(soil, session, digest)
+            if file_uuid is None:
+                unresolved += 1
+                continue
+            visit = conn.execute(
+                """SELECT uuid FROM item
+                   WHERE _type = 'PageVisit'
+                     AND superseded_by IS NULL
+                     AND json_extract(metadata, '$.session') = ?
+                     AND json_extract(metadata, '$.provider')
+                         = 'memogarden-sessions'
+                     AND rtrim(json_extract(data, '$.url'), '/')
+                         = rtrim(?, '/')
+                   ORDER BY json_extract(data, '$.visited_at') ASC,
+                            json_extract(data, '$.seq') ASC
+                   LIMIT 1""",
+                (session, page_url),
+            ).fetchone()
+            if visit is None:
+                unresolved += 1
+                continue
+            held = conn.execute(
+                """SELECT 1 FROM system_relation
+                   WHERE kind = 'originated_from'
+                     AND source = ? AND target = ? LIMIT 1""",
+                (file_uuid, visit["uuid"]),
+            ).fetchone()
+            if held is not None:
+                continue
+            soil.create_relation(SystemRelation(
+                uuid=generate_soil_uuid(),
+                kind="originated_from",
+                source=file_uuid,
+                source_type="item",
+                target=visit["uuid"],
+                target_type="item",
+                created_at=_days_since_epoch(),
+                evidence=None,
+                metadata=None,
+            ))
+            minted += 1
+        if unresolved:
+            logger.warning(
+                "%d save_page File(s) resolved no live PageVisit for "
+                "their page url; visit-origin edge skipped "
+                "(no historical rescan)", unresolved)
+        if minted:
+            logger.info(
+                "minted %d originated_from edge(s) File -> PageVisit "
+                "(save_page provenance)", minted)
 
     def _fact(
         self, manifest: dict, staged: Path, stream: str,
