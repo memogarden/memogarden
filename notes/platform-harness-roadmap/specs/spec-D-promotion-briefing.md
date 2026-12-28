@@ -1,16 +1,19 @@
 # Spec D — promotion-rules BRIEFING (W11): for operator correction — NOT the rules
 
-**Status: DRAFT SPEC — ratified from the 2026-12-27/28 discussion (27/27
-rulings + 2026-12-28 clarifications); living document, update as items
-ship; provenance: discussion doc v2.3 + the 8-node annotated-export chain
-(artifacts a3a36b08…5cb8b94a).**
+**Status: DRAFT SPEC — v2 (2026-12-28): operator review round 1 incorporated
+(source: the pinned corrections brief `spec-D-v2-corrections.md`). Originally
+ratified from the 2026-12-27/28 discussion (27/27 rulings + 2026-12-28
+clarifications); living document, update as items ship; provenance:
+discussion doc v2.3 + the 8-node annotated-export chain (artifacts
+a3a36b08…5cb8b94a).**
 
 | Field | Value |
 |---|---|
 | Spec id | spec-D-promotion-briefing |
+| Version | v2 (2026-12-28): operator review round 1 incorporated |
 | Roadmap item | W11 (promotion-rules briefing → rules) — Q2 + clarification 4 |
 | Proposed timing | January (roadmap W11) |
-| Status | queued — awaiting operator lookover |
+| Status | queued — awaiting operator lookover (round 2: the §2a ambiguities A–E + the P-rules) |
 | Pair | `spec-D-promotion-briefing.md` + `.html` (this pair, MD+HTML lockstep) |
 | What this is | The BRIEFING for operator correction. The rules doc does not exist yet and is NOT written here. |
 
@@ -22,7 +25,8 @@ the operator a correctable briefing:
 
 1. recap the two-layer model the rules will govern;
 2. assemble the governing vocabulary the Q2 ruling pins (RFC-017's
-   provenance audit + the RFC-020 claim vocabulary);
+   provenance audit + the RFC-020 claim vocabulary) — as corrected by
+   operator review round 1;
 3. present the live evidence cases — what actually promoted, on what
    trigger, with the pinned counts;
 4. propose DRAFT per-type promotion rules — each tagged
@@ -32,7 +36,9 @@ the operator a correctable briefing:
    corrects, THEN the rules doc gets written and ratified).
 
 Nothing in §4 is settled. Every draft rule is a proposal awaiting operator
-correction.
+correction. Round 1's four corrections are INCORPORATED as pinned (§2, §2a,
+§3); the ambiguities they opened (§2a A–E) are surfaced OPEN for the
+operator/design session — not resolved here.
 
 ## Ruling refs
 
@@ -44,6 +50,21 @@ correction.
   corrects, THEN the rules doc gets written and ratified. Sequence is
   load-bearing: no rules document may be authored from this spec before the
   operator's corrections land.
+- **Operator review round 1 (2026-12-28; `spec-D-v2-corrections.md`) —
+  four corrections, all incorporated in this v2:**
+  1. scope MAY change along the derivation chain — but only at
+     SUBJECTIVE-derivation edges (revises the RFC-017 §4.4 uniform-scope
+     framing; §2 + §2a);
+  2. Event conversion direction = FACT: the Task ENTITY (mutable request)
+     resolves → an Event FACT (immutable, verdict-stamped) + the Task
+     entity tombstoned; the Event ENTITY is the separate gcal belief lane,
+     mark-occurred its only fact path (fixes the v1 conflation; §3 Case 1);
+  3. dismissal yields an Event FACT too — Event facts are VERDICT-STAMPED
+     RESOLUTION records, deliberate design per RFC-014 amendment api#57
+     (§3 Cases 1–2);
+  4. Session = the GENERIC app-session entity — Terrarium the first
+     instance; memogarden-studio's agent sessions will be Session entities
+     too (§3 Case 3, P4).
 - **G2 (discussion §1.4):** "promotion/derivation rules are unwritten. When
   a fact becomes an entity is implicit per type; the only formalized
   identity rule is the Event verdict dedupe" (the partial unique index on
@@ -56,7 +77,8 @@ correction.
   (Spec A). The cautionary case motivating written rules.
 - **hazzy-checkpoint tag:** per the Q2 comment, each draft rule in this
   briefing carries `hazzy-checkpoint: confirm with operator` — the tag
-  marks it as awaiting operator confirmation or correction.
+  marks it as awaiting operator confirmation or correction. Round 1 adds
+  two more checkpoints on the scope-change ambiguities (§2a A and B).
 
 ## Design (briefing content)
 
@@ -81,11 +103,13 @@ discussion §1.1–§1.3):
   timelines show deltas, not entities. (The loop's two known holes — G3 —
   are being closed by W2/Spec B.)
 - **The dual-layer pattern:** the fact records the observed upstream
-  occurrence (provider yield); the entity is the working, curated belief or
-  container. Five types live on both layers (counts pinned 2026-12-26):
-  Event (fact 10,635 / entity 21,883), Task (10,350 / 278), Note (881 /
-  149 — entity side under the Q5 retirement order), Session (SessionEvent
-  13,568 / entity 60), Notification (NotificationEvent 9 / entity 5).
+  occurrence (provider yield) — and, in resolution lanes, the
+  verdict-stamped RESOLUTION record authored at conversion (round 1; §3
+  Cases 1–2); the entity is the working, curated belief or container. Five
+  types live on both layers (counts pinned 2026-12-26): Event (fact
+  10,635 / entity 21,883), Task (10,350 / 278), Note (881 / 149 — entity
+  side under the Q5 retirement order), Session (SessionEvent 13,568 /
+  entity 60), Notification (NotificationEvent 9 / entity 5).
 - **The hole the briefing addresses:** WHEN a fact should be promoted into
   an entity (or not) is per-type folklore, not written schema (G2).
 
@@ -96,105 +120,213 @@ discussion §1.1–§1.3):
   RFC-017 §4.1 ratifies: soil `contained_by`, soil `result_of`, fact
   `metadata.derived_from`, Artifact `data.source.document_uuid` /
   `file_uuid` pointers. Trees are connected components; parentless members
-  are origins. Verdicts (RFC-017 §4.4): every scope-bearing member must
-  carry the same effective scope — conflicted/incomplete origins go back to
-  Triage. Undecided ≡ the Triage stamp. The rules doc can rely on this
-  machinery to audit whatever promotion rules it writes (scope uniformity
-  is the audit's invariant; delta completeness — post-W2 — is the
-  mutation-history invariant).
+  are origins. Undecided ≡ the Triage stamp. The rules doc can rely on
+  this machinery to audit whatever promotion rules it writes (delta
+  completeness — post-W2 — is the mutation-history invariant) — but the
+  audit's SCOPE invariant changed in round 1:
+  - **As implemented (RFC-017 §4.4):** every scope-bearing member must
+    carry the same effective scope — conflicted/incomplete origins go back
+    to Triage.
+  - **ROUND-1 CORRECTION (2026-12-28):** the uniform-scope verdict was NOT
+    ratified as a promotion rule. Narrowed rule: **scope may change along
+    the chain, with subsequent items continuing with the new scope** —
+    further narrowed to specific relation types: **only SUBJECTIVE
+    derivation may change scope.** Chains run trunk → leaves (artifacts
+    derive/originate from documents); scope/sensitivity may legitimately
+    change — e.g. unscoped info researched/summarized inside a project's
+    context then enters that project's restricted scope. Mechanical edges
+    (containment, faithful/mechanical derivation) inherit scope unchanged.
+  - **Subtree-inheritance mechanics (round-1 ambiguity C, stated
+    explicitly):** a scope change applies AT a permitted edge; everything
+    downstream inherits the new scope until the next permitted edge.
+  - **CONTRADICTION (flagged) — why this work is necessary:**
+    `memogarden-api/api/provenance.py` as-implemented enforces uniform
+    scope across scope-bearing tree members ("every scope-bearing member
+    must carry the same effective scope — Triage included";
+    "Conflicted/incomplete origins go back to Triage for review"). The
+    narrowed rule requires the audit to become EDGE-KIND-AWARE: a
+    mixed-scope tree connected by a permitted (subjective-derivation) edge
+    is LEGITIMATE; mixed scope via non-permitted edges remains a conflict.
+    Until that revision lands, the audit as it stands would reject
+    legitimate scope-changing chains — this contradiction is acknowledged
+    as exactly why the promotion-rules work is necessary. The questions
+    the correction opens are §2a A–E.
 - **RFC-020 — the provenance ontology and its claim vocabulary.**
   - Part I (RATIFIED 2026-12-10): relations principles — backward-looking
-    SVO; kinds are operators, not nouns; `ref` vs relation; causal distance
-    (containment `contained_by` strongest, `originated_from` direct action,
-    `with_context` context-mediated); storage split (soil `system_relation`
-    structural-provenance kinds vs core `user_relation` engagement-signal
-    kinds).
+    SVO; kinds are operators, not nouns; `ref` vs relation; causal
+    distance (containment `contained_by` strongest, `originated_from`
+    direct action, `with_context` context-mediated); storage split (soil
+    `system_relation` structural-provenance kinds vs core `user_relation`
+    engagement-signal kinds).
   - Part II (derivation epistemics — applied live 2026-12-17,
     DRAFT-provisional): the three claim types a fact can carry — **byte
     custody** (the content-addressed store + hash-bound record exists only
-    on File and Document facts), **faithful record** (bytes faithful to the
-    viewed content), **subjective derivation** (agent-generated content —
-    an agent's rendering is a belief ABOUT the source, not a capture of it;
-    stamped explicitly; absence of the stamp claims fidelity by
-    construction). Every File fact carries custody, whatever else it
-    carries.
+    on File and Document facts), **faithful record** (bytes faithful to
+    the viewed content), **subjective derivation** (agent-generated
+    content — an agent's rendering is a belief ABOUT the source, not a
+    capture of it; stamped explicitly; absence of the stamp claims
+    fidelity by construction). Every File fact carries custody, whatever
+    else it carries. Round 1 makes this claim type LOAD-BEARING for scope:
+    subjective derivation is the only edge kind that may change scope
+    (§2, §2a B).
   - Part III (grant revocation — RATIFIED as direction, vocabulary reading
     PROVISIONAL): provenance roots (material as provided by the source) vs
     derived artifacts (the user's own, downstream) — deletion on grant
     revocation applies to roots, not derivations.
-  - **Version note (faithful):** the Q2 ruling cites the HELD RFC-020 **v0.2**
-    claim vocabulary as custody / derived / created; the WRITTEN RFC-020 on
-    disk is v0.1, whose §6 table is byte custody / faithful record /
-    subjective derivation. The v0.2 doc does not exist yet (see Open
-    items). The briefing uses the vocabulary as the ruling pins it, with
-    v0.1's table as the current written form.
+  - **ROUND-1 MAPPING PROPOSAL (feeds the held v0.2 drafting — §2a D):**
+    created-claims = subjective derivation (scope may change at such
+    edges); derived-claims = mechanical (scope inherits); custody =
+    provenance anchor. Proposed, not ratified.
+  - **Version note (faithful):** the Q2 ruling cites the HELD RFC-020
+    **v0.2** claim vocabulary as custody / derived / created; the WRITTEN
+    RFC-020 on disk is v0.1, whose §6 table is byte custody / faithful
+    record / subjective derivation. The v0.2 doc does not exist yet (see
+    Open items). The briefing uses the vocabulary as the ruling pins it,
+    with v0.1's table as the current written form.
 - **The data/metadata boundary:** documented convention, not enforcement
   (A1, folded into the Q2 ruling) — the rules doc must keep saying so.
+
+### 2a. Round-1 scope-change correction — the open ambiguities (A–E)
+
+Correction 1 rewrites the scope rule (§2) and opens five questions this v2
+must surface rather than resolve. OPEN — operator/design session. A and B
+carry `hazzy-checkpoint` tags; B is a W10 (relations-placement matrix)
+input — cross-referenced, not resolved here.
+
+- **A — direction policy.** Tighten-only (the round-1 example runs
+  unscoped → project-restricted) vs any-direction change at a permitted
+  edge. The operator's words say "may change" (either direction);
+  sensitivity practice usually tightens.
+  `hazzy-checkpoint: confirm with operator`
+- **B — the relation kind.** No "subjective derivation" relation kind
+  exists in the relations registry today (kinds live per the round-1
+  brief: `result_of`, `originated_from`, `contained_by`, `replies_to`,
+  `reconciled_by`, `triggers`, `explained_by`, `duplicate_of`,
+  `superseded_by` — plus `user_relation`'s `explicit_link`, reserved).
+  Choose: a NEW relation kind, or a scope-change-permitted flag on
+  existing kinds (e.g. `result_of` / `originated_from`)? Feeds the W10
+  relations-placement matrix directly.
+  `hazzy-checkpoint: confirm with operator`
+- **C — subtree-inheritance mechanics.** Stated explicitly per the
+  correction (§2): scope change applies AT a permitted edge; everything
+  downstream inherits the new scope until the next permitted edge.
+  Enforceable only once the audit is edge-kind-aware (the flagged
+  contradiction, §2).
+- **D — RFC-020 mapping proposal.** created-claims = subjective derivation
+  (scope may change); derived-claims = mechanical (scope inherits);
+  custody = provenance anchor. RFC-020 v0.2 remains HELD — v0.1 is the
+  written form (§2 version note); this mapping rides into the v0.2
+  drafting as a proposal.
+- **E — the 12-27/28 mint honesty note (historical, NOT a standing
+  rule).** The 12-27/28 mint (the 8-node annotated-export chain + the
+  roadmap) avoided source pointers precisely to stay clean under the
+  CURRENT uniformity audit; the audit revision (this correction) is what
+  later unlocks pointer-rich scope-changing chains. The avoidance remains
+  correct under the audit as it stands today.
 
 ### 3. The live evidence cases
 
 Six cases, each showing what promoted, on what trigger, with evidence.
-Counts are the pinned 2026-12-26 inventory.
+Counts are the pinned 2026-12-26 inventory. Cases 1–3 carry round-1
+corrections 2–4.
 
-**Case 1 — Event: fact→entity via verdict identity.** The Event ENTITY is
-"the belief about a concrete scheduled occurrence" (gcal); the Event FACT
-is immutable memory that something HAPPENED (`schemas/event.yaml` FACT
-section). The fact has three authors: (1) CONVERSION from a Task entity
-(the tada ontology's resolution), (2) provider yield (the day-walk's outage
-backstop), (3) `/mg add` direct authoring. The verdict rides
-`metadata.status` (source vocabulary: tada `completed | cancelled |
-skipped`; gcal `occurred`; gcal `did_not_occur` for the dismiss verdict).
-`data.event_uuid` is the optional core_ link to the belief entity (tada
-facts omit it — the Task is retired AT conversion; the native `source_id`
-is the stable join). The verdict identity is the ONLY formalized promotion
-rule live today: the partial unique index `json_extract(data,
-'$.event_uuid') WHERE _type='Event' AND superseded_by IS NULL`.
+**Case 1 — Event: two lanes, one name; conversion direction = FACT
+(round-1 correction 2).** The name covers two different lanes
+(`schemas/event.yaml`, "TWO LAYERS, ONE NAME" header). The **EVENT FACT**
+(`soil_` uuid) is "THE universal occurrence record — tada lane live", and
+since round 1 is presented as a **VERDICT-STAMPED RESOLUTION record, not a
+raw happened-record** (see Case 2). It has three authors: (1) CONVERSION
+from a Task entity (the tada ontology's resolution), (2) provider yield
+(the day-walk's outage backstop), (3) `/mg add` direct authoring (once #29
+whitelists the type). The verdict rides `metadata.status` (source
+vocabulary: tada `completed | cancelled | skipped`; gcal `occurred |
+did_not_occur`). The **EVENT ENTITY** (`core_` uuid) is a DIFFERENT lane —
+the gcal mutable BELIEF, "the belief about a concrete scheduled
+occurrence"; "never a fact by itself — mark-occurred is its only fact
+path" (#31 converged EventOccurrence away 2026-11-19). The conversion
+DIRECTION, stated per layer (v1 conflated the two lanes): **Task ENTITY
+(mutable request) resolves → Event FACT (immutable resolution memory,
+verdict-stamped) + Task entity tombstoned**; the Event ENTITY lane is
+gcal's belief + mark-occurred. `data.event_uuid` is the optional core_
+link to the belief entity (tada facts omit it — the Task is retired AT
+conversion; the native `source_id` is the stable join). The verdict
+identity is the ONLY formalized promotion rule live today: the partial
+unique index `json_extract(data, '$.event_uuid') WHERE _type='Event' AND
+superseded_by IS NULL`.
 
-**Case 2 — Task: fact→entity via the tada cutover.** The 2026-11-19 review
+**Case 2 — Task: fact→entity via the tada cutover; the RESOLUTION contract
+covers decided-against too (round-1 correction 3).** The 2026-11-19 review
 rejected 'Todo' as ontologically unclear and made Task the REQUEST-entity
 (`schemas/task.yaml`): a mutable Core entity with NO terminal stamp, whose
-lifecycle ends in CONVERSION, not a status flip. The old Task FACT type was
-retired (`schemas/types/facts/task.schema.json`) and old task facts were
-backported to Event facts. RESOLUTION contract: the provider yields the
-Event fact BEFORE the `retire_entity` Tombstone; a crash between them
+lifecycle ends in CONVERSION, not a status flip. The old Task FACT type
+was retired (`schemas/types/facts/task.schema.json`) and old task facts
+were backported to Event facts. RESOLUTION contract: the provider yields
+the Event fact BEFORE the `retire_entity` Tombstone; a crash between them
 converges on replay; "a retired Task with no Event record is the
-unrecoverable direction and must never occur." Content rule: prose never
-rides the entity — Note facts (contained_by) carry content. The lopsided
-10,350-facts-vs-278-entities split is the tada Core-era cutover,
-mid-migration, visible in the counts.
+unrecoverable direction and must never occur." Round 1 confirmed the
+contract's scope: it covers "carried out / DECIDED-AGAINST" — BOTH yield
+an Event fact, distinguished by `metadata.status` (the terminal verdict,
+SOURCE VOCABULARY). Removing a task as no-longer-relevant is recorded too:
+"dismissed" = `cancelled` (+ optional `metadata.reason`, the reviewer's
+stated reason). The gcal `did_not_occur` verdict (RFC-014 amendment
+2026-11-26, api#57) is deliberate design: "the recorded non-occurrence,
+visible in the timeline rather than a silent gap." The CANONICAL_AT
+honesty rule separates the timelines: completed → resolved_at;
+cancelled/skipped/did_not_occur → the intended slot, else the decision
+moment ("a recorded non-occurrence happened 'at' its missed slot or not at
+all"); `resolved_at` carries the decision moment, and day/`task_source_id`
+carry tada provenance and the Note-linkage key. The "memory that something
+HAPPENED" shorthand vs decided-against records is a tension the schema
+itself already embraces (the did_not_occur amendment) — hence round 1's
+framing: Event facts are VERDICT-STAMPED RESOLUTION records. Content rule:
+prose never rides the entity — Note facts (contained_by) carry content.
+The lopsided 10,350-facts-vs-278-entities split is the tada Core-era
+cutover, mid-migration, visible in the counts.
 
-**Case 3 — Session: SessionEvent→entity registration.** The Session entity
-is a machine-bound Chromium profile custody record (`schemas/sessions.yaml`,
-RFC-013): natural key `(source, session, machine)`, ENTITY_UPSERTS contract;
-opaque browser state stays INSIDE the profile directory — "the PIS never
-models it." SessionEvent FACTS are the drained event stream (two-layer
-design, Layer 2 mirrored into Soil), contained_by the Session entity as the
-session diary: control transitions (`agent_request`, `operator_grant`,
+**Case 3 — Session: SessionEvent→entity registration — now the GENERIC
+app-session entity (round-1 correction 4).** The Session entity is the
+generic app-session custody record: natural key `(source, session,
+machine)` — a key that already admits any source — with the ENTITY_UPSERTS
+contract (`schemas/sessions.yaml`, RFC-013). Terrarium is the FIRST
+instance: its machine-bound Chromium profile custody character (opaque
+browser state stays INSIDE the profile directory — "the PIS never models
+it") is the as-built shape, and `schemas/sessions.yaml` is written
+Terrarium-specific — no contradiction: the generalization is
+forward-looking design for W3/W5. Memogarden-studio's agent sessions will
+be Session entities too (T6 option (a), confirmed by the round-1 ruling).
+SessionEvent FACTS are the drained event stream (two-layer design, Layer 2
+mirrored into Soil), contained_by the Session entity as the session diary:
+control transitions (`agent_request`, `operator_grant`,
 `operator_commandeer`, `agent_release`, `transition_refused`,
 `dispatch_refused`, `register_tab`, `unregister_tab`), lifecycle facts
 (`session_created/opened/dehydrated/rehydrated/culled`), plus live-grown
 kinds — 25 kinds absorbed with ZERO schema change (the envelope-as-data
 design: `event` discriminator, extra keys flow through). Downloads fold
 into File metadata (`download_captured` → File facts, ruling D2 — never a
-SessionEvent).
+SessionEvent); the Terrarium downloads/page-visit folding stays as-built.
 
 **Case 4 — Notification.** NotificationEvent facts (9) and Notification
-entities (5): the fact observes the upstream notification event; the entity
-is the working notification object of the notification/trigger verb family.
-The verb family's writes already land EntityDelta + Action fact pairs via
-`api/entity_delta.py` `record_verb_write` — the cleanest live example of
-the KEY LOOP done right on a dual-layer type.
+entities (5): the fact observes the upstream notification event; the
+entity is the working notification object of the notification/trigger verb
+family. The verb family's writes already land EntityDelta + Action fact
+pairs via `api/entity_delta.py` `record_verb_write` — the cleanest live
+example of the KEY LOOP done right on a dual-layer type.
 
 **Case 5 — the docling File→Document→Artifact chain.** File fact (byte
 custody: content-addressed store, sha256, `metadata.scopes`) → Document
 fact (`metadata.derived_from` = THE provenance edge; "GENERATED, never
-hand-edited" engine output — its claim is engine-output custody, not truth)
-→ verbatim Artifact entity (content inline; `data.source.document_uuid` /
-`file_uuid` pointers) → interpreted Artifact entities (`derived_from` the
-verbatim artifact; interpretation/extraction provenance in data). Scope
-uniformity across the whole chain is REQUIRED (`api/provenance.py:10-17` —
-conflicted trees re-queue origins to Triage). This is the richest live
-promotion chain: two fact tiers, then belief-layer curation as entities.
+hand-edited" engine output — its claim is engine-output custody, not
+truth) → verbatim Artifact entity (content inline;
+`data.source.document_uuid` / `file_uuid` pointers) → interpreted Artifact
+entities (`derived_from` the verbatim artifact; interpretation/extraction
+provenance in data). Scope across the chain: under the audit AS
+IMPLEMENTED, uniformity is required (`api/provenance.py:10-17` —
+conflicted trees re-queue origins to Triage); under the ROUND-1
+correction, a mixed-scope tree becomes legitimate where the connecting
+edge is a permitted subjective-derivation edge — the audit's
+edge-kind-aware revision is pending (§2, flagged contradiction). This is
+the richest live promotion chain: two fact tiers, then belief-layer
+curation as entities.
 
 **Case 6 — the recon-Notes case (the ruled bug).** The nightly recon
 automation minted 149 Note ENTITIES (text-only `{text, scopes}`, created
@@ -209,52 +341,65 @@ it — which is exactly the governance gap Q2 rules on.
 
 Briefing scaffolding (not a decision): each rule below states a TRIGGER
 (when the rule fires), a STORAGE PATH (which layer/type carries what), and
-an AUDIT hook (which existing machinery checks it).
+an AUDIT hook (which existing machinery checks it). The scope rule the
+AUDIT hooks cite now carries the round-1 narrowing (§2).
 
-- **P1 — Event.** TRIGGER: the verdict (mark-occurred / provider yield /
-  direct add). STORAGE: the Event FACT carries the occurrence memory
-  (verdict in `metadata.status`); the Event ENTITY is the pre-verdict
-  belief, retired at conversion (tada) or retained as the scheduled-
-  occurrence belief (gcal); verdict identity dedupes facts. AUDIT: the
-  partial unique index; RFC-017 trees for scoped events.
+- **P1 — Event.** TRIGGER: the verdict — resolution/conversion (tada:
+  carried out OR decided-against), mark-occurred (gcal belief lane),
+  provider yield, or direct add. STORAGE: the Event FACT is the
+  verdict-stamped RESOLUTION record (verdict in `metadata.status`;
+  dismissal records included); the conversion direction is **Task ENTITY
+  resolves → Event FACT + Task tombstoned** (round-1 correction 2); the
+  Event ENTITY is the separate gcal BELIEF lane — mark-occurred is its
+  only fact path; verdict identity dedupes facts. AUDIT: the partial
+  unique index; RFC-017 trees for scoped events.
   `hazzy-checkpoint: confirm with operator`
 - **P2 — Task.** TRIGGER: request creation (entity, never a fact — the old
-  Task FACT type is retired) and resolution (conversion). STORAGE: Task
-  entity carries NO terminal stamp; resolution yields the Event fact
-  BEFORE the Tombstone retirement; prose rides Note facts contained_by the
-  task, never entity data. AUDIT: the conversion ordering contract
-  (crash-safe on replay); delta stream for in-flight edits.
+  Task FACT type is retired) and resolution — carried out or
+  decided-against (round-1 correction 3: dismissal = `cancelled` + reason,
+  and it yields an Event fact too). STORAGE: Task entity carries NO
+  terminal stamp; every resolution yields the Event fact BEFORE the
+  Tombstone retirement; the canonical_at honesty rule separates the
+  timelines (completed → resolved_at; decided-against → the intended slot,
+  else the decision moment); prose rides Note facts contained_by the task,
+  never entity data. AUDIT: the conversion ordering contract (crash-safe
+  on replay); delta stream for in-flight edits.
   `hazzy-checkpoint: confirm with operator`
 - **P3 — Note.** TRIGGER: any content-carrier annotation. STORAGE: Note
   FACTS contained_by their parent entity — no Note entities (the type is
   retiring via W1); future annotation types extend the fact. AUDIT:
-  contained_by edges enter RFC-017 trees (scope uniformity applies).
-  `hazzy-checkpoint: confirm with operator`
-- **P4 — Session (Terrarium, as-built).** TRIGGER: session lifecycle. 
-  STORAGE: Session entity = machine-bound custody record (natural key
-  `(source, session, machine)`); SessionEvent facts = the drained event
-  stream, contained_by the entity; downloads fold into File facts (never
-  SessionEvents). Harness sessions: AWAIT the T6/schema-rail decision
-  (Spec C carries the open item; recon evidence leans toward extending the
-  Session plane — stated as evidence, NOT decided). AUDIT: drain
-  invariants (presence-as-queue, ack-after-commit); refusal events logged
-  for audit.
+  contained_by edges enter RFC-017 trees (a mechanical edge — scope
+  inherits; the trees' scope verdict awaits its edge-kind-aware revision,
+  §2). `hazzy-checkpoint: confirm with operator`
+- **P4 — Session (the generic app-session entity; Terrarium first
+  instance).** TRIGGER: session lifecycle. STORAGE: Session entity = the
+  GENERIC app-session custody record (natural key `(source, session,
+  machine)` admits any source — round-1 correction 4); Terrarium is the
+  first instance, its downloads/page-visit folding stays as-built;
+  SessionEvent facts = the drained event stream, contained_by the entity;
+  downloads fold into File facts (never SessionEvents). Memogarden-studio's
+  agent sessions will be Session entities too (T6 option (a) confirmed by
+  the ruling; the schema generalization itself is forward-looking W3/W5
+  work — see Open item 2). AUDIT: drain invariants (presence-as-queue,
+  ack-after-commit); refusal events logged for audit.
   `hazzy-checkpoint: confirm with operator`
 - **P5 — Notification.** TRIGGER: upstream notification event observed.
   STORAGE: NotificationEvent fact observes; Notification entity is the
   working object; entity mutations ride EntityDelta + Action pairs (the
   `record_verb_write` precedent). AUDIT: the delta stream; scope stamps at
-  fact creation.
-  `hazzy-checkpoint: confirm with operator`
+  fact creation. `hazzy-checkpoint: confirm with operator`
 - **P6 — Document/Artifact chain.** TRIGGER: document ingestion and
   curation. STORAGE: byte custody has exactly ONE schema home — File and
   Document facts; belief-layer curation promotes to Artifact entities
-  (verbatim first, interpretations `derived_from` the verbatim); agent-
-  generated derivations carry the subjectivity stamp (RFC-020 Part II —
-  absence of the stamp claims fidelity by construction). AUDIT: RFC-017
-  scope-uniformity walk over the whole chain; sha256 dedupe (live chain
-  per sha).
-  `hazzy-checkpoint: confirm with operator`
+  (verbatim first, interpretations `derived_from` the verbatim);
+  agent-generated derivations carry the subjectivity stamp (RFC-020 Part
+  II — absence of the stamp claims fidelity by construction); a
+  stamp-bearing (subjective-derivation) edge is exactly where scope MAY
+  change (round-1 correction 1, §2). AUDIT: RFC-017 walk over the whole
+  chain — to become EDGE-KIND-AWARE per the round-1 revision (mixed scope
+  via a permitted edge is legitimate; the as-implemented uniform-scope
+  verdict is the flagged contradiction, §2); sha256 dedupe (live chain per
+  sha). `hazzy-checkpoint: confirm with operator`
 - **P7 — the general mutation rule (all entity types).** TRIGGER: every
   entity mutation, on every path. STORAGE: an EntityDelta fact (the KEY
   LOOP; provider_runtime diff shape per W2). AUDIT: hash-chain
@@ -263,16 +408,21 @@ an AUDIT hook (which existing machinery checks it).
 
 The rules doc (written AFTER operator correction) would consolidate the
 confirmed rules, add the governing-vocabulary citations, and inherit the
-RFC-017/RFC-020 machinery as its audit layer.
+RFC-017/RFC-020 machinery as its audit layer — including the round-1
+edge-kind-aware scope rule once implemented.
 
-### 5. Briefing protocol (clarification 4)
+### 5. Briefing protocol (clarification 4, after round 1)
 
-1. Operator reads this briefing and corrects — confirm, amend, or strike
-   each `hazzy-checkpoint` rule (P1–P7) and the vocabulary framing (§2).
-2. Corrections are recorded (annotated copy / comments; the discussion-doc
-   affordance pattern).
-3. THEN the rules doc is written from the corrected briefing and ratified.
-4. Roadmap W11 status moves only when the rules doc is ratified; this
+1. Round 1 HAPPENED (2026-12-28): the operator reviewed the v1 briefing;
+   four corrections landed and are incorporated in this v2 as pinned
+   (`spec-D-v2-corrections.md`).
+2. Round 2: the operator reads this v2 and corrects — confirm, amend, or
+   strike each `hazzy-checkpoint` rule (P1–P7), the §2a ambiguities
+   (checkpoints on A and B), and the vocabulary framing (§2).
+3. Corrections are recorded (annotated copy / comments; the
+   discussion-doc affordance pattern).
+4. THEN the rules doc is written from the corrected briefing and ratified.
+5. Roadmap W11 status moves only when the rules doc is ratified; this
    briefing itself stays advisory.
 
 ## Open items
@@ -281,25 +431,47 @@ RFC-017/RFC-020 machinery as its audit layer.
    vocabulary (custody / derived / created); the written RFC-020 is v0.1
    (byte custody / faithful record / subjective derivation). The v0.2 doc
    is unwritten; its final shape settles when RFC-020 v0.2 is drafted. The
+   round-1 mapping proposal (§2a D) is an input to that drafting; the
    rules doc must pin which wording is canonical at that point.
-2. **OPEN — the harness-session promotion rule.** Pending the T6
-   session-schema decision (Spec C open item; recon A T6 records three
-   options and states the live evidence leans (a) — evidence, not
-   decision). P4 above deliberately covers only the Terrarium as-built
-   case.
+2. **OPEN — the harness-session promotion rule (UPDATED by round 1).** The
+   DIRECTION is now confirmed: Session is the generic app-session entity
+   and memogarden-studio's agent sessions will be Session entities
+   (correction 4; T6 option (a) confirmed by the ruling). What remains
+   open is the schema work: `schemas/sessions.yaml` as-built is written
+   Terrarium-specific (no contradiction — the generalization is
+   forward-looking design for W3/W5). P4 above covers the Terrarium
+   as-built case.
+3. **OPEN — the edge-kind-aware `provenance.py` revision.** The flagged
+   contradiction (§2) is acknowledged but not scheduled in this briefing;
+   its shape depends on ambiguities A–B (direction policy, relation kind).
+   The rules doc, when written, inherits the revised audit as its scope
+   invariant. No system behaviour changes from this briefing alone.
 
 ## Verify
 
-- Operator lookover happens (this is the gate — a doc change awaiting
-  operator correction, per the working agreements' merge gating).
-- Each `hazzy-checkpoint` rule (P1–P7) ends up confirmed or corrected;
-  corrections are recorded before any rules-doc authoring starts.
+- Round-1 corrections 1–4 are incorporated as pinned from
+  `spec-D-v2-corrections.md` (this v2's delta over v1).
+- Operator lookover happens for round 2 (this is the gate — a doc change
+  awaiting operator correction, per the working agreements' merge
+  gating).
+- Each `hazzy-checkpoint` item — P1–P7 plus §2a A and B — ends up
+  confirmed or corrected; corrections are recorded before any rules-doc
+  authoring starts.
 - The rules doc, when written, cites this briefing's corrected content and
-  the RFC-017/RFC-020 machinery as its audit layer.
+  the RFC-017/RFC-020 machinery (edge-kind-aware revision included) as its
+  audit layer.
 - No system behaviour changes from this spec alone — it is a briefing.
 
 ## Rollback-or-revert note
 
 Not applicable — the briefing is an advisory document and makes no system
 change; the only "revert" is superseding this draft with a corrected one
-before the rules doc is written.
+before the rules doc is written (v1 was so superseded by this v2 on the
+round-1 corrections).
+
+---
+
+*Spec D (W11) v2 — part of the platform & harness roadmap drafts,
+notes/platform-harness-roadmap/specs/ · ratified from the thread 2
+discussion (27/27 rulings + 2026-12-28 clarifications) · v2 (2026-12-28):
+operator review round 1 incorporated · MD+HTML lockstep; parent commits.*

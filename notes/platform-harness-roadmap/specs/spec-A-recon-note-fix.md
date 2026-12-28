@@ -1,9 +1,10 @@
 # Spec A — recon-Note fix lane (W1): the Q5 work order
 
-**Status: DRAFT SPEC — ratified from the 2026-12-27/28 discussion (27/27
-rulings + 2026-12-28 clarifications); living document, update as items
-ship; provenance: discussion doc v2.3 + the 8-node annotated-export chain
-(artifacts a3a36b08…5cb8b94a).**
+**Status: RATIFIED SPEC — operator ratification 2026-12-28 (reviewed);
+ratified from the 2026-12-27/28 discussion (27/27 rulings + 2026-12-28
+clarifications); living document, update as items ship; provenance:
+discussion doc v2.3 + the 8-node annotated-export chain (artifacts
+a3a36b08…5cb8b94a).**
 
 | Field | Value |
 |---|---|
