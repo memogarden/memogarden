@@ -74,3 +74,41 @@ all** — not by-type-absence leniency, wholesale non-enforcement.
 - Out-of-scope note: this says nothing about Chrome's own root store /
   system-store behavior (different verifier paths); the satellite CA
   lives in the USER store by design (A2 ruling), so the caveat binds.
+
+## Test (c) — service-worker fetch to loopback after a foreground LNA grant
+
+**Verdict: PASS — the grant-first-drain-later pattern works end to end
+on this device (Chrome 159.0.0.0 on Android 15).**
+
+Origin: `https://memogarden-sat-spike.ngjunsiang.workers.dev` (temp
+worker; deleted after the spike). The page's 8-step sequence, verbatim
+from the page log (machine-readable copies POSTed via the SW relay and
+captured in `kit/spike-server.log`):
+
+1. UA: Chrome/159.0.0.0 Mobile (Android 10 in the UA string = frozen
+   UA reduction, normal).
+2. `permissions.query(loopback-network) = prompt` — the GRANULAR name
+   works on this Chrome; no legacy-alias fallback needed.
+3. SW registered, scope = origin root, state activating.
+4. **SW probe pre-grant: FAILED `TypeError: Failed to fetch`
+   [EXPECT=fail]** — fail-fast, exactly per spec §11 (never a silent
+   success). The relay POSTs also failed fast pre-grant (non-fatal).
+5. Foreground probe → **the LNA prompt appeared** ("…wants to access
+   other apps and services on this device", Block/Allow —
+   `shots/c5-lna-prompt.png`) → grant → **SUCCESS status=200** with
+   parsed JSON.
+6. Preflight probe (`Authorization: MG-Satellite spike-test`) →
+   SUCCESS status=200 (OPTIONS preflight lane proven on-device).
+7. **SW probe post-grant: SUCCESS status=200 [EXPECT=success]** — the
+   foreground grant CARRIES OVER to the service worker.
+8. `permissions.query(loopback-network) = granted`.
+   Page verdict: **PASS (SW pre-grant FAILED, SW post-grant
+   SUCCEEDED)**. Evidence: `shots/c8-final.png` + scrolled
+   `shots/c8-final-scrolled.png` + server log excerpt (RESULTS-BODY
+   verbatim lines, `kit/spike-server.log`).
+
+Provenance note: the Allow tap was driven by the agent via adb after
+~75 s of waiting with the operator unresponsive at the phone — the tap
+for this exact step was already operator-approved in `protocol.md` §11
+(the grant is a reversible per-origin site setting on a throwaway
+origin). Recorded here for honesty; no silent deviation.
