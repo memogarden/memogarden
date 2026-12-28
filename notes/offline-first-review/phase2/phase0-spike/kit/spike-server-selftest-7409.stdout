@@ -1,0 +1,12 @@
+2026-12-28T13:46:48.210+00:00 server-start pid=354489 bind=127.0.0.1 port=7409 cert=/home/kureshii/.wt/offline-first-phase2/notes/offline-first-review/phase2/phase0-spike/kit/out/host-leaf.pem key=/home/kureshii/.wt/offline-first-phase2/notes/offline-first-review/phase2/phase0-spike/kit/out/host-leaf-key.pem chain=/home/kureshii/.wt/offline-first-phase2/notes/offline-first-review/phase2/phase0-spike/kit/out/ca.pem log=/home/kureshii/.wt/offline-first-phase2/notes/offline-first-review/phase2/phase0-spike/kit/spike-server-selftest-7409.log
+2026-12-28T13:46:48.218+00:00 listening https://127.0.0.1:7409 (TLS >= 1.2)
+2026-12-28T13:46:55.841+00:00 127.0.0.1 "GET /spike/fg-probe" -> 200
+2026-12-28T13:46:59.809+00:00 127.0.0.1 "GET /spike/sw-probe" -> 200
+2026-12-28T13:46:59.864+00:00 127.0.0.1 "OPTIONS /spike/fg-probe" -> 204
+2026-12-28T13:46:59.940+00:00 RESULTS-BODY verbatim: {"kind":"selftest","step":"curl-selftest","outcome":"body-verbatim-check"}
+2026-12-28T13:46:59.940+00:00 127.0.0.1 "POST /spike/results" -> 204
+2026-12-28T13:47:05.232+00:00 127.0.0.1 "GET /" -> 200
+2026-12-28T13:47:24.423+00:00 127.0.0.1 "GET /" -> 200
+2026-12-28T13:47:36.969+00:00 handler-error client=('127.0.0.1', 35406) exc=SSLError(1, '[SSL: HTTP_REQUEST] http request (_ssl.c:2723)')
+2026-12-28T13:47:36.978+00:00 127.0.0.1 "GET /spike/fg-probe" -> 200
+2026-12-28T13:47:37.027+00:00 127.0.0.1 "GET /spike/fg-probe" -> 200

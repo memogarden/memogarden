@@ -1,0 +1,7 @@
+DIAGNOSTIC ONLY — ca-noconstraints.pem
+
+This CA variant has NO nameConstraints (same key + subject as ca.pem,
+differs only in the missing extension). It is NOT used unless test (a)
+fails under the constrained CA — install it instead to discriminate a
+nameConstraints bug from an (a) failure. Already-issued leaves chain to
+both CAs, so no re-issuance is needed.

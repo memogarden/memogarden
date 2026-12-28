@@ -1,0 +1,4 @@
+2026-12-28T13:46:51.427+00:00 server-start pid=354570 bind=127.0.0.1 port=7410 cert=/home/kureshii/.wt/offline-first-phase2/notes/offline-first-review/phase2/phase0-spike/kit/out/nc-violation-leaf.pem key=/home/kureshii/.wt/offline-first-phase2/notes/offline-first-review/phase2/phase0-spike/kit/out/nc-violation-leaf-key.pem chain=- log=/home/kureshii/.wt/offline-first-phase2/notes/offline-first-review/phase2/phase0-spike/kit/spike-server-selftest-7410.log
+2026-12-28T13:46:51.433+00:00 listening https://127.0.0.1:7410 (TLS >= 1.2)
+2026-12-28T13:47:05.160+00:00 127.0.0.1 "GET /" -> 200
+2026-12-28T13:47:24.369+00:00 127.0.0.1 "GET /" -> 200

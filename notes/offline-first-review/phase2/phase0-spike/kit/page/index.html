@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MEMOSPIKE (c) — SW fetch after foreground LNA grant</title>
+<style>
+  body { font-family: monospace; margin: 1rem; background: #101010; color: #d8d8d8; }
+  h1 { font-size: 1rem; margin: 0 0 .5rem 0; }
+  #ua { font-size: 11px; color: #9a9a9a; word-break: break-all; margin-bottom: .5rem; }
+  #log { white-space: pre-wrap; font-size: 12px; line-height: 1.5; margin-top: .5rem; }
+  .ok   { color: #7fd17f; }
+  .fail { color: #ff8484; }
+  .info { color: #e8d17f; }
+  .dim  { color: #9a9a9a; }
+  button { margin: .5rem 0; padding: .5rem 1rem; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>MEMOSPIKE (c) — service-worker fetch after foreground LNA grant</h1>
+<div id="ua">userAgent: (running…)</div>
+<button id="rerun">Re-run sequence</button>
+<div id="log"></div>
+<script>
+"use strict";
+
+const LOOPBACK = "https://127.0.0.1:7401";
+const logEl = document.getElementById("log");
+const uaEl = document.getElementById("ua");
+
+function appendLine(text, cls) {
+  const div = document.createElement("div");
+  div.className = cls || "dim";
+  div.textContent = text;
+  logEl.appendChild(div);
+}
+
+// ---- service-worker relay channel (postMessage) ------------------------
+// EVERY loopback request this page makes outside the explicit document-level
+// probes goes through the SW: SW-mediated fetches fail pre-grant WITHOUT
+// prompting and succeed once the grant exists. A document-level results POST
+// here would trigger the LNA prompt at step 1 and destroy the step-5 prompt
+// observation (protocol §3.4 rationale).
+
+let swReg = null;
+let msgId = 0;
+const pending = new Map();
+
+navigator.serviceWorker.addEventListener("message", (ev) => {
+  const data = ev.data || {};
+  if (data.id && pending.has(data.id)) {
+    const resolve = pending.get(data.id);
+    pending.delete(data.id);
+    resolve(data);
+  }
+});
+
+function sendToSw(payload) {
+  return new Promise((resolve) => {
+    const target =
+      navigator.serviceWorker.controller ||
+      (swReg && swReg.active);
+    if (!target) {
+      resolve({ ok: false, status: null, error: "no-active-service-worker" });
+      return;
+    }
+    const id = ++msgId;
+    pending.set(id, resolve);
+    target.postMessage(Object.assign({ id }, payload));
+    setTimeout(() => {
+      if (pending.has(id)) {
+        pending.delete(id);
+        resolve({ ok: false, status: null, error: "sw-reply-timeout" });
+      }
+    }, 15000);
+  });
+}
+
+async function relayResult(step, outcome, extra) {
+  const body = JSON.stringify(Object.assign(
+    { kind: "step-outcome", step: step, ts: new Date().toISOString(), outcome: outcome },
+    extra || {}
+  ));
+  try {
+    const res = await sendToSw({
+      kind: "fetch",
+      url: LOOPBACK + "/spike/results",
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: body
+    });
+    if (res.ok) {
+      appendLine("[relay] " + step + " -> posted (status " + res.status + ")", "dim");
+    } else {
+      appendLine("[relay] " + step + " -> POST failed (non-fatal): " +
+        (res.error ? res.error : "status " + res.status), "dim");
+    }
+  } catch (e) {
+    appendLine("[relay] " + step + " -> POST failed (non-fatal): " + e.name + ": " + e.message, "dim");
+  }
+}
+
+function record(step, outcome, extra, cls) {
+  appendLine("[" + step + "] " + outcome, cls || "info");
+  relayResult(step, outcome, extra);
+}
+
+// ---- probes ------------------------------------------------------------
+
+function describe(res, parsedJson) {
+  if (res.ok) {
+    let text = "SUCCESS status=" + res.status;
+    if (parsedJson !== undefined) text += " parsed=" + JSON.stringify(parsedJson);
+    else if (res.body) text += " body=" + res.body;
+    return text;
+  }
+  return "FAILED " + (res.error ? res.error : "status=" + res.status + " body=" + (res.body || ""));
+}
+
+async function swProbe(url) {
+  // SW-mediated fetch: {ok, status, error} per protocol §3.4 sw.js contract.
+  return sendToSw({ kind: "fetch", url: url, method: "GET" });
+}
+
+async function queryLna() {
+  try {
+    const s = await navigator.permissions.query({ name: "loopback-network" });
+    return "permissions.query(loopback-network) = " + s.state;
+  } catch (e1) {
+    try {
+      const s = await navigator.permissions.query({ name: "local-network-access" });
+      return "permissions.query(LEGACY local-network-access) = " + s.state;
+    } catch (e2) {
+      return "permissions.query FAILED: loopback-network: " + e1.name + ": " + e1.message +
+        " | legacy local-network-access: " + e2.name + ": " + e2.message;
+    }
+  }
+}
+
+// ---- the 8 steps -------------------------------------------------------
+
+async function run() {
+  logEl.textContent = "";
+
+  // Step 1 — UA display (pins the Chrome build in evidence).
+  const ua = navigator.userAgent;
+  uaEl.textContent = "userAgent: " + ua;
+  record("1-ua", ua);
+
+  // Step 2 — permission state BEFORE anything (legacy-alias fallback inside try/catch).
+  record("2-permission-pre", await queryLna());
+
+  // Step 3 — register the service worker, scope ./.
+  try {
+    swReg = await navigator.serviceWorker.register("sw.js", { scope: "./" });
+    await navigator.serviceWorker.ready;
+    const sw = swReg.active || swReg.waiting || swReg.installing;
+    record("3-sw-register", "registered scope=" + swReg.scope + " state=" + (sw ? sw.state : "?"), null, "ok");
+  } catch (e) {
+    record("3-sw-register", "FAILED " + e.name + ": " + e.message, null, "fail");
+    record("done", "sequence aborted — no service worker");
+    return;
+  }
+
+  // Step 4 — SW probe #1, pre-grant. EXPECT failure (fail-fast network error,
+  // NOT a silent success); record the exact error name/message.
+  const p4 = await swProbe(LOOPBACK + "/spike/sw-probe");
+  record("4-sw-probe-pregrant", describe(p4) + "  [EXPECT=fail]", null, p4.ok ? "fail" : "ok");
+
+  // Step 5 — foreground probe: THE LNA PROMPT TRIGGER. Operator taps Allow.
+  appendLine("[5-fg-probe] firing document-level fetch — LNA prompt should appear now: tap ALLOW", "info");
+  let p5;
+  try {
+    const r = await fetch(LOOPBACK + "/spike/fg-probe", { cache: "no-store" });
+    const bodyText = await r.text();
+    let parsed;
+    try { parsed = JSON.parse(bodyText); } catch (_) { parsed = undefined; }
+    p5 = { ok: r.ok, status: r.status, body: bodyText };
+    record("5-fg-probe", describe(p5, parsed), null, r.ok ? "ok" : "fail");
+  } catch (e) {
+    p5 = { ok: false, status: null, error: e.name + ": " + e.message };
+    record("5-fg-probe", describe(p5), null, "fail");
+  }
+
+  // Step 6 — preflight probe: Authorization header forces an OPTIONS preflight
+  // (spec §5 MG-Satellite transport header shape); record outcome.
+  let p6;
+  try {
+    const r = await fetch(LOOPBACK + "/spike/fg-probe", {
+      cache: "no-store",
+      headers: { "Authorization": "MG-Satellite spike-test" }
+    });
+    const bodyText = await r.text();
+    p6 = { ok: r.ok, status: r.status, body: bodyText };
+    record("6-preflight", describe(p6), null, r.ok ? "ok" : "fail");
+  } catch (e) {
+    p6 = { ok: false, status: null, error: e.name + ": " + e.message };
+    record("6-preflight", describe(p6), null, "fail");
+  }
+
+  // Step 7 — SW probe #2. EXPECT success post-grant (the carry-over under test).
+  const p7 = await swProbe(LOOPBACK + "/spike/sw-probe");
+  record("7-sw-probe-postgrant", describe(p7) + "  [EXPECT=success]", null, p7.ok ? "ok" : "fail");
+
+  // Step 8 — permission state after the grant.
+  record("8-permission-post", await queryLna());
+
+  const verdict =
+    (!p4.ok && p7.ok) ? "PASS (SW pre-grant FAILED, SW post-grant SUCCEEDED)" :
+    (!p4.ok && !p7.ok) ? "FAIL/PARTIAL (pre-grant FAILED as expected, but post-grant also FAILED)" :
+    "FAIL/PARTIAL (pre-grant did NOT fail — stale grant? re-run on second port or fresh profile)";
+  record("done", verdict, null, verdict.indexOf("PASS") === 0 ? "ok" : "fail");
+}
+
+document.getElementById("rerun").addEventListener("click", run);
+window.addEventListener("load", run);
+</script>
+</body>
+</html>
