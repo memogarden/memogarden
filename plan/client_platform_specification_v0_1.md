@@ -101,6 +101,9 @@ through it, unchanged).
 >    per the handshake; browser-side TLS hostname validation already kills
 >    DNS-rebinding for browser clients (the instance cert carries no
 >    attacker-name SAN). Default stays closed until the operator rules.
+>    PARKED (2026-12-28, operator direction): the lane stays closed
+>    pending the Android-satellite revisit
+>    (`notes/android-satellite-design-direction.md`).
 > 5. **Phone-on-LAN un-park path** (lifts the 2026-12-27 PARK):
 >    RECOMMENDED = one router DNS entry
 >    (`memogarden.internal A <box-LAN-IP>`) — zero code; CA + SANs +

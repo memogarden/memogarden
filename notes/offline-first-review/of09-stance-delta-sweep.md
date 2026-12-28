@@ -164,7 +164,11 @@ Judgment-heavy material deliberately NOT edited into any doc:
   ruling at spec review: the identity-verified host lane (raw-IP Host
   accepted only behind a CA-chained TLS cert + verified instance
   identity — browser-side hostname validation already kills rebinding
-  for browser clients).
+  for browser clients). **DISPOSITIONED (2026-12-28, operator
+  direction): the lane is PARKED — stays closed** pending the
+  Android-satellite revisit (`notes/android-satellite-design-direction.md`);
+  the router DNS entry stands as the near-term action item (static DNS
+  confirmed available on the home router).
 - **Q5 — Provider-runtime network-absence mechanics.** The constraint
   is recorded (RFC-004 note: queue locally, catch up opportunistically,
   online binds return only on stability). Open mechanics: backoff

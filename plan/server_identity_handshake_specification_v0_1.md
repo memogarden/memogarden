@@ -282,7 +282,11 @@ identity model, Matrix `.well-known`.
 
 1. `provisional(2026-12-28):` the **identity-verified host lane** (Thread
    C C-3 proposal) — pending operator ruling; if ruled in, §4/§6 gain the
-   raw-IP verified path.
+   raw-IP verified path. **PARKED 2026-12-28 (operator direction):** the
+   lane stays closed pending the Android-satellite revisit
+   (`notes/android-satellite-design-direction.md`) — app-assisted NSD
+   discovery and a loopback satellite may supersede browser-on-raw-IP
+   reach entirely.
 2. **Nonce-proof frequency default** (§4's usage rule: required at pin
    events, optional steady-state) — revisit only if live use shows
    friction.

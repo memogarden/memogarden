@@ -1,0 +1,78 @@
+# Android satellite — design direction (operator, 2026-12-28)
+
+**Status:** OPERATOR DIRECTION recorded 2026-12-28 (offline-first Phase-2
+session, AUQ exchange) — the Android surface gets revisited in light of
+the mDNS limitation before the raw-IP lane question is re-opened. Not yet
+designed, not ratified: this note is the thread's home; it graduates into
+a spec/design pass when scheduled.
+
+## What prompted it
+
+- Android browsers cannot resolve mDNS `.local` (empirical, phase-1
+  close-out 12-27); `.internal` needs router DNS (available here) or a
+  hosts edit (root — closed). The LAN tier's phone story therefore needs
+  config, an explicit IP URL (a Host-allowlist question), or the app.
+- Operator direction: the MG Android app — currently scoped as provider
+  node (RFC-018 pairing + scoped `X-API-Key` in AndroidKeyStore; capture
+  + push lane; unified-notification trellis; SSO launcher arc) — will be
+  **extended in subsequent phases as an MG satellite (secondary API
+  source)**.
+
+## Platform facts (answers of record, 2026-12-28)
+
+1. **Android apps CAN serve HTTP APIs on loopback.** `INTERNET`
+   permission + a `ServerSocket` on `127.0.0.1:<port>`; loopback is
+   device-global (other apps and the on-device browser can connect).
+   Chrome and Firefox treat `http://127.0.0.1` as a
+   potentially-trustworthy origin (no mixed-content block), so an https
+   PWA **on the same device** can fetch it — the satellite must serve
+   CORS headers and Chrome Private-Network-Access preflight responses.
+2. **Android apps CANNOT register static hostnames.** `/etc/hosts` is
+   root-only (closed 12-27); apps cannot inject into the system resolver
+   (VpnService DNS = the heavyweight exception, not planned). "Binding
+   to a hostname" does not exist at the socket layer — sockets bind
+   IP:port; names live at the resolution layer.
+3. **mDNS: apps CAN discover and resolve in-process.** NsdManager
+   browses/resolves `_memogarden._tcp`; TXT attributes need API 34+
+   (the operator's device, Android 15, qualifies; DNS-SD libraries cover
+   older devices). The app should **discover** the box's existing avahi
+   advertisement (`_memogarden._tcp` + the handshake spec's identity
+   TXT). The phone must NOT advertise `memogarden.local` itself — that
+   collides with the box's avahi record (RFC 6762 name-conflict
+   resolution would rename one side). Advertising the satellite's own
+   service later, under its own name, is fine.
+4. **Cert note:** "cert-based auth" does not require a DNS name — IP
+   SANs work (proven 12-27: Chrome validated the leaf over the raw IP).
+   What wants the name is the exact-name Host allowlist and PWA origin
+   stability. A loopback satellite path needs NO hostname at all.
+
+## Design tensions to resolve in the pass
+
+- **RFC-018 §12 (HTTP-only; never a parallel truth):** a satellite is a
+  second *server*, not a second *transport* — same verbs over HTTP. The
+  precedent shape is the offline family (client-platform §6/§7: local
+  store = cache + outbox, Core stays write-truth, drain when reachable).
+  The satellite = that store, served over loopback. This reading is the
+  recording agent's, to be confirmed in the design pass.
+- **Scope:** which apps ride the satellite (same-device PWAs? provider
+  capture?); custody of cached data; staleness posture (read-only cache
+  vs outbox-accepting).
+- **Handshake relationship:** the satellite app is enrolled (RFC-018)
+  and verifies the instance like any client (handshake spec); PWAs reach
+  it over loopback (trust = device-local), not over the network.
+- **Raw-IP lane relationship:** app-assisted browser handoff (NSD →
+  ACTION_VIEW with an explicit address) still lands on the Host
+  allowlist; if the satellite supersedes browser-LAN reach, the lane may
+  never be needed. **Lane PARKED (12-28, operator direction):** stays
+  closed, provisional markers remain on file, revisit after this pass.
+- **Near term:** the router DNS entry
+  (`memogarden.internal A 192.168.1.49`) remains the standing operator
+  action item (static DNS confirmed available on the home router
+  12-28).
+
+## Open questions
+
+None decided here. For the pass: satellite scope + consistency model;
+whether PWA fetch is satellite-first-then-server; whether NSD discovery
+lands in the app earlier than the satellite itself; how app-assisted
+handoff composes with the allowlist; PNA/CORS mechanics.

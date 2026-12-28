@@ -350,6 +350,19 @@ default" assumption is RETIRED as dead on Android.
   within this verified posture. Default stays closed until the operator
   rules.
 
+  **DISPOSITIONED (2026-12-28, operator direction): the lane is PARKED
+  — stays closed.** The Android surface gets revisited first in light
+  of the mDNS limitation (the MG Android app is to be extended in
+  subsequent phases as an MG satellite, secondary API source — see
+  `notes/android-satellite-design-direction.md` for the platform facts
+  and design tensions). Mechanics correction of record: the proposal's
+  "CA-chained TLS" condition is client-side enforcement (browsers
+  validate automatically; the proxy cannot observe it) — the real
+  ruling axis was SCOPE, and parking it while the satellite direction
+  matures is the minimal choice. The router DNS entry stands as the
+  near-term action item (static DNS confirmed available on the home
+  router 12-28).
+
 **C-4 Cert approach RATIFIED by execution** (minted CA + leaf live
 2026-12-26; sweep Q1 closed). Mint-at-install is the standing model; the
 leaf re-mints INDEPENDENTLY of the CA, so SAN churn (e.g. LAN IP change)
