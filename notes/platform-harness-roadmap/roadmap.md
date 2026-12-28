@@ -340,6 +340,58 @@ Provenance links:
   HTML twin — the operator's copy).
 - **STATUS:** cross-reference — owned by thread ③'s living queue
 
+### W13 — schema-registration protocol design
+
+- **WHAT:** Design a protocol for third-party/self-declaring schema
+  registration — what the harness notes' keystone line wanted ("declare
+  its own Core schema; register schema with MemoGarden"). Today the API
+  rejects it: custom schema registration is not implemented
+  (`memogarden-api/api/handlers/core.py:215` +
+  `api/handlers/soil.py:218` — verbatim "Custom schema registration not
+  yet implemented."); app registration (client_app + agent mint)
+  exists, schema registration does not. Prior art: the sessions-provider
+  manifest-UPDATE precedent (schemas/sessions.yaml deploy note,
+  2026-11-19 — registration has NO update path for derived capabilities,
+  so a capability change needed a direct manifest UPDATE). Design
+  questions for the discussion: what a schema declaration carries
+  (entity types, edge kinds, fact profiles), who may register, how
+  updates/versions work, and how registered schemas surface in schema
+  docs vs runtime validation.
+- **WHY:** the harness lane wanted self-declaring registration (the
+  keystone line; spec C v2 step 1 records the corrected reading); any
+  future external app wanting schema registration hits the same gap.
+  Operator review 2026-12-28: discussion/roadmap list item, no build
+  commitment.
+- **GATING:** none.
+- **PROPOSED MONTH:** design + discussion item, no commitment.
+- **SPEC POINTER:** none dedicated — discussion/roadmap list item
+  (cross-refs: `memogarden-api/api/handlers/core.py:215`,
+  `api/handlers/soil.py:218`, `schemas/sessions.yaml` deploy note, spec
+  C v2 step 1).
+- **STATUS:** queued (discussion list)
+
+### W14 — ZCode sessions provider (transitory import lane)
+
+- **WHAT:** a ZCode sessions provider following the Claude-provider
+  pattern (CLI-provider + export-importer): periodically import
+  `~/.zcode/cli/db.sqlite` sessions — session/message/part → Session
+  entity + event/usage facts per recon T3's mapping. Periodic import
+  during the transitory phase; after the transition MACH/MASH is the
+  primary surface and the ZCode + Claude providers remain only as
+  gap-fillers (operator ruling 2026-12-28). Which parts of db.sqlite
+  import and the exact fact shapes are this provider lane's own design
+  work.
+- **WHY:** operator review resolution (spec C v2: the ZCode→MemoGarden
+  mirror-lane open item resolved via this provider); transitory-phase
+  continuity of session history into memogarden; T3's mapping is
+  already done.
+- **GATING:** none (T3 recon done 2026-12-27).
+- **PROPOSED MONTH:** transitory phase (before/as MACH lands).
+- **SPEC POINTER:** none dedicated — provider lane design; cross-ref
+  the Claude-provider playbook (sysinfo `61e629c`) +
+  `recon-t3-t6-sessions.md` §1 (retreat repo `work/advice/`).
+- **STATUS:** queued
+
 ## Explicitly parked
 
 - **Chief-agent chat app design spike** (W4 adjunct): the as-yet-

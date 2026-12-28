@@ -1,9 +1,11 @@
 # Spec C — harness schema rail + MACH v1 (W3+W4), with the MASH/T2/T4 items
 
 **Status: DRAFT SPEC — ratified from the 2026-12-27/28 discussion (27/27
-rulings + 2026-12-28 clarifications); living document, update as items
-ship; provenance: discussion doc v2.3 + the 8-node annotated-export chain
-(artifacts a3a36b08…5cb8b94a).**
+rulings + 2026-12-28 clarifications); v2 (2026-12-28): operator review
+incorporated (registration reality, introspection source, mirror-lane
+resolution); living document, update as items ship; provenance:
+discussion doc v2.3 + the 8-node annotated-export chain (artifacts
+a3a36b08…5cb8b94a).**
 
 | Field | Value |
 |---|---|
@@ -18,10 +20,14 @@ ship; provenance: discussion doc v2.3 + the 8-node annotated-export chain
 Make agent harnesses first-class MemoGarden citizens, in the triage's three
 steps plus the MASH items this spec carries:
 
-1. **Step 1 — harness Core schema + registration rail:** the harness
-   declares its own Core schema and registers it with MemoGarden during
-   registration (the keystone line from the notes); standalone = the
-   unregistered case.
+1. **Step 1 — harness Core schema, added directly to memogarden:** for
+   this epic the harness's schemas (Agent/Team/Order/Doctrine/Report,
+   Intel/Ops ontology entities, relations) are added DIRECTLY to
+   memogarden via the normal schema-modification workflow — the harness
+   is a first-class memogarden citizen from birth, not a self-declaring
+   external (schema registration does not exist in the API today; the
+   protocol design is roadmap W13); standalone keeps in-memory shapes
+   (Q13).
 2. **Step 2 — ontologies:** Intel + Ops ontologies shared with Control
    Centre v4 (one design pass, two consumers), plus the MACH-specific
    doctrinal ontology and the orders profile.
@@ -37,8 +43,12 @@ steps plus the MASH items this spec carries:
 - **Keystone (notes, page 10 — MACH closing lines):** "Needs to declare its
   own Core schema; register schema with MemoGarden during registration" ·
   "Designed as a harness that can integrate with Memogarden, or run
-  standalone." Triage step 1 reads this as first-class citizenship through
-  the platform enrollment rail, with standalone as the unregistered case.
+  standalone." v2 note (operator review 2026-12-28): schema registration
+  does NOT exist today — the API rejects it (`memogarden-api/api/handlers/core.py:215`,
+  `api/handlers/soil.py:218`, both verbatim "Custom schema registration
+  not yet implemented."); for this epic the schemas go directly into
+  memogarden and the registration-protocol want is carried by roadmap
+  W13. Standalone = in-memory shapes (Q13), not "the unregistered case".
 - **Q25 (round 2, recorded inline) — the storage-shape reversal:** an Order
   is "Plain Message facts + an orders metadata profile (NOT a separate
   `_type`)" — this OVERRIDES the discussion's own-_type recommendation
@@ -70,8 +80,9 @@ steps plus the MASH items this spec carries:
 - **Q27 (round 3, recorded inline):** the chief agent is PERSISTENT across
   tasks (continuity of coordination); team sessions remain task-scoped.
 - **Q22 (round 1):** the T3+T6 recon batch was sanctioned; both recon
-  reports (2026-12-27) are this spec's evidence base for introspection data
-  sources and the MASH items.
+  reports (2026-12-27) are this spec's evidence base — T3 as research
+  input on what is tracked/calculable (v2: not a read target), recon B
+  for the MASH items.
 - **CC v4 (control-centre-v4.md §3–§4):** the Intel/Ops ontologies are the
   SAME ontologies MACH's Control block needs — one design pass, two
   consumers; CC S3 (live agent lane) is GATED on MACH introspection.
@@ -85,11 +96,11 @@ steps plus the MASH items this spec carries:
   is a PROPOSAL feeding the Fold API design, not a decided shape.
 - **Offline-first stance (AGENTS.md core philosophy; triage §1):** the
   schema bridge must degrade gracefully offline — standalone operation is
-  the floor, MemoGarden registration the enhancement; no dead ends.
+  the floor, MemoGarden persistence the enhancement; no dead ends.
 
 ## Design
 
-### 1. Harness Core schema declaration + registration rail (step 1)
+### 1. Harness Core schema — added directly to memogarden (step 1)
 
 **Declaration draft — the harness Core schema, field level where ruled,
 OPEN where not.** Schemas are documentation grammar; entity data is
@@ -135,26 +146,34 @@ data conventions over the existing stores, not new tables.
   status/duration/error/counts per recon A §1.5 item 3). NOT decided in
   this spec; the Q11 ruling pins only persistence-as-facts.
 
-**Registration via the platform enrollment rail.** The notes' keystone maps
-onto the platform enrollment rail from the client-platform work (client app
-+ agent mint; RFC-018 enrollment — in IdP-mode the front door is the IdP
-device flow + a JWT-gated Core `enroll-app`; client-app requests mint an
-Agent + capability-scoped api key). The harness registers its schema during
-registration: the declaration (new entity type Team, new edge kinds, fact
-profiles) rides the enrollment/manifest mechanism. **Design constraint
-(cited):** the registration rail has NO update path for derived capabilities
-(sessions.yaml deploy note, 2026-11-19, cited in recon A) — get the
-declaration right first time or plan the rail's update path explicitly as
-part of this lane. Per the round-1 operator correction (2026-12-28): the
-Session entity is the GENERIC app-session entity for any stateful app —
-Terrarium is the first instance; memogarden-studio's agent sessions will
-be Session entities too (T6 option (a) confirmed).
+**Added directly to memogarden for this epic (v2 — operator review).**
+Schema registration does NOT exist in the API today: app registration
+(client app + agent mint; RFC-018 enrollment) exists, but custom schema
+registration is rejected at both sites — `memogarden-api/api/handlers/core.py:215`
+and `api/handlers/soil.py:218`, verbatim "Custom schema registration not
+yet implemented." So for this epic the harness schemas (the Team entity
+type, the `member_of` edge kind, the orders/reports fact profiles) are
+added DIRECTLY to memogarden via the normal schema-modification workflow
+(schema docs + relations-ledger update; the memogarden-schema skill) —
+the harness is a first-class memogarden citizen from birth, not a
+self-declaring external. The keystone line's registration want is real
+but unimplemented: designing that protocol is the NEW roadmap item W13
+(schema-registration protocol design — discussion/roadmap list), for
+which the manifest-UPDATE precedent (schemas/sessions.yaml deploy note,
+2026-11-19: registration has NO update path for derived capabilities —
+needed a direct manifest UPDATE) is prior art. Per the round-1 operator
+correction (2026-12-28): the Session entity is the GENERIC app-session
+entity for any stateful app — Terrarium is the first instance;
+memogarden-studio's agent sessions will be Session entities too (T6
+option (a) confirmed).
 
 **Standalone floor (Q13 + offline-first).** Full capability without
-MemoGarden: teams and orders run in memory; registration persists them.
-When the substrate is unreachable, coordination continues and persistence
-catches up on reconnect (offline-first stance: queue locally, sync later;
-loopback fallback posture).
+MemoGarden: teams and orders run in memory — the in-memory shapes keep
+the same conventions the memogarden schemas document. When the substrate
+is unreachable, coordination continues and persistence catches up on
+reconnect (offline-first stance: queue locally, sync later; loopback
+fallback posture). v2 note: there is no registration step to switch on —
+when integrated, the schemas are simply already in memogarden.
 
 ### 2. Ontologies (step 2 — one design pass, two consumers)
 
@@ -184,16 +203,25 @@ Feature order per triage step 3: **introspection first**, then **SendMessage
 with message queue + SendReport**, then unit config/loadout.
 
 - **Introspection (FIRST — gates CC v4 S3).** Expose context length +
-  context breakdown per agent session. Data source (recon A T3): ZCode's
-  `~/.zcode/cli/db/db.sqlite` usage ledgers — `turn_usage` (per
-  `(session, turn_id)`: six token classes incl. cache
-  creation/read tokens, `computed_total_tokens`, `context_exceeded`,
-  TTFT, model request/retry and tool call/error counts), `model_usage`
-  (per model request: provider/model/variant, agent, finish_reason, token
-  classes, retries), `tool_usage` (per tool call: tool_name,
-  approval_status, timing, output/stdout/stderr bytes, `truncated`). The
-  ledgers already carry the breakdown CC v4's S3 renders (context-length
-  lines, per-provider quota bars, yellow/red statuses).
+  context breakdown per agent session. Data source (v2 — operator
+  review): the MODEL PROVIDER's API responses (usage payloads — token
+  classes, context accounting), extracted per provider adapter (Z.ai/
+  GLM, Anthropic, OpenAI, custom — matching the MACH model-config
+  feature list). MACH is provider-agnostic and machine-portable: NO
+  dependency on `~/.zcode/cli/db/db.sqlite`, NO assumption ZCode is
+  installed or used — consistent with Q13 full-capability standalone and
+  the per-provider colour/legend model in CC v4. Research input (recon A
+  T3, repositioned v2 — what is tracked/calculable, NOT a read target):
+  ZCode's own usage ledgers — `turn_usage` (per `(session, turn_id)`:
+  six token classes incl. cache creation/read tokens,
+  `computed_total_tokens`, `context_exceeded`, TTFT, model request/retry
+  and tool call/error counts), `model_usage` (per model request:
+  provider/model/variant, agent, finish_reason, token classes, retries),
+  `tool_usage` (per tool call: tool_name, approval_status, timing,
+  output/stdout/stderr bytes, `truncated`) — the field list informs what
+  MACH should extract/carry from provider responses (CC v4's S3
+  breakdown: context-length lines, per-provider quota bars, yellow/red
+  statuses).
 - **ActivateTeam(wd, brief, …) / Debrief.** The task lifecycle verbs:
   spawn a team with a working directory + briefing; after-action review on
   close. Parameter semantics (what exactly `wd` and `brief` bind to) were
@@ -294,23 +322,38 @@ with message queue + SendReport**, then unit config/loadout.
    (e.g. fold as an immutable SessionEvent + entity-side derived summary —
    recon A T6 implication). Feeds W5's Fold API; NOT decided here, and
    Spec B's defect fix is independent of it.
-5. **OPEN — the ZCode→MemoGarden mirror lane.** Two distinct ledgers today
-   (recon A): the Action/ActionResult ledger records Core-side operations
-   (recent Actions are Core API verbs, actor_type=agent), while harness
-   tool calls live in ZCode's own store (`part type=tool`, `tool_usage`) —
-   "merging or bridging them is a design-session question, not a recon
-   assumption."
+
+### Resolved in review (2026-12-28)
+
+- **RESOLVED — the ZCode→MemoGarden mirror lane (was Open 5).** Operator
+  resolution: a ZCode sessions provider (the Claude-provider pattern:
+  CLI-provider + export-importer) periodically imports ZCode sessions
+  into memogarden during the transitory phase; post-transition MACH/MASH
+  is the primary surface and the ZCode + Claude providers remain only as
+  gap-fillers. The two-ledgers observation stands (recon A): the
+  Action/ActionResult ledger records Core-side operations (recent
+  Actions are Core API verbs, actor_type=agent), while harness tool
+  calls live in ZCode's own store (`part type=tool`, `tool_usage`) —
+  design details (which parts of db.sqlite import, fact shapes) are that
+  provider lane's own work: roadmap W14 (queued). Cross-refs: the
+  Claude-provider playbook (sysinfo `61e629c`, CLAUDE-EXPORT-INGEST.md);
+  the T3 recon's schema findings (session/message/part → Session entity
+  + event/usage facts mapping).
 
 ## Verify
 
-- **Rail:** the harness schema declaration registers through the enrollment
-  rail; a harness agent mint writes Team entities + membership edges +
-  orders Message facts carrying the four required profile fields (task
-  reference, resource constraints, coordination measures/signals,
-  validity); registration is idempotent.
+- **Schema:** the harness schemas are added directly to memogarden
+  (normal schema-modification workflow — schema docs + relations-ledger
+  update; no API-side registration exists to run); a harness agent
+  writes Team entities + membership edges + orders Message facts
+  carrying the four required profile fields (task reference, resource
+  constraints, coordination measures/signals, validity); the memogarden
+  schema docs and the standalone in-memory shapes agree.
 - **Introspection:** a live agent session reports context length +
-  breakdown matching its ZCode usage ledgers (read-only spot-check against
-  `~/.zcode/cli/db/db.sqlite`) — CC v4 S3's gate opens.
+  breakdown matching the provider's own usage payload (spot-check the
+  adapter's extraction against raw provider API responses for each
+  configured provider — Z.ai/GLM, Anthropic, OpenAI, custom) — CC v4
+  S3's gate opens.
 - **Lifecycle:** a task-scoped team session ends at Debrief (session ends
   when task finishes); a listener started under the distinct lifetime type
   persists past its task's end.
@@ -330,15 +373,16 @@ with message queue + SendReport**, then unit config/loadout.
 
 ## Rollback-or-revert note
 
-- Registration is additive (new type/edge kinds/profiles); revert = stop
-  minting and retire created entities via supersession; fact persistence is
-  never deleted. Because the rail has no update path for derived
-  capabilities, a schema-shape correction after landing needs an explicit
-  rail-update plan — another reason the declaration is confirmed at a
-  design session before registration.
+- The schema add is additive (new type/edge kinds/profiles documented in
+  the memogarden schema docs); revert = stop minting and retire created
+  entities via supersession; fact persistence is never deleted. Schema
+  docs are ordinary repo files — a shape correction after landing is a
+  normal schema-docs commit (no registration rail to unwind; the rail's
+  no-update-path constraint moves to W13's design as prior art).
 - The T2 prompt patch is a prompt/config change (Custom System Prompt /
   Output Style / hooks surfaces) — reversible by restoring the previous
   prompt configuration.
-- Introspection is read-only over ZCode's store (no writes under
-  `~/.zcode/` — it holds live operator sessions); reverting the exposure
-  removes only the CC S3 feed.
+- Introspection reads only the provider adapters' captured usage
+  payloads (no ZCode-store reads, no writes under `~/.zcode/` — it holds
+  live operator sessions); reverting the exposure removes only the CC S3
+  feed.
