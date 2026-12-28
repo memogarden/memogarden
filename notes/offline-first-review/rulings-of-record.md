@@ -292,8 +292,168 @@ Accept/Request-changes buttons disconnected from what they accept;
 comments = additional notes. Doc-comment verbatim:
 
 > "Suggestion: present options as radio buttons or other capturable state
-> in lieu of Accept, perhaps a Request changes button alone is unnecessary
-> and comments box for additional comments"
+in lieu of Accept, perhaps a Request changes button alone is unnecessary
+and comments box for additional comments"
 
 Folded into the v2 review doc + recorded in agent memory (design-session
 style).
+
+## Phase-2 thread resolutions (2026-12-28)
+
+Source: the Phase-2 planning session (docs before code; Phase-1 ground
+truth absorbed — `phase1-close-out.md` incl. the 12-27 phone addendum).
+These are the session's rulings of record; items needing an operator call
+are flagged. Spec docs land from this session's worktree: Thread A =
+`plan/server_identity_handshake_specification_v0_1.md` + pointer
+amendments; Thread C = client-platform §9 + RFC-019 §10 amendment
+blocks; Thread B = `notes/offline-first-review/phase2/front-door-design.md`.
+
+### Thread C — naming tiering (ratified against the phone findings)
+
+**C-1 The four tiers survive AS-IS** (names unchanged:
+`memogarden.localhost` / `.local` / `.internal` / `.net`). What changes is
+role:
+
+- `.localhost` — same-computer tier (RFC 6761). Unchanged.
+- `.local` — mDNS tier: alive on mDNS-capable desktop platforms
+  (Linux+avahi, macOS, Windows 10+); empirically DEAD in Android browsers
+  (12-27 addendum). **Loses the "auto-discovery default" role** — it is
+  the mDNS-capable tier and the DNS-SD identity-advertisement carrier
+  (Thread A).
+- `.internal` — the static DNS tier = the universal LAN name, resolved by
+  explicit configuration: **router DNS entry RECOMMENDED** (one config,
+  covers every LAN device incl. phones — operator action item), desktop
+  hosts-file fallback, first-touch bootstrap as the no-config lane.
+  ICANN-reserved private TLD (2024), safe from delegation.
+- `.net` — remote/tunnel tier; online enhancement (R2). Unchanged.
+
+**C-2 Discovery re-homes** from a name-default to the handshake's
+discovery plane (Thread A lanes D1/D2/D3). The "mDNS as auto-discovery
+default" assumption is RETIRED as dead on Android.
+
+**C-3 Phone-on-LAN un-parking** (the 12-27 PARK ruling):
+
+- **RECOMMENDED un-park (operator action item): router DNS entry**
+  `memogarden.internal A 192.168.1.49`. Config-once on the home router;
+  zero code — CA (already trusted on the phone), SANs, and the allowlist
+  exact-entry are all live, so the phone's Chrome works immediately.
+  Firefox stays the default browser but is not the LAN browser of record
+  (its per-browser system-store toggle remains an operator-optional
+  fix).
+- **PROPOSED, operator ruling at spec review: identity-verified host
+  lane** — the Host allowlist gains a rule accepting a raw-IP Host ONLY
+  when the connection's TLS cert chains to the instance CA (IP SAN
+  covered) AND the instance identity verifies (handshake). Browser-side
+  TLS hostname validation already kills DNS-rebinding for browser
+  clients (our cert carries no attacker-name SAN), so the exact-name
+  model keeps its defense; the 12-27 raw-IP ban is superseded ONLY
+  within this verified posture. Default stays closed until the operator
+  rules.
+
+**C-4 Cert approach RATIFIED by execution** (minted CA + leaf live
+2026-12-26; sweep Q1 closed). Mint-at-install is the standing model; the
+leaf re-mints INDEPENDENTLY of the CA, so SAN churn (e.g. LAN IP change)
+needs only a proxy cert redeploy — never device re-trust. TOFU-SPKI
+(client-platform §9.4 / RFC-019 §10.2/§15.3) is superseded as the LAN
+DEFAULT by CA-distributed trust + instance pinning (Thread A); TOFU-SPKI
+remains the native-app fallback where no CA is installed. Those sections
+are amended accordingly.
+
+**C-5 Advertiser: avahi is the LANDED advertiser** (Phase-1,
+operator-gated; address record today). Client-platform §9.2's
+"python-zeroconf ruled default" is superseded (zeroconf-in-process
+stays an allowed alternative for packaged installs). DNS-SD service
+advertisement (TXT identity fields) = Thread A's design.
+
+### Thread A — server-identity handshake (spec of record)
+
+**A-1 Spec home: a new process spec**
+`plan/server_identity_handshake_specification_v0_1.md` (house rule:
+process specs take `<topic>_specification_vN_M.md`; OF-09 PL-1 —
+implementation details don't belong in RFCs). **RFC-021 NOT minted**
+(the tackle-order's RFC-021 candidate is superseded by the process-spec
+rule; the number stays free). RFC-019 §10/§11.1, client-platform
+§8/§9/§11.1, and RFC-018 §5/§6 receive note-style pointer amendments
+(delta-review style).
+
+**A-2 Identity anchor: a separate instance identity keypair** (Ed25519,
+minted at install/first boot; custody `~/.config/memogarden/identity/`
+0700 dir / 0600 keys, HACM when live — same lane as the TLS keys). NOT
+the TLS leaf key: identity must outlive leaf rotation, and leaf re-mints
+(SAN churn, e.g. LAN IP change) must not rotate identity. Precedent:
+Tailscale/HomeKit — identity = long-term key, never network location.
+
+**A-3 Identity surface: new reserved path `/-/identity`** (unauthenticated
+like `/-/health`; public material only: `instance_id`, `instance_name`,
+`pubkey`, `key_id`, `tls_ca_fingerprint`, `tls_leaf_fingerprint`). Active
+proof: `?nonce=<random>` → `proof` block = Ed25519 signature over
+`(nonce || instance_id)`. Channel binding (TLS exporter) = optional
+hardening, noted, not v1.
+
+**A-4 Enrollment pinning (the wire detail)**: the RFC-018 §6 step-5
+completion payload gains `server_identity` {`instance_id`, `pubkey`,
+`key_id`, `tls_ca_fingerprint`, `tls_leaf_fingerprint`}; apps record it
+in the connection registry (client-platform §8.1 gains the fields;
+fail-closed extends to pubkey/CA-fingerprint change → user-confirmed
+re-pin). First-touch pre-enrollment capture is allowed (public
+metadata); the enrollment response MUST match the captured pin
+(mismatch = abort).
+
+**A-5 Verification profiles per lane**: LAN = internal-CA chain +
+name/IP-SAN validation + instance pin (+nonce proof); tunnel = web PKI
+(CF edge cert) + instance pin; **plain-HTTP fallback = DISCOVERY ONLY,
+never verification** (an identity document served over plain HTTP is
+unauthenticated; verification REQUIRES the TLS+CA layer; the
+scoped-key-only rule is unchanged).
+
+**A-6 The handshake state machine**: discover → connect (TLS) → verify
+(instance) → authenticate (existing lanes, unchanged) → operate.
+Discovery lanes: **D1** DNS-SD `_memogarden._tcp` + TXT
+(mDNS-capable platforms; fields of record: `instance`, `pk`, `name`,
+`ver`, `idm`, `tls=1`, `port=8443` — supersedes client-platform §9.2's
+list, incl. port 7400→8443), **D2** static names (router DNS / hosts),
+**D3** typed/first-touch entry; reconnect uses stored config (no
+discovery; steps 2–3 only; §9.3's no-IdP-round-trip rule stands).
+Failure at any step = local-first posture (no dead ends, no
+auto-re-enroll).
+
+**A-7 Increment ladder (live vs designed, honest)**: **v0 = live
+today** (TLS CA-chain + `/-/health` `instance_id`; the 12-27 403-proof
+already proved the TLS layer end-to-end incl. Chrome IP-SAN match);
+**v1 = the design of record** (+ `/-/identity`, TXT identity
+advertisement, enrollment `server_identity` — awaiting an
+implementation slice); **v2 optional** = channel binding.
+
+**A-8 What stays**: RFC-018 §12 HTTP-only (the handshake rides
+HTTPS/HTTP like everything else — no second transport); RFC-019 §10.3
+ruled rejections; client-platform §11.4 cookie rules. Threat-model
+honesty is recorded in the spec: defends against wrong-server contact,
+LAN MITM without the CA key, and name/IP churn; does NOT defend against
+CA/instance-key compromise or plain-HTTP first-touch MITM.
+
+### Thread B — LAN front door (ratified + invariant; after A)
+
+**B-1 The front door of record** = ONE gated LAN listener (proxy :8443,
+home-subnet firewall rule) + the tunnel, both terminating at the
+platform (loopback :7400). Platform-hosted apps at `/apps/<slug>/`
+already ride it — **nothing moves**: all seven surfaces migrated per
+client-platform §13.1 (ports 7427–7431 retired). OQ-5's concern is
+answered: apps know standard hostnames, verify server identity
+(Thread A), authenticate — no per-app firewall config.
+
+**B-2 Standing invariant (platform law)**: NO MemoGarden component ever
+binds a non-loopback interface; LAN exposure exists ONLY through the
+front door. New apps inherit it by construction (platform statics +
+BFF). Providers/agent daemons stay loopback/unix-socket (the unaffected
+lane).
+
+**B-3 `memogarden.app.yaml` `server:` block — DESIGNED, PARKED** (no
+live use case): optional declaration for user-created NON-platform
+backends (`listen: 127.0.0.1:<port>`, path prefix
+`/apps/<slug>/srv/`) reverse-proxied by the front door; the loopback-bind
+invariant holds. Landing waits for the first real user-created-backend
+app.
+
+**B-4 Firewall posture of record**: ONE rich rule tcp/8443 from
+192.168.1.0/24 (landed Phase-1); new apps NEVER add firewall rules;
+foreign-LAN = default-deny.
