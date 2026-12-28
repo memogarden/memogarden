@@ -109,6 +109,42 @@ through it, unchanged).
 >    ignores Android user CAs; its per-browser "use system certificate
 >    store" toggle is an operator-optional fix).
 
+> **Amendment (2026-12-28, offline-first Phase 2 — Thread A: server-identity handshake of record).**
+> Rulings of record:
+> `notes/offline-first-review/rulings-of-record.md` §"Phase-2 thread
+> resolutions (2026-12-28)" (commit `0aa51a8`); protocol spec of record:
+> `plan/server_identity_handshake_specification_v0_1.md` (the
+> OQ-2/OQ-4/OQ-5 answer — discovery → identity verification → negotiated
+> connection).
+>
+> 1. **§9 (discovery) re-homes to the handshake's discovery lanes.**
+>    Lanes of record: **D1** DNS-SD (`_memogarden._tcp.local.` + identity
+>    TXT, where mDNS works), **D2** static names (`memogarden.internal`
+>    via router DNS, hosts-file fallback), **D3** typed/first-touch
+>    entry, and **stored-config reconnect** (no discovery at all — §9.3's
+>    no-IdP-round-trip rule stands). §9.1's "mDNS is discovery, never
+>    authentication" STANDS and gains the verification layer above it:
+>    the handshake verifies the advertised identity against the pinned
+>    instance before any session auth (spec §6).
+> 2. **§8.1 (shared registry) extension.** Registry entries gain pin
+>    fields beside `instance_id`: `pubkey`, `key_id`,
+>    `tls_ca_fingerprint`, `tls_leaf_fingerprint` — recorded at
+>    enrollment (the RFC-018 amendment's `server_identity` block) or at
+>    first-touch capture (TOFU-style pre-pin of the public identity
+>    document). The fail-closed rule extends from `instance_id` alone to
+>    ANY pin-field change: surface to the user, reconnect only on an
+>    explicit user-confirmed re-pin gesture; never auto-re-pin.
+>    `discovered_via` values map to lanes D1 (`mdns`) / D2 (`static`) /
+>    D3 (`typed` | `manual`).
+> 3. **§11.1 (path map).** `/-/identity` joins the reserved-path
+>    universe: an unauthenticated identity document, public material
+>    only, nonce proof per spec §4 (the RFC-019 §11.1 registry is
+>    amended in step).
+> 4. **§10.2 cross-reference.** Enrollment completion records
+>    `server_identity` pins (the RFC-018 amendment block; spec §7): the
+>    enrollment payloads gain the instance's public identity block, and
+>    the app records it per item 2.
+
 ---
 
 ## 1. Purpose, scope, and relationship to ratified RFCs

@@ -67,6 +67,36 @@
 >    requires the TLS+CA layer — over plain HTTP the handshake degrades to
 >    discovery only (the handshake spec's verification profiles).
 
+> **Amendment (2026-12-28, offline-first Phase 2 — Thread A: server-identity handshake of record).**
+> Rulings of record:
+> `notes/offline-first-review/rulings-of-record.md` §"Phase-2 thread
+> resolutions (2026-12-28)" (commit `0aa51a8`); protocol spec of record:
+> `plan/server_identity_handshake_specification_v0_1.md`.
+>
+> 1. **§10.1 (Discovery)** — the mDNS advertisement evolves into a DNS-SD
+>    service advertisement with identity TXT keys of record: `instance`
+>    (uuid), `pk` (instance identity pubkey), `name` (instance_name),
+>    `ver` (api_version), `idm` (identity_mode), `tls` (1|0), `port=8443`
+>    (the LAN proxy listener — NOT loopback 7400). Discovery re-homes to
+>    the handshake's lanes (D1 DNS-SD where mDNS works / D2 static names
+>    / D3 typed-first-touch, + stored-config reconnect; spec §5).
+> 2. **§10.2 (Transport)** — TOFU is subsumed by the handshake's pinning:
+>    first-touch capture of the public identity document + the
+>    enrollment-delivered `server_identity` pins (spec §7). Verification
+>    profiles per lane (spec §8): LAN = internal-CA chain + name/IP-SAN +
+>    instance pin (+nonce proof); tunnel = web PKI (CF edge cert) +
+>    instance pin — the pin is the LOAD-BEARING identity check where CF
+>    terminates TLS; plain HTTP = DISCOVERY ONLY, never verification.
+> 3. **§11.1 (Reserved paths)** — `/-/identity` joins the reserved and
+>    served set: unauthenticated, public material only (instance_id,
+>    instance_name, pubkey, key_id, CA/leaf fingerprints; nonce proof per
+>    spec §4).
+> 4. **§6 (App enrollment)** — the enrollment completion payload gains
+>    `server_identity` {instance_id, pubkey, key_id,
+>    tls_ca_fingerprint, tls_leaf_fingerprint} (the RFC-018 amendment
+>    block; spec §7) — §6.0's "everything else is learned through the
+>    protocol" now explicitly includes the instance's pin material.
+
 ---
 
 ## 0. Summary decision table

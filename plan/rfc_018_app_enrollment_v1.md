@@ -44,6 +44,38 @@ review vocabulary), RFC-012 (provider accounts), memogarden-idp
 >    Enrollment itself may stay online-time (RFC-019 §6.4); reconnect
 >    is offline-capable and MUST stay so.
 
+> **Amendment (2026-12-28, offline-first Phase 2 — Thread A: enrollment identity pinning).**
+> Rulings of record:
+> `notes/offline-first-review/rulings-of-record.md` §"Phase-2 thread
+> resolutions (2026-12-28)" (commit `0aa51a8`); protocol spec of record:
+> `plan/server_identity_handshake_specification_v0_1.md` (its §7 is this
+> amendment's wire detail).
+>
+> 1. **§6 step 5 (Complete)** — the single-show completion payload gains
+>    a `server_identity` block: {`instance_id`, `pubkey`, `key_id`,
+>    `tls_ca_fingerprint`, `tls_leaf_fingerprint`}. This is the
+>    instance's PUBLIC metadata, served by the instance — NOT an
+>    operator-minted grant (§7's mint list is unchanged). The app records
+>    it as pins.
+> 2. **§5 (linking model)** — the app's one prior fact (knows only the
+>    instance URL) is unchanged. First contact MAY capture the public
+>    identity document as a TOFU-style pre-pin; the completion payload's
+>    `server_identity` MUST match the captured pin — mismatch = abort +
+>    operator surface. Enrollment completes only over a pin-grade channel
+>    (spec §8: TLS with CA-chain validation).
+> 3. **§9 (trust invariants)** — the pin set (instance_id + pubkey + CA
+>    fingerprint) is fail-closed: any change at a known URL surfaces to
+>    the user and requires an explicit user-confirmed re-pin gesture
+>    (extends the client-platform spec's §8.1 fail-closed rule to the
+>    full pin set; never auto-re-pin). Re-enrollment remains the recovery
+>    path for legitimate server replacement (§5).
+> 4. **§12 (HTTP-only) stands** — the handshake rides the same transport;
+>    no second transport. Over loopback or TLS-terminated surfaces the
+>    completion payload is pin-grade; a plain-HTTP hop (none exists in
+>    the landed topology: the LAN proxy is TLS-only, the core
+>    loopback-only) would reduce it to discovery-grade (spec §8's
+>    verification profiles).
+
 ## 1. Summary
 
 Linking an app to a MemoGarden instance becomes an **operator-consented
