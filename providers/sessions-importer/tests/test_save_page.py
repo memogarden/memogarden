@@ -350,3 +350,178 @@ def test_edge_lane_stays_post_loop(provider, make_session, drain):
     main = next(f for f in facts if f.data["filename"] == "page.html")
     css = next(f for f in facts if f.data["filename"] == "style.css")
     assert _edge_pairs(provider) == {(css.uuid, main.uuid)}
+
+
+# --------------------------------------------- visit origins (FG-8, slice 6)
+
+def _emit_visit(sdir, url, visited_at, seq, ts=2.0):
+    """A session-history page_visited event (the daemon logs one per
+    navigation; the drain mints a PageVisit fact per undrained line)."""
+    with (sdir / "events.jsonl").open("a") as f:
+        f.write(json.dumps({
+            "ts": ts, "seq": seq, "event": "page_visited",
+            "url": url, "visited_at": visited_at, "title": "page",
+        }) + "\n")
+
+
+def _visit_origin_edges(provider):
+    """originated_from edges with BOTH endpoints items — the
+    File → PageVisit shape (session-entity origin is item → entity)."""
+    with provider._soil_factory() as soil:
+        return soil._get_connection().execute(
+            """SELECT source, target, source_type, target_type
+               FROM system_relation
+               WHERE kind = 'originated_from'
+                 AND source_type = 'item' AND target_type = 'item'"""
+        ).fetchall()
+
+
+def _visit_origin_pairs(provider):
+    return {(r["source"], r["target"]) for r in _visit_origin_edges(provider)}
+
+
+def test_visit_origin_fresh_save_page(provider, make_session, drain):
+    """FG-8 (slice 6): save_page Files mint originated_from → the live
+    PageVisit of their page url at import time (item → item) — main AND
+    resources both carry capture=save_page + the page url (R4)."""
+    sdir = make_session("sp")
+    _emit_visit(sdir, PAGE_URL, "2026-12-16T09:00:00", seq=10)
+    _stage_bundle(sdir, "page.html", {"style.css": CSS})
+
+    facts = drain()
+
+    by_name = {f.data["filename"]: f for f in facts if f._type == "File"}
+    visit = next(f for f in facts if f._type == "PageVisit")
+    assert _visit_origin_pairs(provider) == {
+        (by_name["page.html"].uuid, visit.uuid),
+        (by_name["style.css"].uuid, visit.uuid),
+    }
+    types = {(r["source_type"], r["target_type"])
+             for r in _visit_origin_edges(provider)}
+    assert types == {("item", "item")}
+
+
+def test_plain_download_gains_no_visit_edge(provider, make_session, drain):
+    """Ordinary downloads (no capture=save_page) keep File→Session only —
+    even when a live PageVisit of the same url exists."""
+    sdir = make_session("pd")
+    _emit(sdir, filename="stmt.pdf", url="https://x/stmt.pdf",
+          captured_at="2026-11-18T09:00:00", downloaded_by="operator")
+    _emit_visit(sdir, "https://x/stmt.pdf", "2026-12-16T09:00:00", seq=10)
+    _stage(sdir, "stmt.pdf", b"%PDF plain")
+
+    facts = drain()
+
+    assert [f.data["filename"] for f in facts if f._type == "File"] == [
+        "stmt.pdf"]
+    assert _visit_origin_edges(provider) == []
+    # File→Session origin still minted by the unchanged backfill split
+    with provider._soil_factory() as soil:
+        origins = soil._get_connection().execute(
+            """SELECT target, target_type FROM system_relation
+               WHERE kind = 'originated_from' AND source = ?""",
+            (facts[0].uuid,)).fetchall()
+    assert [(r["target"], r["target_type"]) for r in origins] == [
+        ("core_session_pd-box", "entity")]
+
+
+def test_visit_origin_idempotent(provider, make_session, drain):
+    """Second sync of the same bundle mints nothing new — the re-drain
+    dedupes (no intents appended) and the NOT EXISTS probe backs the
+    lane; the edge set is byte-stable across runs."""
+    sdir = make_session("sp")
+    _emit_visit(sdir, PAGE_URL, "2026-12-16T09:00:00", seq=10)
+    _stage_bundle(sdir, "page.html", {"style.css": CSS})
+    drain()
+    before = _visit_origin_edges(provider)
+
+    _stage_bundle(sdir, "page.html", {"style.css": CSS})  # identical bytes
+    facts = drain()
+
+    assert facts == []
+    assert [tuple(r) for r in _visit_origin_edges(provider)] == [
+        tuple(r) for r in before]
+    assert len(before) == 2
+
+
+def test_visit_origin_trailing_slash_matches(provider, make_session, drain):
+    """URL match normalizes trailing slashes BOTH ways (rstrip('/') on
+    both sides; scheme/host/path otherwise exact): visit has the slash /
+    file doesn't, and the reverse."""
+    sdir_a = make_session("sa")
+    _emit_visit(sdir_a, PAGE_URL + "/", "2026-12-16T09:00:00", seq=10)
+    _stage_bundle(sdir_a, "page.html", {"style.css": CSS})
+    facts_a = drain()
+    visit_a = next(f for f in facts_a if f._type == "PageVisit")
+    main_a = next(f for f in facts_a if f.data["filename"] == "page.html")
+    css_a = next(f for f in facts_a if f.data["filename"] == "style.css")
+    assert _visit_origin_pairs(provider) == {
+        (main_a.uuid, visit_a.uuid), (css_a.uuid, visit_a.uuid),
+    }
+
+    other_url = "https://example.com/other/page/"
+    sdir_b = make_session("sb")
+    _emit_visit(sdir_b, "https://example.com/other/page",
+                "2026-12-16T09:00:00", seq=11)
+    _stage_bundle(sdir_b, "other.html", {"b.css": PNG},
+                  main_data=b"<html>other</html>", url=other_url)
+    facts_b = drain()
+    visit_b = next(f for f in facts_b if f._type == "PageVisit")
+    main_b = next(f for f in facts_b if f.data["filename"] == "other.html")
+    css_b = next(f for f in facts_b if f.data["filename"] == "b.css")
+    assert _visit_origin_pairs(provider) == {
+        (main_a.uuid, visit_a.uuid), (css_a.uuid, visit_a.uuid),
+        (main_b.uuid, visit_b.uuid), (css_b.uuid, visit_b.uuid),
+    }
+
+
+def test_visit_origin_earliest_wins(provider, make_session, drain):
+    """Multiple live visits of the url: earliest (visited_at, seq) wins —
+    events emitted out of chronological order so ORDER BY, not file
+    order, decides."""
+    sdir = make_session("sp")
+    _emit_visit(sdir, PAGE_URL, "2026-12-17T10:00:00", seq=30, ts=3.0)
+    _emit_visit(sdir, PAGE_URL, "2026-12-15T08:00:00", seq=10, ts=1.0)
+    _emit_visit(sdir, PAGE_URL, "2026-12-16T09:00:00", seq=20, ts=2.0)
+    _stage_bundle(sdir, "page.html", {"style.css": CSS})
+
+    facts = drain()
+
+    earliest = next(f for f in facts if f._type == "PageVisit"
+                    and f.data["visited_at"] == "2026-12-15T08:00:00")
+    edges = _visit_origin_edges(provider)
+    assert len(edges) == 2
+    assert {r["target"] for r in edges} == {earliest.uuid}
+
+
+def test_visit_origin_no_live_visit_skips_clean(provider, make_session, drain):
+    """No live PageVisit of the url → no edge, sync completes clean
+    (warning logged, no exception)."""
+    sdir = make_session("sp")
+    _stage_bundle(sdir, "page.html", {"style.css": CSS})  # no page_visited
+
+    facts = drain()
+
+    assert {f.data["filename"] for f in facts} == {"page.html", "style.css"}
+    assert _visit_origin_edges(provider) == []
+
+
+def test_visit_edge_lane_stays_post_loop(provider, make_session, drain):
+    """b99de98 pin extended to the visit-origin lane (slice 6): the
+    resolve+INSERT must run after the yield loop — inside it the write
+    lock held across later yields locks the NEXT session's fact insert
+    with `database is locked`. Session `aaa` (save_page bundle + visit,
+    edges to write) sorts before `zzz` (plain download)."""
+    sdir_a = make_session("aaa")
+    _emit_visit(sdir_a, PAGE_URL, "2026-12-16T09:00:00", seq=10)
+    _stage_bundle(sdir_a, "page.html", {"style.css": CSS})
+    sdir_z = make_session("zzz")
+    _stage(sdir_z, "late.pdf", b"%PDF late")
+
+    facts = drain()  # pre-fix shape: `database is locked` on late.pdf
+
+    sessions = {f.metadata["session"] for f in facts}
+    assert sessions == {"aaa", "zzz"}
+    main = next(f for f in facts if f.data["filename"] == "page.html")
+    visit = next(f for f in facts if f._type == "PageVisit")
+    assert (main.uuid, visit.uuid) in _visit_origin_pairs(provider)

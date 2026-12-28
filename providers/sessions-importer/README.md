@@ -41,6 +41,22 @@ origins uniformly:
 `metadata.account` carries the session name (RFC-012 attribution) —
 scope rules and triage relabels key on it.
 
+## Provenance edges (FG-8, slice 6)
+
+Every **save_page** File drained (main HTML and bundle resources alike —
+both carry `capture=save_page` + the page url) also gains an
+`originated_from` edge to the session-history **PageVisit** it was
+captured from (relations.md row 11, item → item — the muse
+File→PageVisit precedent, hand-minted until slice 6). Target resolution:
+the session's earliest LIVE PageVisit whose `data.url` equals the File's
+`metadata.url` under trailing-slash normalization (`rstrip('/')` both
+sides; scheme/host/path otherwise exact). No live visit → no edge
+(one aggregated warning; ordinary downloads keep File→Session only).
+Edges are written in the post-loop relation lane (b99de98 deadlock
+lesson) and are idempotent (`UNIQUE(kind, source, target)` + probe);
+scope is THIS run's fresh save_page Files — deduped re-drains append
+nothing, and there is no historical rescan.
+
 ## Scoping (D-4)
 
 All downloads land in **Triage** (the runtime's fail-closed default);
