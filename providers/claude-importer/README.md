@@ -322,7 +322,7 @@ linkage rides `metadata.cc_session_id`).
   metadata-shaped (`filename`/`sha256`/`title`), so vectors describe the
   artifact, not its contents — accepted as-is.
 
-## §11 Open questions
+## §11 Open questions — RESOLVED 2026-12-28 (operator rulings)
 
 (a) **Missy follow-ups** — three, all client-side: (i) the messages query
 hardcodes `metadata.wa_chat_jid` (`missy.ts:131-134`) — a `cc_session_id`
@@ -330,19 +330,24 @@ lane (or a generalized session key) is needed before claude sessions
 render; (ii) Missy queries `Message` facts only — ToolCall facts and
 their capped outputs are invisible to the thread view; (iii) the
 conversation list has no source filter — whatsapp chats and claude
-sessions will intermix.
+sessions will intermix. Implementation slice in flight 2026-12-28
+(`memogarden-missy` `feat/claude-sources`).
 
-(b) **Triage scope** — v1 mints unscoped (ruling); the destination lane is
-undecided.
+(b) **Triage scope** — RESOLVED (2026-12-28): facts stay UNSCOPED as a
+standing posture — agent sessions are a first-class record source, not a
+downloads-inbox item; §9 revisits only if a scope policy lands.
 
-(c) **Embed whitelist** — should `Message` (and `ToolCall`) join later?
+(c) **Embed whitelist** — RESOLVED (2026-12-28): `Message` and `ToolCall`
+stay OUT; lexical FTS is the search plane for chat. Coverage + rationale
+doc: `memogarden-search/docs/coverage.md` (minted 2026-12-28).
 
-(d) **ToolCall output cap** — 4096 head + 4096 tail proposed; lookover
-may resize.
+(d) **ToolCall output cap** — CONFIRMED (2026-12-28): 4096 head + 4096
+tail stands as registered.
 
-(e) **Retire grace** — 2 consecutive absent ticks proposed; shorter risks
-false retirement (projects_root briefly unmounted), longer delays
-tombstones.
+(e) **Retire grace** — CONFIRMED (2026-12-28): 2 consecutive absent ticks
+stands as registered (retire = MemoGarden tombstone+supersede of the
+ConversationLog entity once the transcript file is confirmed gone from
+disk; minted facts and the AttachmentStore copy persist).
 
 ## §12 Implementation checklist
 
