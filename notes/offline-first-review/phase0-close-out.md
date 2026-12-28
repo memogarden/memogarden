@@ -45,10 +45,12 @@ questions parked in the sweep doc.
   keys, or move uploads onto a reserved lane; design together with the
   OF-40 consent gate. **Operator note: the pictures lane churns while #1
   is open — consider toggling it off in-app until the fix.**
-- **hooks.ts UI affordance follow-up (tada)** — `useWriteLaneActive()`
-  reads `state.active` only; marker-only offline cold boots keep UI
-  affordances inert until a live probe settles (safe default; small
-  ratify-by-diff follow-up; flagged by D1).
+- **hooks.ts UI affordance follow-up (tada)** → **OF-41** (tada#4,
+  filed 12-28) — `useWriteLaneActive()` reads `state.active` only; the
+  operator's 12-28 screenshots widened the residual: a settled non-ok probe
+  (CF 530 error page) actively un-sets the flag mid-session, hiding the
+  composer and inerting writes even after a live boot. Priority + fix
+  direction live in `00-synthesis.md` OF-41 (P2).
 - **OF-34 consumer slice** — apps render the "offline since X — sign in to
   resume sync" copy from the new discriminators (api half deployed; the
   app half is a later slice, low urgency).
