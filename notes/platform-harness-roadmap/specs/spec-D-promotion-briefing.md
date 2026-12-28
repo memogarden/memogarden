@@ -1,19 +1,21 @@
 # Spec D — promotion-rules BRIEFING (W11): for operator correction — NOT the rules
 
-**Status: DRAFT SPEC — v2 (2026-12-28): operator review round 1 incorporated
-(source: the pinned corrections brief `spec-D-v2-corrections.md`). Originally
-ratified from the 2026-12-27/28 discussion (27/27 rulings + 2026-12-28
-clarifications); living document, update as items ship; provenance:
-discussion doc v2.3 + the 8-node annotated-export chain (artifacts
-a3a36b08…5cb8b94a).**
+**Status: DRAFT SPEC — v2.1 (2026-12-28): checkpoints A/B ruled —
+tighten-only (review ~mid-2027) + PROPOSED unchanged-scope relation subset
+(source: the pinned corrections brief `spec-D-v21-corrections.md`).
+v2 (2026-12-28): operator review round 1 incorporated (source:
+`spec-D-v2-corrections.md`). Originally ratified from the 2026-12-27/28
+discussion (27/27 rulings + 2026-12-28 clarifications); living document,
+update as items ship; provenance: discussion doc v2.3 + the 8-node
+annotated-export chain (artifacts a3a36b08…5cb8b94a).**
 
 | Field | Value |
 |---|---|
 | Spec id | spec-D-promotion-briefing |
-| Version | v2 (2026-12-28): operator review round 1 incorporated |
+| Version | v2.1 (2026-12-28): checkpoints A/B ruled — tighten-only (review ~mid-2027) + PROPOSED unchanged-scope relation subset (v2, 2026-12-28: operator review round 1 incorporated) |
 | Roadmap item | W11 (promotion-rules briefing → rules) — Q2 + clarification 4 |
 | Proposed timing | January (roadmap W11) |
-| Status | queued — awaiting operator lookover (round 2: the §2a ambiguities A–E + the P-rules) |
+| Status | queued — awaiting operator lookover (round 2: the starting-subset confirmation + the P-rules; §2a A/B ruled in v2.1, C–E open) |
 | Pair | `spec-D-promotion-briefing.md` + `.html` (this pair, MD+HTML lockstep) |
 | What this is | The BRIEFING for operator correction. The rules doc does not exist yet and is NOT written here. |
 
@@ -26,7 +28,7 @@ the operator a correctable briefing:
 1. recap the two-layer model the rules will govern;
 2. assemble the governing vocabulary the Q2 ruling pins (RFC-017's
    provenance audit + the RFC-020 claim vocabulary) — as corrected by
-   operator review round 1;
+   operator review round 1 and ruled in v2.1;
 3. present the live evidence cases — what actually promoted, on what
    trigger, with the pinned counts;
 4. propose DRAFT per-type promotion rules — each tagged
@@ -37,8 +39,10 @@ the operator a correctable briefing:
 
 Nothing in §4 is settled. Every draft rule is a proposal awaiting operator
 correction. Round 1's four corrections are INCORPORATED as pinned (§2, §2a,
-§3); the ambiguities they opened (§2a A–E) are surfaced OPEN for the
-operator/design session — not resolved here.
+§3); of the ambiguities they opened (§2a A–E), A and B are RULED in v2.1
+(A: tighten-only, review ~mid-2027; B: the PROPOSED unchanged-scope
+relation subset) and C–E remain surfaced OPEN for the operator/design
+session.
 
 ## Ruling refs
 
@@ -65,6 +69,21 @@ operator/design session — not resolved here.
   4. Session = the GENERIC app-session entity — Terrarium the first
      instance; memogarden-studio's agent sessions will be Session entities
      too (§3 Case 3, P4).
+- **Operator v2.1 ruling pass (2026-12-28; `spec-D-v21-corrections.md`) —
+  two rulings on §2a's checkpoints, incorporated in this v2.1:**
+  1. **Ruling A (direction policy):** **tighten only** for now — scope may
+     change along non-whitelisted derivation edges ONLY in the tightening
+     direction (toward more restricted); loosening is not allowed until
+     the review says otherwise; re-evaluate after ~half a year of use
+     (~mid-2027). The checkpoint becomes a dated review note, not an open
+     question.
+  2. **Ruling B (relation kind):** RESOLVED INTO A PROPOSAL — the
+     per-relation semantics review proposes a **STARTING SUBSET** of
+     relations that carry scope UNCHANGED (inherit always); the rest are
+     ASSUMED to potentially change scope (§2a B). Related to C
+     (subtree-inheritance mechanics). One new checkpoint replaces B's:
+     confirm the starting subset (operator, next pass). Hazzy-checkpoint
+     count 9 → 8.
 - **G2 (discussion §1.4):** "promotion/derivation rules are unwritten. When
   a fact becomes an entity is implicit per type; the only formalized
   identity rule is the Event verdict dedupe" (the partial unique index on
@@ -77,8 +96,11 @@ operator/design session — not resolved here.
   (Spec A). The cautionary case motivating written rules.
 - **hazzy-checkpoint tag:** per the Q2 comment, each draft rule in this
   briefing carries `hazzy-checkpoint: confirm with operator` — the tag
-  marks it as awaiting operator confirmation or correction. Round 1 adds
-  two more checkpoints on the scope-change ambiguities (§2a A and B).
+  marks it as awaiting operator confirmation or correction. Round 1 added
+  two more checkpoints on the scope-change ambiguities (§2a A and B);
+  v2.1 rules A (a dated review note) and resolves B into the subset
+  proposal, adding ONE replacement checkpoint — the count stands at 8
+  (P1–P7 + the starting-subset confirmation).
 
 ## Design (briefing content)
 
@@ -139,6 +161,22 @@ discussion §1.1–§1.3):
   - **Subtree-inheritance mechanics (round-1 ambiguity C, stated
     explicitly):** a scope change applies AT a permitted edge; everything
     downstream inherits the new scope until the next permitted edge.
+  - **V2.1 — THE COMBINED RULE (rulings A + B + the C mechanics,
+    2026-12-28):** the PROPOSED starting subset (§2a B) is the whitelist.
+    **Whitelisted edges** (the 9 carry-unchanged kinds): scope MUST carry
+    unchanged — a child at a different scope across a whitelisted edge is
+    an audit conflict → Triage (as today). **Non-whitelisted edges:** the
+    child MAY tighten scope relative to its parent (subjective derivation:
+    interpretation, summary, research product); loosening is not allowed
+    until the A review (~mid-2027). **Downstream inheritance:** from each
+    change point, the new scope continues until the next permitted change
+    (C).
+  - **The lane check (v2.1):** the `originated_from` lane matches the
+    operator's own example (unscoped doc → project-restricted
+    interpretation) and the lived pattern (retreat chain: source Personal
+    → some interpretations NYJC/unscoped WOULD have been legitimate under
+    this rule; the 12-27/28 mint's pointer-avoidance was correct only
+    under the OLD uniformity audit).
   - **CONTRADICTION (flagged) — why this work is necessary:**
     `memogarden-api/api/provenance.py` as-implemented enforces uniform
     scope across scope-bearing tree members ("every scope-bearing member
@@ -149,8 +187,12 @@ discussion §1.1–§1.3):
     is LEGITIMATE; mixed scope via non-permitted edges remains a conflict.
     Until that revision lands, the audit as it stands would reject
     legitimate scope-changing chains — this contradiction is acknowledged
-    as exactly why the promotion-rules work is necessary. The questions
-    the correction opens are §2a A–E.
+    as exactly why the promotion-rules work is necessary. V2.1 RESOLUTION
+    DIRECTION: the audit revision must implement the whitelist
+    (edge-kind-aware, per the PROPOSED subset §2a B) — whitelisted edges
+    enforce unchanged scope (as today); non-whitelisted edges admit
+    tighten-only changes. Of the questions the correction opened, A and B
+    are RULED in v2.1 (§2a); C–E remain.
 - **RFC-020 — the provenance ontology and its claim vocabulary.**
   - Part I (RATIFIED 2026-12-10): relations principles — backward-looking
     SVO; kinds are operators, not nouns; `ref` vs relation; causal
@@ -168,7 +210,9 @@ discussion §1.1–§1.3):
     fidelity by construction). Every File fact carries custody, whatever
     else it carries. Round 1 makes this claim type LOAD-BEARING for scope:
     subjective derivation is the only edge kind that may change scope
-    (§2, §2a B).
+    (§2, §2a B — v2.1: the subjective-derivation lane is `originated_from`
+    in the PROPOSED subset, tighten-only per A; the whitelisted kinds
+    inherit unchanged).
   - Part III (grant revocation — RATIFIED as direction, vocabulary reading
     PROVISIONAL): provenance roots (material as provided by the source) vs
     derived artifacts (the user's own, downstream) — deletion on grant
@@ -186,26 +230,70 @@ discussion §1.1–§1.3):
 - **The data/metadata boundary:** documented convention, not enforcement
   (A1, folded into the Q2 ruling) — the rules doc must keep saying so.
 
-### 2a. Round-1 scope-change correction — the open ambiguities (A–E)
+### 2a. Round-1 scope-change correction — ambiguities A–E: A/B RULED in v2.1, C–E open
 
-Correction 1 rewrites the scope rule (§2) and opens five questions this v2
-must surface rather than resolve. OPEN — operator/design session. A and B
-carry `hazzy-checkpoint` tags; B is a W10 (relations-placement matrix)
-input — cross-referenced, not resolved here.
+Correction 1 rewrites the scope rule (§2) and opened five questions (A–E).
+V2.1 (2026-12-28, `spec-D-v21-corrections.md`): A is RULED (a dated review
+note) and B is RESOLVED INTO A PROPOSAL (the per-relation semantics review
++ the PROPOSED starting subset below); C–E remain surfaced OPEN for the
+operator/design session. B stays a W10 (relations-placement matrix) input
+— the proposal is now the matrix's seed: new relation kinds enter as
+may-change by default and must be explicitly whitelisted after a semantics
+review.
 
-- **A — direction policy.** Tighten-only (the round-1 example runs
-  unscoped → project-restricted) vs any-direction change at a permitted
-  edge. The operator's words say "may change" (either direction);
-  sensitivity practice usually tightens.
-  `hazzy-checkpoint: confirm with operator`
-- **B — the relation kind.** No "subjective derivation" relation kind
-  exists in the relations registry today (kinds live per the round-1
-  brief: `result_of`, `originated_from`, `contained_by`, `replies_to`,
-  `reconciled_by`, `triggers`, `explained_by`, `duplicate_of`,
-  `superseded_by` — plus `user_relation`'s `explicit_link`, reserved).
-  Choose: a NEW relation kind, or a scope-change-permitted flag on
-  existing kinds (e.g. `result_of` / `originated_from`)? Feeds the W10
-  relations-placement matrix directly.
+- **A — direction policy — RULED (v2.1, 2026-12-28): "tighten only" for
+  now; re-evaluate after ~half a year of use (~mid-2027).** Scope may
+  change along non-whitelisted derivation edges ONLY in the tightening
+  direction (toward more restricted); loosening is not allowed until the
+  review says otherwise. Dated ruling note — no longer an open checkpoint.
+  (The round-1 question, for the record: tighten-only — the round-1
+  example runs unscoped → project-restricted — vs any-direction change at
+  a permitted edge; the operator's words said "may change" (either
+  direction); sensitivity practice usually tightens.)
+- **B — the relation kind — RESOLVED INTO A PROPOSAL (v2.1, 2026-12-28):
+  the per-relation semantics review → PROPOSED starting subset.** The
+  proposal: a STARTING SUBSET of relations that carry scope UNCHANGED
+  (inherit always) — the rest are ASSUMED to potentially change scope.
+  Related to C (subtree-inheritance mechanics). (Round-1 context, for the
+  record: no "subjective derivation" relation kind existed in the
+  relations registry — kinds live per the round-1 brief: `result_of`,
+  `originated_from`, `contained_by`, `replies_to`, `reconciled_by`,
+  `triggers`, `explained_by`, `duplicate_of`, `superseded_by` — plus
+  `user_relation`'s `explicit_link`, reserved; the "new kind vs flag on
+  existing kinds" choice is superseded by the whitelist framing — the
+  subset IS the flag.)
+
+Live kinds reviewed (soil.system_relation, counts live 2026-12-26):
+
+| Relation | Rows | Semantics | Proposed |
+|---|---|---|---|
+| result_of | 122,181 | Action → ActionResult provenance; deterministic output of a tool invocation | **carry unchanged** |
+| supersedes | 73,839 | fact correction/replacement — the successor IS the same information, corrected | **carry unchanged** |
+| contained_by | 52,397 | containment (attachment in email, note in task, resource in project) — the item is PART of its container | **carry unchanged** |
+| replies_to | 19,138 | email/thread replies — the conversation is one sensitivity unit; authoring a less-sensitive reply inside a sensitive thread would leak context | **carry unchanged** (judgment call — flagged) |
+| reconciled_by | 2,007 | reconciliation-loop bookkeeping (annotation ↔ reconciliation) | **carry unchanged** |
+| triggers | 171 | automation trigger → action linkage | **carry unchanged** |
+| explained_by | 147 | explanation links (recon-lane) | **carry unchanged** |
+| duplicate_of | 86 | dedupe — same bytes/content | **carry unchanged** |
+| superseded_by | 42 | reverse-direction supersession (entity soft-reclass) | **carry unchanged** |
+| originated_from | 266 | origin provenance (downloads from session; interpretations/summaries from sources) — THE subjective-derivation lane: an interpretation can legitimately carry a different (tightened) scope | **MAY CHANGE SCOPE** (tighten-only per A) |
+| user_relation / explicit_link (core, reserved) | 4 | reserved for future user-defined relations — semantics unspecified | **MAY CHANGE SCOPE** (default-deny whitelist membership; moot while reserved) |
+| (future kinds) | — | default per B: anything not whitelisted is assumed to potentially change scope | **MAY CHANGE SCOPE** |
+
+9 kinds carry unchanged; `originated_from` and `user_relation`/reserved
+MAY change scope (tighten-only per A); future kinds default to may-change.
+
+Feeds W10: the relations-placement matrix formalizes this subset as its
+scope column; new relation kinds enter as may-change by default and must
+be explicitly whitelisted after semantics review.
+
+- **Confirm the starting subset (operator, next pass) — the ONE new v2.1
+  checkpoint, replacing B's round-1 checkpoint.** The PROPOSED subset
+  above awaits operator confirmation: confirm, amend, or strike each row
+  (the 9 carry-unchanged kinds incl. the flagged `replies_to` judgment
+  call; `originated_from` as the may-change lane; `user_relation`/
+  `explicit_link` default-deny; the may-change default for future kinds)
+  before the rules doc formalizes it.
   `hazzy-checkpoint: confirm with operator`
 - **C — subtree-inheritance mechanics.** Stated explicitly per the
   correction (§2): scope change applies AT a permitted edge; everything
@@ -322,11 +410,12 @@ entities (`derived_from` the verbatim artifact; interpretation/extraction
 provenance in data). Scope across the chain: under the audit AS
 IMPLEMENTED, uniformity is required (`api/provenance.py:10-17` —
 conflicted trees re-queue origins to Triage); under the ROUND-1
-correction, a mixed-scope tree becomes legitimate where the connecting
-edge is a permitted subjective-derivation edge — the audit's
-edge-kind-aware revision is pending (§2, flagged contradiction). This is
-the richest live promotion chain: two fact tiers, then belief-layer
-curation as entities.
+correction as RULED in v2.1, a mixed-scope tree becomes legitimate where
+the connecting edge is a non-whitelisted subjective-derivation edge and
+the child only TIGHTENS — the audit's edge-kind-aware revision implements
+the whitelist (§2, §2a B; flagged contradiction). This is the richest
+live promotion chain: two fact tiers, then belief-layer curation as
+entities.
 
 **Case 6 — the recon-Notes case (the ruled bug).** The nightly recon
 automation minted 149 Note ENTITIES (text-only `{text, scopes}`, created
@@ -342,7 +431,8 @@ it — which is exactly the governance gap Q2 rules on.
 Briefing scaffolding (not a decision): each rule below states a TRIGGER
 (when the rule fires), a STORAGE PATH (which layer/type carries what), and
 an AUDIT hook (which existing machinery checks it). The scope rule the
-AUDIT hooks cite now carries the round-1 narrowing (§2).
+AUDIT hooks cite now carries the round-1 narrowing AS RULED in v2.1 — the
+combined whitelist rule (§2; the PROPOSED subset, §2a B).
 
 - **P1 — Event.** TRIGGER: the verdict — resolution/conversion (tada:
   carried out OR decided-against), mark-occurred (gcal belief lane),
@@ -368,9 +458,11 @@ AUDIT hooks cite now carries the round-1 narrowing (§2).
 - **P3 — Note.** TRIGGER: any content-carrier annotation. STORAGE: Note
   FACTS contained_by their parent entity — no Note entities (the type is
   retiring via W1); future annotation types extend the fact. AUDIT:
-  contained_by edges enter RFC-017 trees (a mechanical edge — scope
-  inherits; the trees' scope verdict awaits its edge-kind-aware revision,
-  §2). `hazzy-checkpoint: confirm with operator`
+  contained_by edges enter RFC-017 trees (whitelisted in the PROPOSED
+  subset, §2a B — a mechanical edge: scope MUST carry unchanged; a child
+  at a different scope is an audit conflict → Triage; the trees' verdict
+  awaits its edge-kind-aware revision implementing the whitelist, §2).
+  `hazzy-checkpoint: confirm with operator`
 - **P4 — Session (the generic app-session entity; Terrarium first
   instance).** TRIGGER: session lifecycle. STORAGE: Session entity = the
   GENERIC app-session custody record (natural key `(source, session,
@@ -395,9 +487,12 @@ AUDIT hooks cite now carries the round-1 narrowing (§2).
   agent-generated derivations carry the subjectivity stamp (RFC-020 Part
   II — absence of the stamp claims fidelity by construction); a
   stamp-bearing (subjective-derivation) edge is exactly where scope MAY
-  change (round-1 correction 1, §2). AUDIT: RFC-017 walk over the whole
-  chain — to become EDGE-KIND-AWARE per the round-1 revision (mixed scope
-  via a permitted edge is legitimate; the as-implemented uniform-scope
+  change — TIGHTEN-ONLY (round-1 correction 1 as ruled in v2.1, §2; the
+  PROPOSED subset puts `originated_from` on this lane, §2a B). AUDIT:
+  RFC-017 walk over the whole chain — to become EDGE-KIND-AWARE per the
+  v2.1 resolution direction: implement the whitelist (mixed scope across
+  a whitelisted edge = audit conflict → Triage; tightening across a
+  non-whitelisted edge = legitimate; the as-implemented uniform-scope
   verdict is the flagged contradiction, §2); sha256 dedupe (live chain per
   sha). `hazzy-checkpoint: confirm with operator`
 - **P7 — the general mutation rule (all entity types).** TRIGGER: every
@@ -409,20 +504,25 @@ AUDIT hooks cite now carries the round-1 narrowing (§2).
 The rules doc (written AFTER operator correction) would consolidate the
 confirmed rules, add the governing-vocabulary citations, and inherit the
 RFC-017/RFC-020 machinery as its audit layer — including the round-1
-edge-kind-aware scope rule once implemented.
+edge-kind-aware scope rule once implemented (per the v2.1 resolution
+direction: the revision implements the whitelist, §2).
 
 ### 5. Briefing protocol (clarification 4, after round 1)
 
 1. Round 1 HAPPENED (2026-12-28): the operator reviewed the v1 briefing;
    four corrections landed and are incorporated in this v2 as pinned
    (`spec-D-v2-corrections.md`).
-2. Round 2: the operator reads this v2 and corrects — confirm, amend, or
-   strike each `hazzy-checkpoint` rule (P1–P7), the §2a ambiguities
-   (checkpoints on A and B), and the vocabulary framing (§2).
-3. Corrections are recorded (annotated copy / comments; the
+2. V2.1 ruling pass HAPPENED (2026-12-28): checkpoints A/B ruled
+   (`spec-D-v21-corrections.md`) — A: tighten-only, review ~mid-2027;
+   B: resolved into the PROPOSED unchanged-scope relation subset (§2a),
+   one new checkpoint replacing B's (confirm the starting subset).
+3. Round 2: the operator reads this v2.1 and corrects — confirm, amend,
+   or strike each `hazzy-checkpoint` item (P1–P7 + the starting-subset
+   confirmation), the §2a C–E notes, and the vocabulary framing (§2).
+4. Corrections are recorded (annotated copy / comments; the
    discussion-doc affordance pattern).
-4. THEN the rules doc is written from the corrected briefing and ratified.
-5. Roadmap W11 status moves only when the rules doc is ratified; this
+5. THEN the rules doc is written from the corrected briefing and ratified.
+6. Roadmap W11 status moves only when the rules doc is ratified; this
    briefing itself stays advisory.
 
 ## Open items
@@ -441,22 +541,27 @@ edge-kind-aware scope rule once implemented.
    Terrarium-specific (no contradiction — the generalization is
    forward-looking design for W3/W5). P4 above covers the Terrarium
    as-built case.
-3. **OPEN — the edge-kind-aware `provenance.py` revision.** The flagged
-   contradiction (§2) is acknowledged but not scheduled in this briefing;
-   its shape depends on ambiguities A–B (direction policy, relation kind).
-   The rules doc, when written, inherits the revised audit as its scope
-   invariant. No system behaviour changes from this briefing alone.
+3. **OPEN — the edge-kind-aware `provenance.py` revision (UPDATED by
+   v2.1).** The flagged contradiction (§2) is acknowledged but not
+   scheduled in this briefing; its SHAPE is now pinned by the rulings:
+   implement the whitelist (edge-kind-aware, per the PROPOSED subset
+   §2a B) with the tighten-only direction per A until the ~mid-2027
+   review. The rules doc, when written, inherits the revised audit as its
+   scope invariant. No system behaviour changes from this briefing alone.
 
 ## Verify
 
 - Round-1 corrections 1–4 are incorporated as pinned from
-  `spec-D-v2-corrections.md` (this v2's delta over v1).
+  `spec-D-v2-corrections.md` (this v2's delta over v1); the v2.1 rulings
+  are incorporated from `spec-D-v21-corrections.md` (this v2.1's delta
+  over v2).
 - Operator lookover happens for round 2 (this is the gate — a doc change
   awaiting operator correction, per the working agreements' merge
   gating).
-- Each `hazzy-checkpoint` item — P1–P7 plus §2a A and B — ends up
-  confirmed or corrected; corrections are recorded before any rules-doc
-  authoring starts.
+- Each `hazzy-checkpoint` item — P1–P7 plus the starting-subset
+  confirmation (§2a) — ends up confirmed or corrected; corrections are
+  recorded before any rules-doc authoring starts. Checkpoint count: 8
+  (A is a dated ruling; B is resolved into the subset proposal).
 - The rules doc, when written, cites this briefing's corrected content and
   the RFC-017/RFC-020 machinery (edge-kind-aware revision included) as its
   audit layer.
@@ -467,11 +572,14 @@ edge-kind-aware scope rule once implemented.
 Not applicable — the briefing is an advisory document and makes no system
 change; the only "revert" is superseding this draft with a corrected one
 before the rules doc is written (v1 was so superseded by this v2 on the
-round-1 corrections).
+round-1 corrections; v2 was so superseded by this v2.1 on the A/B
+rulings).
 
 ---
 
-*Spec D (W11) v2 — part of the platform & harness roadmap drafts,
+*Spec D (W11) v2.1 — part of the platform & harness roadmap drafts,
 notes/platform-harness-roadmap/specs/ · ratified from the thread 2
 discussion (27/27 rulings + 2026-12-28 clarifications) · v2 (2026-12-28):
-operator review round 1 incorporated · MD+HTML lockstep; parent commits.*
+operator review round 1 incorporated · v2.1 (2026-12-28): checkpoints A/B
+ruled — tighten-only (review ~mid-2027) + PROPOSED unchanged-scope
+relation subset · MD+HTML lockstep; parent commits.*
