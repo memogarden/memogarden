@@ -112,3 +112,51 @@ Provenance note: the Allow tap was driven by the agent via adb after
 for this exact step was already operator-approved in `protocol.md` §11
 (the grant is a reversible per-origin site setting on a throwaway
 origin). Recorded here for honesty; no silent deviation.
+
+## Test (b) — KeyStore-backed TLS serving (P-256, setKeyEntry replacement)
+
+**Verdict: PASS — all four criteria.**
+
+Sequence (all on-device, app `me.memogarden.spike` `:spike` module,
+commit `e89bde2`):
+
+1. **Key gen**: P-256 AndroidKeyStore key (alias `spike-tls`,
+   PURPOSE_SIGN, digests NONE+SHA256) → log: `key generated:
+   public=EC, private extractable=false` (non-exportable, confirmed
+   live); auto placeholder cert subject `CN=Fake`.
+2. **CSR**: empty-subject PKCS#10 (330 chars, no requested SANs)
+   written to `files/spike.csr`, pulled via `adb shell run-as`
+   (no SAF picker needed — the debuggable-app lane). The keystore key
+   SIGNED the CSR (`SHA256withECDSA`; "Certificate request
+   self-signature ok" host-side).
+3. **Core-sets-SANs**: `sign_csr.sh` issued the leaf —
+   `CN=MEMOSPIKE-LEAF 2237185312da`, SAN `IP:127.0.0.1` only, chain
+   verifies against the CA. Pushed back via run-as.
+4. **Cert replacement**: in-app "Install leaf" → `setKeyEntry OK —
+   reading back chain...` → `chain length=1`, `chain[0] subject=
+   CN=MEMOSPIKE-LEAF 2237185312da issuer=CN=MEMOSPIKE 5f5a9d60434c`
+   — **the CA leaf replaced the auto placeholder on the SAME
+   non-exportable key** (the spec §11 cert-lifecycle behavior, live).
+5. **Listener**: "Start listener" → POST_NOTIFICATIONS dialog → Allow
+   → `FGS foreground (type specialUse)` → `LISTENER BOUND:
+   https://127.0.0.1:7401`.
+6. **Device evidence**: phone Chrome on `https://127.0.0.1:7401/`
+   (no reverse — true device-local listener) → NO interstitial,
+   app page rendered, self-reporting `cert subject:
+   CN=MEMOSPIKE-LEAF …`, `cert issuer: CN=MEMOSPIKE …`.
+   Evidence: `shots/b6-chrome-device-listener.png`.
+7. **Host evidence** (`adb forward tcp:7401 tcp:7401` + curl
+   `--cacert`): `SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+   / x25519 / id-ecPublicKey`; `subject: CN=MEMOSPIKE-LEAF
+   2237185312da`; `issuer: CN=MEMOSPIKE 5f5a9d60434c`; validity
+   2026-12-28 → 2029-04-01 (825 d); `HTTP/1.1 200 OK`.
+
+PASS criteria: binds ✓ · Chrome green ✓ · issuer = spike CA
+(placeholder replaced) ✓ · TLS 1.3 (≥1.2) ✓.
+
+Install note (§13 watch item materializing): the `adb install` of the
+spike APK triggered ColorOS's sideload path — a security scan ("No
+risks found") + a "Continue installation" confirmation before the
+install proceeded; a real prompt, drivable, ~2 min delay. ADB installs
+remain available (SG developer-verification watch item benign on this
+device today).
