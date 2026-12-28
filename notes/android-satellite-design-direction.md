@@ -24,7 +24,24 @@ verb); A8 expiry demoted to hygiene hint (recognition survives
 indefinite offline). Platform facts verified same day (LNA + KeyStore
 reports in `notes/offline-first-review/phase2/`); vectors v2
 machine-verified, seeds published, synthetic instance_id. Awaiting
-operator lookover (branch holds with the phase-2 docs).
+operator lookover (branch holds with the phase-2 docs). **Round-2
+review (Opus, verbatim
+`notes/satellite-handshake-review-opus-2026-12-28.md`) triaged + v0.3
+LANDED (2026-12-28, later, `72db1ba`):**
+`plan/satellite_handshake_specification_v0_3.md` — FINAL FOR
+RATIFICATION pending the Phase-0 phone test (§13: Chrome user-CA leaf
+on 127.0.0.1 / KeyStore TLS / SW fetch after grant / frozen-vs-killed
++ nameConstraint check — those decide whether the A2 ruling survives).
+Key v0.3 additions: §5 satellite capability (core-signed per-app
+data-API gate at pin acquisition — EXTENDS the A5 defer ruling via
+the Soil append-only audit argument, flagged for lookover), CSR+SPKI
+mint v2, CA policy (127.0.0.1 only-to-satellites + nameConstraints),
+unreachable-state taxonomy + 5 s timeout, ext-as-exact-string +
+critical policy, specialUse foreground service lifecycle, fetch
+profile, drain-state/DEGRADED-STALE, satellite API key NO-EXPIRY per
+RFC-018 R3, vectors 36/36 machine-verified from the published seeds
+incl. the rogue-anchor attack. Implementation phases in the session
+handoff; implementation proceeds in a FRESH session.
 
 ## What prompted it
 
