@@ -39,3 +39,38 @@ device — Chrome honors a user-installed CA whose nameConstraints permit
 `https://127.0.0.1:<port>`. (Tested under the REAL CA policy:
 constrained CA + opaque subject, which phase-1's 12-27 IP-SAN proof did
 not exercise.)
+
+## nameConstraints enforcement check (spec §4 live-test dependency)
+
+**Verdict: FAIL as literally specified — Chrome on Android does NOT
+enforce the CA's nameConstraints on user-store CAs.** High-value
+finding; §4's CA policy needs a re-scope at ratification (below).
+
+Probe trail (all leaves chain from the SAME constrained CA —
+nameConstraints critical, permitted `IP:127.0.0.1/32` ONLY, no DNS
+subtrees):
+
+| Probe | Leaf SAN | Host-side verdict | Chrome verdict |
+|---|---|---|---|
+| 7403 (protocol §6) | `IP:127.0.0.1, DNS:nc-probe.example.invalid` | curl ACCEPTS (OpenSSL 4.1.1 lenient-by-type-absence) | **ACCEPTED** — JSON rendered, trusted indicator (`shots/nc-chrome-verdict.png`) |
+| 7404 (VOID — design miss) | `IP:10.9.9.9` only | curl/openssl REJECT (error 47) | interstitial `NET::ERR_CERT_COMMON_NAME_INVALID` (`shots/nc-ipviolation-*.png`) — but this leaf lacks a `127.0.0.1` SAN, so it is a plain hostname MISMATCH, not an NC test. Recorded because the error code exposed the flaw in the improvised probe. |
+| 7405 (the clean probe) | `IP:127.0.0.1, IP:10.9.9.9` — hostname MATCHES the first SAN, second IP violates the permitted subtree | `openssl verify` → **error 47 "permitted subtree violation"** | **ACCEPTED** — JSON rendered, trusted indicator (`shots/nc-dualip-chrome.png`) |
+
+The 7405 probe is decisive: a leaf whose hostname matches AND whose
+same-type SAN violates the CA's permitted subtree is accepted by
+Chrome/BoringSSL while OpenSSL rejects it. Combined with 7403: **the
+user-store anchor's nameConstraints are not applied by the browser at
+all** — not by-type-absence leniency, wholesale non-enforcement.
+
+**Implications for spec §4 (ratification input):**
+- The nameConstraints' live purpose narrows to OpenSSL-class verifiers
+  (curl/openssl enforce; error 47) and issuance-side hygiene ("the CA
+  software refuses non-satellite requests" is the actual boundary).
+  The spec's CA-policy sentence should be re-scoped to say so — the
+  browser leg is NOT an NC-enforced boundary.
+- The real browser-side boundary remains what the architecture already
+  anchors on: the PWA's instance-pin + handshake verification (§7) —
+  TLS channel privacy does not depend on the constraint.
+- Out-of-scope note: this says nothing about Chrome's own root store /
+  system-store behavior (different verifier paths); the satellite CA
+  lives in the USER store by design (A2 ruling), so the caveat binds.

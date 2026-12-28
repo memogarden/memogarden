@@ -1,0 +1,4 @@
+2026-12-28T15:00:48.597+00:00 server-start pid=375028 bind=127.0.0.1 port=7405 cert=kit/out/nc-dualip-leaf.pem key=kit/out/nc-dualip-key.pem chain=kit/out/ca.pem log=/home/kureshii/.wt/offline-first-phase2/notes/offline-first-review/phase2/phase0-spike/kit/spike-7405.log
+2026-12-28T15:00:48.605+00:00 listening https://127.0.0.1:7405 (TLS >= 1.2)
+2026-12-28T15:00:58.474+00:00 127.0.0.1 "GET /spike/fg-probe" -> 200
+2026-12-28T15:00:58.625+00:00 127.0.0.1 "GET /favicon.ico" -> 404

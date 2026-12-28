@@ -1,0 +1,5 @@
+2026-12-28T14:57:41.111+00:00 server-start pid=373548 bind=127.0.0.1 port=7403 cert=kit/out/nc-violation-leaf.pem key=kit/out/nc-violation-leaf-key.pem chain=kit/out/ca.pem log=/home/kureshii/.wt/offline-first-phase2/notes/offline-first-review/phase2/phase0-spike/kit/spike-7403.log
+2026-12-28T14:57:41.121+00:00 listening https://127.0.0.1:7403 (TLS >= 1.2)
+2026-12-28T14:57:42.502+00:00 127.0.0.1 "GET /spike/fg-probe" -> 200
+2026-12-28T14:57:49.985+00:00 127.0.0.1 "GET /spike/fg-probe" -> 200
+2026-12-28T14:57:50.139+00:00 127.0.0.1 "GET /favicon.ico" -> 404

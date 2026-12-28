@@ -1,0 +1,6 @@
+2026-12-28T14:48:53.113+00:00 server-start pid=368913 bind=127.0.0.1 port=7401 cert=kit/out/host-leaf.pem key=kit/out/host-leaf-key.pem chain=kit/out/ca.pem log=/home/kureshii/.wt/offline-first-phase2/notes/offline-first-review/phase2/phase0-spike/kit/spike-server.log
+2026-12-28T14:48:53.123+00:00 listening https://127.0.0.1:7401 (TLS >= 1.2)
+2026-12-28T14:49:06.814+00:00 127.0.0.1 "GET /spike/fg-probe" -> 200
+2026-12-28T14:53:05.501+00:00 handler-error client=('127.0.0.1', 33595) exc=SSLError(1, '[SSL: SSLV3_ALERT_CERTIFICATE_UNKNOWN] ssl/tls alert certificate unknown (_ssl.c:2723)')
+2026-12-28T14:56:55.158+00:00 127.0.0.1 "GET /spike/fg-probe" -> 200
+2026-12-28T14:56:55.279+00:00 127.0.0.1 "GET /favicon.ico" -> 404

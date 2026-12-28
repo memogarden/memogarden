@@ -1,0 +1,4 @@
+2026-12-28T14:59:14.777+00:00 server-start pid=374198 bind=127.0.0.1 port=7404 cert=kit/out/selftest-ipviolation-leaf.pem key=kit/out/selftest-key.pem chain=kit/out/ca.pem log=/home/kureshii/.wt/offline-first-phase2/notes/offline-first-review/phase2/phase0-spike/kit/spike-7404.log
+2026-12-28T14:59:14.784+00:00 listening https://127.0.0.1:7404 (TLS >= 1.2)
+2026-12-28T14:59:24.586+00:00 handler-error client=('127.0.0.1', 58434) exc=SSLError(1, '[SSL: SSLV3_ALERT_CERTIFICATE_UNKNOWN] ssl/tls alert certificate unknown (_ssl.c:2723)')
+2026-12-28T14:59:32.397+00:00 handler-error client=('127.0.0.1', 36693) exc=SSLError(1, '[SSL: SSLV3_ALERT_CERTIFICATE_UNKNOWN] ssl/tls alert certificate unknown (_ssl.c:2723)')
