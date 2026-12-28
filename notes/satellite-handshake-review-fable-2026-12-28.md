@@ -7,7 +7,14 @@ was minted). **Assessment + redesign are the FOLLOW-UP SESSION's job**
 `plan/satellite_handshake_specification_v0_1.md` (commit `0217077`,
 branch `agent/offline-first-phase2/design-threads`). Nothing below has
 been triaged yet — the reviewer's claims, including its platform-fact
-assertions (§B), are CLAIMS to verify.
+assertions (§B), are CLAIMS to verify. **UPDATE (2026-12-28, later):**
+triaged + redesigned — every finding dispositioned in
+`plan/satellite_handshake_specification_v0_2.md` §"Change log from
+v0.1" (A/B/C/D rows); §B's platform-fact claims were verified against
+primary sources the same day (two reports in
+`notes/offline-first-review/phase2/` — LNA/KeyStore; the reviewer's
+API-33 KeyStore recollection was WRONG, framework support is API 35+);
+§11's vector verification was independently reproduced.
 
 ---
 

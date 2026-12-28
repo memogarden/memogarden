@@ -12,7 +12,19 @@ received (2026-12-28):**
 `notes/satellite-handshake-review-fable-2026-12-28.md` (verbatim) —
 verdict: trust chain sound, TOFU rejection correct; core structural
 finding = the data path is unbound after recognition. Assessment +
-redesign = follow-up session (handoff issued).
+redesign = follow-up session (handoff issued). **Redesign LANDED
+(2026-12-28, later):** `plan/satellite_handshake_specification_v0_2.md`
+(draft, supersedes v0.1; one change-log row per finding) — rulings of
+record: A2 data path = loopback TLS via the internal CA (P-256 KeyStore
+TLS key, IP SAN 127.0.0.1, port-in-proof kept as belt); A5 client auth
+DEFERRED (installation consent + operator enrollment is the v1 gate;
+client auth later with the identity layer); A7 mint = reuse
+registration, manifest `type: satellite` + CSR-style self-sig (no new
+verb); A8 expiry demoted to hygiene hint (recognition survives
+indefinite offline). Platform facts verified same day (LNA + KeyStore
+reports in `notes/offline-first-review/phase2/`); vectors v2
+machine-verified, seeds published, synthetic instance_id. Awaiting
+operator lookover (branch holds with the phase-2 docs).
 
 ## What prompted it
 
