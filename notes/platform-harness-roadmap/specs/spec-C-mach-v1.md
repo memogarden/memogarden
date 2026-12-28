@@ -5,8 +5,10 @@ rulings + 2026-12-28 clarifications); v2 (2026-12-28): operator review
 incorporated (registration reality, introspection source, mirror-lane
 resolution); v2.1 (2026-12-28): Open item 4 resolved — Fold storage
 convention pinned (overlay model; refs + snippets + span hash;
-triggered_by operator|agent|system); living document, update as items
-ship; provenance:
+triggered_by operator|agent|system); v3 (2026-12-28): operator review
+round 2 — internal/persisted plane split, Doctrine/Reports profiles,
+Agent sufficiency verified; living document, update as items ship;
+provenance:
 discussion doc v2.3 + the 8-node annotated-export chain (artifacts
 a3a36b08…5cb8b94a).**
 
@@ -23,17 +25,21 @@ a3a36b08…5cb8b94a).**
 Make agent harnesses first-class MemoGarden citizens, in the triage's three
 steps plus the MASH items this spec carries:
 
-1. **Step 1 — harness Core schema, added directly to memogarden:** for
-   this epic the harness's schemas (Agent/Team/Order/Doctrine/Report,
-   Intel/Ops ontology entities, relations) are added DIRECTLY to
-   memogarden via the normal schema-modification workflow — the harness
-   is a first-class memogarden citizen from birth, not a self-declaring
-   external (schema registration does not exist in the API today; the
-   protocol design is roadmap W13); standalone keeps in-memory shapes
-   (Q13).
-2. **Step 2 — ontologies:** Intel + Ops ontologies shared with Control
-   Centre v4 (one design pass, two consumers), plus the MACH-specific
-   doctrinal ontology and the orders profile.
+1. **Step 1 — the persisted-plane schemas, added directly to
+   memogarden:** for this epic the harness's MEMOGARDEN-PERSISTED
+   schemas (Agent identity — C1-verified; Team/Agent membership;
+   Order/Report messages + the orders/reports profiles; Doctrine
+   artifacts + the doctrine profile; Session + fold events) are added
+   DIRECTLY to memogarden via the normal schema-modification workflow —
+   the harness is a first-class memogarden citizen from birth, not a
+   self-declaring external (schema registration does not exist in the
+   API today; the protocol design is roadmap W13); standalone keeps
+   local shapes (Q13; v3 C4: memory + device storage).
+2. **Step 2 — ontologies (v3: the MACH-internal plane):** the Intel +
+   Ops + doctrinal ontologies are MACH-INTERNAL schemas (C5 — the
+   situational model driving harness presentation, NOT memogarden
+   schemas); what CC v4 renders is the memogarden-persisted PRESENTABLE
+   SUBSET, pending the C5 checkpoint (§2).
 3. **Step 3 — MACH v1:** ActivateTeam/Debrief task lifecycle, introspection
    first (gates CC v4 S3), SendMessage queue + SendReport persistence,
    chief-agent model, task sequencing, lifetime rules, full-capability
@@ -51,7 +57,8 @@ steps plus the MASH items this spec carries:
   `api/handlers/soil.py:218`, both verbatim "Custom schema registration
   not yet implemented."); for this epic the schemas go directly into
   memogarden and the registration-protocol want is carried by roadmap
-  W13. Standalone = in-memory shapes (Q13), not "the unregistered case".
+  W13. Standalone = local shapes (Q13; v3 C4: memory + device storage
+  such as IDB), not "the unregistered case".
 - **Q25 (round 2, recorded inline) — the storage-shape reversal:** an Order
   is "Plain Message facts + an orders metadata profile (NOT a separate
   `_type`)" — this OVERRIDES the discussion's own-_type recommendation
@@ -63,7 +70,9 @@ steps plus the MASH items this spec carries:
   and coordination measures/signals; required profile fields: task
   reference, resource constraints, coordination measures/signals, validity.
 - **Q10:** Team = entity with membership edges to Agent entities (four live
-  Agent rows today).
+  Agent rows today). v3 (C1): the live Agent shape `{label, owner,
+  description?}` is verified sufficient for v1 (4 rows, 2026-12-28) —
+  membership attaches to these identity anchors.
 - **Q11:** SendMessage/SendReport — delivery queues when the target is
   mid-task or offline; reports persist as substrate facts.
 - **Q12:** "Session ends when task finishes" holds strictly — task-scoped
@@ -71,11 +80,15 @@ steps plus the MASH items this spec carries:
   type.
 - **Q13:** full-capability standalone — teams and orders run in memory when
   MemoGarden is absent (no dependency on the substrate for coordination).
+  v3 (C4, operator clarification): "in memory" INCLUDES device storage
+  (IDB, local files, device caches) — the intent is "works without
+  MemoGarden persistence", not RAM-only.
 - **Q14:** doctrine mirrors sysinfo by reference — sysinfo stays canonical;
   protocols are NOT migrated into MemoGarden entities.
 - **Q8:** doctrinal norm-field shapes are NOT settled now (deferred); norm
   ENFORCEMENT is future work via cgroups/containers (roadmap "explicitly
-  parked").
+  parked"). v3 (C6): the fields land as MACH-INTERNAL schema fields when
+  the norms discussion does.
 - **Q26 (round 2, recorded inline):** different split — the operator hands
   tasks to the chief agent through an as-yet-unplanned chat app (may end up
   as a MACH sidebar); MASH is the agent harness used in Memogarden Studio, a
@@ -89,6 +102,10 @@ steps plus the MASH items this spec carries:
 - **CC v4 (control-centre-v4.md §3–§4):** the Intel/Ops ontologies are the
   SAME ontologies MACH's Control block needs — one design pass, two
   consumers; CC S3 (live agent lane) is GATED on MACH introspection.
+  v3 (C5): the ontologies are MACH-INTERNAL schemas, so the
+  shared-design reading's RENDER PATH is the flagged tension — CC v4's
+  data path needs a ruling at W3 kickoff (the C5 checkpoint, §2:
+  persisted presentable subset vs MACH API).
 - **T2 finding (recon B):** ZCode's system prompt has NO statement that the
   user cannot read the session stream — statement 1 asserts the opposite
   (terminal-native default) — and the existing SendMessage tool is
@@ -100,21 +117,73 @@ steps plus the MASH items this spec carries:
 - **Offline-first stance (AGENTS.md core philosophy; triage §1):** the
   schema bridge must degrade gracefully offline — standalone operation is
   the floor, MemoGarden persistence the enhancement; no dead ends.
+- **Operator review round 2 (2026-12-28; pinned brief
+  `spec-C-v3-corrections.md`) — six points C1–C6, incorporated in this
+  v3:**
+- **C1 — Agent-schema sufficiency (VERIFIED):** the live shape
+  `{label, owner, description?}` (4 Agent rows, owner = the operator
+  principal b5e8aed3…; instances js-xiaomi-zcode, readly, control,
+  tada-importer-lane; no group_id, no derived_from) IS sufficient for
+  v1 as the identity anchor; Team membership (Q10) attaches to these;
+  the per-agent harness-internal config (model binding, tool endowment,
+  quotas) is MACH-internal state keyed by agent uuid — it needs no
+  memogarden fields; extension stays open (Agent data is an open dict;
+  fields add via update_data if memogarden-side capability stamps are
+  ever needed).
+- **C2 — Doctrine = Artifact type + doctrine metadata profile** (AGREE —
+  no own schema for v1): doctrine is authored content; the Artifact type
+  already carries hash-chain versioning, doc_class, scopes, and an open
+  data dict; the profile carries the doctrine-specific fields
+  (applicability, effective/superseded dates, norm fields when the
+  norms discussion lands — Q8 defers those). Revisit trigger: only if
+  norm ENFORCEMENT later needs first-class queryable structure at scale
+  (metadata json_extract + indexes likely suffices at personal scale).
+- **C3 — Reports = Message facts + reports metadata profile**, symmetric
+  with Orders ("command gives orders, control sends reports" —
+  non-exhaustive; these two underpin the comms skeleton: orders
+  command → control/teams, reports control/teams → command; other
+  message types exist but are not part of the skeleton).
+- **C4 — Q13 clarified:** standalone persistence includes DEVICE STORAGE
+  (e.g. IDB) — the intent is "works without MemoGarden persistence",
+  not RAM-only; teams/orders persist to whatever local storage the
+  harness has (IDB/local files/device caches).
+- **C5 — THE TWO-PLANE RULING (restructures this spec):** Intel/Ops/
+  doctrinal ontologies are MACH-INTERNAL schemas — NOT memogarden
+  schemas ("they do not necessarily map to user reality") — modelling
+  the chief agent's (and its teams') understanding of the situation and
+  determining how the control harness presents information to the user;
+  the design splits into the MemoGarden-persisted plane (Order/Report
+  messages + profiles, Doctrine artifacts + profile, Team/Agent
+  membership, Session + fold events) and the MACH-internal plane (the
+  Intel/Ops/doctrinal situational model); the CC v4 render path is the
+  flagged CHECKPOINT (§2, Options 1/2).
+- **C6 — open-items disposition:** nothing beyond the two schema planes
+  needs an immediate answer; each remaining open's deferral point is
+  stated (Open items); the ONLY gate at Items 1–2 is the C5 checkpoint.
 
 ## Design
 
 ### 1. Harness Core schema — added directly to memogarden (step 1)
 
-**Declaration draft — the harness Core schema, field level where ruled,
-OPEN where not.** Schemas are documentation grammar; entity data is
+**Declaration draft — the harness's memogarden-persisted schemas (v3: the
+PERSISTED plane of the two-plane split, §2), field level where ruled, OPEN
+where not.** Schemas are documentation grammar; entity data is
 schemaless JSON (the recurrence.yaml lesson), so declarations are additive
 data conventions over the existing stores, not new tables.
 
-- **Agent** (entity type — exists live, 4 rows). The harness declares its
-  USE of Agent entities: per-team model + tool endowment ("unit config,
-  loadout") rides entity data as additive keys. Field shapes beyond that
-  are not ruled — proposed keys at declaration time, confirmed in the
-  design session.
+- **Agent** (entity type — exists live, 4 rows; v3 C1: the live shape is
+  VERIFIED sufficient for v1). The live shape, queried 2026-12-28:
+  uniform `{label, owner, description?}` across all 4 rows — owner = the
+  operator principal (b5e8aed3…); instances: js-xiaomi-zcode, readly,
+  control, tada-importer-lane; no group_id, no derived_from. The
+  finding: **sufficient for v1 as the IDENTITY ANCHOR** — Team
+  membership (Q10) attaches to these entities, and the per-agent
+  harness-internal config (model binding, tool endowment, quotas — the
+  "unit config, loadout") is MACH-internal state keyed by agent uuid
+  (per the C5 internal-plane ruling); it does not need memogarden
+  fields. Extension path stays open: Agent data is an open dict — if
+  memogarden-side capability stamps are needed later, fields add via
+  update_data.
 - **Team** (NEW entity type — Q10). An entity with membership edges to
   Agent entities. Proposed fields: label, status (active/debriefed/retired
   — proposal), plus the team's task reference. The membership edge is new
@@ -137,26 +206,37 @@ data conventions over the existing stores, not new tables.
   4. **validity** — the order's validity window/conditions.
   Profile fields ride fact `metadata` (the orders profile) with data
   remaining Message-shaped — the Q25 ruling's storage split.
-- **Doctrine** (mirror-by-reference — Q14). Doctrine records reference
-  sysinfo paths (e.g. `PROTOCOLS.md` sections) rather than migrating
-  protocol text; sysinfo stays canonical. Norm fields are deferred (Q8
-  deferred — see Open items); what the declaration reserves is the
-  reference structure (pointer + retrieval note), not norm shapes.
-- **Report** (SendReport persistence — Q11). Reports persist as substrate
-  facts. Proposed shape (design session confirms): Message-family facts
-  with a reports metadata profile — symmetric with orders — OR
-  ActionResult-flavoured facts (they already look like ActionResults:
-  status/duration/error/counts per recon A §1.5 item 3). NOT decided in
-  this spec; the Q11 ruling pins only persistence-as-facts.
+- **Doctrine** (v3 C2 ruling: Artifact type + doctrine metadata profile —
+  NO own schema for v1). Doctrine is authored content: the Artifact type
+  already carries hash-chain versioning, doc_class, scopes, and an open
+  data dict; a doctrine metadata profile carries the doctrine-specific
+  fields (applicability, effective/superseded dates; norm fields land
+  when the norms discussion does — Q8 defers those). Mirror-by-reference
+  holds (Q14): doctrine records reference sysinfo paths (e.g.
+  `PROTOCOLS.md` sections) rather than migrating protocol text; sysinfo
+  stays canonical. Revisit trigger: only if norm ENFORCEMENT later needs
+  first-class queryable structure at scale (metadata json_extract +
+  indexes likely suffices at personal scale).
+- **Report** (SendReport persistence — Q11; shape RULED v3, C3). Reports
+  = Message facts (`_type="Message"`) + a **reports metadata profile** —
+  symmetric with Orders, the same constrained-Message pattern mirrored
+  across the command↔control axis ("command gives orders, control sends
+  reports" — non-exhaustive; these two underpin the comms skeleton:
+  orders command → control/teams, reports control/teams → command;
+  other message types exist but are not part of the skeleton). The v2
+  ActionResult alternative is superseded by this ruling. The Q11 ruling
+  pins persistence-as-facts; the reports profile's own field list
+  confirms at the design session (mirroring the orders profile's four).
 
 **Added directly to memogarden for this epic (v2 — operator review).**
 Schema registration does NOT exist in the API today: app registration
 (client app + agent mint; RFC-018 enrollment) exists, but custom schema
 registration is rejected at both sites — `memogarden-api/api/handlers/core.py:215`
 and `api/handlers/soil.py:218`, verbatim "Custom schema registration not
-yet implemented." So for this epic the harness schemas (the Team entity
-type, the `member_of` edge kind, the orders/reports fact profiles) are
-added DIRECTLY to memogarden via the normal schema-modification workflow
+yet implemented." So for this epic the harness's persisted-plane schemas
+(the Team entity type, the `member_of` edge kind, the orders/reports
+fact profiles, the doctrine artifact profile) are added DIRECTLY to
+memogarden via the normal schema-modification workflow
 (schema docs + relations-ledger update; the memogarden-schema skill) —
 the harness is a first-class memogarden citizen from birth, not a
 self-declaring external. The keystone line's registration want is real
@@ -168,19 +248,46 @@ needed a direct manifest UPDATE) is prior art. Per the round-1 operator
 correction (2026-12-28): the Session entity is the GENERIC app-session
 entity for any stateful app — Terrarium is the first instance;
 memogarden-studio's agent sessions will be Session entities too (T6
-option (a) confirmed).
+option (a) confirmed). v3 (C5): the direct add covers the PERSISTED
+plane only — the Intel/Ops/doctrinal ontologies are MACH-internal (§2)
+and add nothing to memogarden.
 
-**Standalone floor (Q13 + offline-first).** Full capability without
-MemoGarden: teams and orders run in memory — the in-memory shapes keep
-the same conventions the memogarden schemas document. When the substrate
-is unreachable, coordination continues and persistence catches up on
-reconnect (offline-first stance: queue locally, sync later; loopback
-fallback posture). v2 note: there is no registration step to switch on —
-when integrated, the schemas are simply already in memogarden.
+**Standalone floor (Q13 + offline-first; v3 C4 reword).** Full capability
+without MemoGarden: teams and orders run locally — memory + DEVICE
+STORAGE such as IDB (the operator's round-2 clarification: "in memory"
+includes cached/device storage; the intent is "works without MemoGarden
+persistence", not RAM-only). Teams/orders persist to whatever local
+storage the harness has (IDB, local files, device caches) — the local
+shapes keep the same conventions the memogarden schemas document. When
+the substrate is unreachable, coordination continues and persistence
+catches up on reconnect (offline-first stance: queue locally, sync
+later; loopback fallback posture). v2 note stands: there is no
+registration step to switch on — when integrated, the schemas are simply
+already in memogarden.
 
-### 2. Ontologies (step 2 — one design pass, two consumers)
+### 2. The two planes + the ontologies (step 2; v3 — operator review round 2, C5)
 
-- **Intel ontology** (shared with CC v4; control-centre-v4.md §3): Host,
+**The C5 ruling: the Intel/Ops/doctrinal ontologies are MACH-INTERNAL
+schemas — NOT memogarden schemas** ("they do not necessarily map to user
+reality"). They are internal schemas in MACH, modelling the chief agent's
+(and its teams') understanding of the situation, and determining how the
+control harness presents information to the user. Spec C's design
+therefore splits into TWO planes:
+
+1. **MemoGarden-persisted plane** (the ruled pieces — declared in §1):
+   Order messages + the orders profile (Q25), Report messages + the
+   reports profile (C3), Doctrine artifacts + the doctrine profile (C2),
+   Team/Agent membership (Q10 — Agent entities live, C1-verified), and
+   Session entities + fold events (round-1 correction 4).
+2. **MACH-internal plane** (NOT memogarden schemas): the Intel/Ops/
+   doctrinal situational model — the chief agent's and teams' working
+   understanding (live state, resource accounting, engagement geometry),
+   driving harness presentation.
+
+The ontology content below is Plane-2 material — kept from v2, now under
+the internal-plane framing:
+
+- **Intel ontology** (shared CONTENT with CC v4's design; control-centre-v4.md §3): Host,
   Server, Code repository, Reverse proxy, API, Authentication,
   Authorization, SDK/API Client, DNS server.
 - **Ops ontology** (shared): Reports, Obstacles/Blockers, Bugs,
@@ -188,7 +295,8 @@ when integrated, the schemas are simply already in memogarden.
   provider in CC v4's rendering).
 - **Status and deployment state are fields** on those entities; edge style —
   solid vs dashed, dark vs light blue, ended — derives from them at render
-  time (the diagram is a projection of entity state, not a stored picture).
+  time (the diagram is a projection of entity state, not a stored picture;
+  render source per the C5 checkpoint below).
   CC v4's non-goals hold: no diagram editor, no topology auto-discovery, no
   S1 probes, SDK stays a node type.
 - **Doctrinal ontology** (MACH-specific): coordination measures =
@@ -198,7 +306,25 @@ when integrated, the schemas are simply already in memogarden.
   (models, tools, quota). **Norm-field shapes are OPEN (Q8 deferred)** —
   the December/January ontology pass declares the ontology's STRUCTURE and
   the orders profile; consumption-norm fields settle when the operator
-  returns to norms. Enforcement mechanics (cgroups/containers) stay parked.
+  returns to norms (v3: as MACH-internal schema fields — C6; open-dict
+  friendly evolution). Enforcement mechanics (cgroups/containers) stay
+  parked.
+
+**CHECKPOINT (v3 — the flagged CC v4 tension; needs a ruling or design
+decision at W3 kickoff).** The CC v4 decision (`control-centre-v4.md`)
+had CC v4 rendering Intel/Ops entities FROM memogarden ("one design
+pass, two consumers"). Under C5 the ontologies are internal, so CC v4's
+data path needs one of:
+
+- **Option 1 (parent lean):** MACH persists the PRESENTABLE SUBSET as
+  memogarden entities — the parts that map to operator reality
+  (deployment records, report history, order history, host/service
+  topology facts) — and CC v4 renders that persisted plane as designed.
+  The live working model stays internal; the persisted subset is its
+  audit/presentation shadow.
+- **Option 2:** CC v4 reads from a MACH API surface directly (breaks the
+  read-only-over-MemoGarden, no-private-data-path design; needs a MACH
+  API + auth lane).
 
 ### 3. MACH v1 (step 3)
 
@@ -254,7 +380,9 @@ with message queue + SendReport**, then unit config/loadout.
   at Debrief. Long-running listeners/watches are a DISTINCT lifetime type
   (ruled); its name is open (Open items).
 - **Unit config / loadout** (last in the feature order): per-team model +
-  tool endowment on Agent/Team entity data (additive keys).
+  tool endowment — v3 (C1): MACH-INTERNAL state keyed by agent uuid (the
+  Agent entity is the identity anchor; the loadout needs no memogarden
+  fields).
 
 ### 4. MASH items (the Studio harness — W5's harness half)
 
@@ -383,16 +511,31 @@ fix remains independent of this convention.
 
 ## Open items
 
+**Disposition (v3, C6 — the operator asked: anything that needs an
+immediate answer beyond Items 1–2?): NO — nothing beyond the two schema
+planes needs an immediate answer.** Each remaining open's deferral point
+is stated below; fold summary storage is already RESOLVED (round 1, the
+overlay convention). The ONLY gate at Items 1–2 is the C5 checkpoint
+(the internal-vs-persisted boundary, which shapes what — if anything —
+persists).
+
 1. **OPEN — norm-field shapes (Q8 deferred).** The doctrinal ontology's
    consumption-norm/trigger/allocation field shapes are not settled; the
    ontology pass declares structure only. Enforcement mechanics
-   (cgroups/containers) are future and parked.
+   (cgroups/containers) are future and parked. v3 disposition:
+   norm-field shapes are MACH-INTERNAL schema fields (C5), added when
+   the norms discussion lands (the Q8 deferral stands); schema evolution
+   is open-dict friendly — no immediate answer needed.
 2. **OPEN — chief-agent chat app.** The operator hands tasks to the chief
    agent through an as-yet-unplanned chat app (Q26, dashed in D3); design
-   spike — may become a MACH sidebar.
+   spike — may become a MACH sidebar. v3 disposition: a UX spike; the v1
+   interim handoff = orders as Message facts via /mg or CLI (already
+   noted) — no immediate answer needed.
 3. **OPEN — listeners/watches lifetime type name.** Q12 rules a distinct
    lifetime type for long-running listeners/watches; the type's name and
-   declaration shape are unsettled.
+   declaration shape are unsettled. v3 disposition: designed when MACH
+   first governs a long-running lane; governed lanes start outside the
+   sequenced pool — no immediate answer needed.
 
 ### Resolved in review (2026-12-28)
 
@@ -418,13 +561,15 @@ fix remains independent of this convention.
 
 ## Verify
 
-- **Schema:** the harness schemas are added directly to memogarden
-  (normal schema-modification workflow — schema docs + relations-ledger
-  update; no API-side registration exists to run); a harness agent
-  writes Team entities + membership edges + orders Message facts
-  carrying the four required profile fields (task reference, resource
-  constraints, coordination measures/signals, validity); the memogarden
-  schema docs and the standalone in-memory shapes agree.
+- **Schema:** the harness's persisted-plane schemas are added directly to
+  memogarden (normal schema-modification workflow — schema docs +
+  relations-ledger update; no API-side registration exists to run); a
+  harness agent writes Team entities + membership edges + orders Message
+  facts carrying the four required profile fields (task reference,
+  resource constraints, coordination measures/signals, validity) +
+  report Message facts under the reports profile (C3); the memogarden
+  schema docs and the standalone local shapes (memory + device storage —
+  C4) agree.
 - **Introspection:** a live agent session reports context length +
   breakdown matching the provider's own usage payload (spot-check the
   adapter's extraction against raw provider API responses for each
@@ -434,8 +579,13 @@ fix remains independent of this convention.
   when task finishes); a listener started under the distinct lifetime type
   persists past its task's end.
 - **Standalone:** with MemoGarden unreachable, ActivateTeam/Debrief/
-  SendMessage/queue operate in memory (Q13); orders/doctrine/report
-  persistence resumes on reconnect (offline-first).
+  SendMessage/queue operate locally — memory + device storage such as
+  IDB (Q13 as clarified by C4); orders/doctrine/report persistence
+  resumes on reconnect (offline-first).
+- **Two planes (v3, C5):** the Intel/Ops/doctrinal situational model
+  runs as MACH-internal state (no memogarden writes for it); the C5
+  checkpoint (persisted presentable subset vs MACH API) resolves at W3
+  kickoff, before CC v4 S1/S2 render work.
 - **Chief-agent model:** the chief agent persists across tasks (Q27) and
   sequences team sessions within resource constraints (Q26).
 - **T2 patch:** a MASH-patched session's prompt names SendMessage-to-user

@@ -146,20 +146,40 @@ Provenance links:
 
 ### W3 — harness schema rail + ontologies (MACH/MASH steps 1–2)
 
-- **WHAT:** Declare the harness Core schema (Agent/Team/Order/Doctrine/
-  Report shapes; field level where ruled, OPEN where not) and register
-  it through the platform enrollment rail. Intel + Ops ontologies —
-  SHARED with Control Centre v4: one design pass, two consumers.
-  Doctrinal ontology: norm FIELDS settle later (Q8); enforcement is
-  future (cgroups/containers — parked). Orders schema = Message facts +
-  an orders metadata profile (Q25; Q9's required content: task
-  reference, resource constraints, coordination measures/signals,
-  validity — military-orders-inspired format). Q7 fields: `wd` =
-  working directory; `brief` = briefing (fact). Doctrine mirrors
-  sysinfo by reference (Q14).
+- **WHAT:** Declare the harness schemas in TWO PLANES (C5 — operator
+  review round 2, 2026-12-28). The **MemoGarden-persisted plane** —
+  Agent identity (live shape `{label, owner, description?}` verified
+  sufficient, C1), Team/Agent membership (Q10), Order/Report Message
+  facts + the orders/reports metadata profiles (Q25/C3), Doctrine
+  artifacts + the doctrine metadata profile (C2), Session entities +
+  fold events — is added DIRECTLY to memogarden via the normal
+  schema-modification workflow (schema registration does not exist in
+  the API today; the protocol design is roadmap W13). The **Intel/Ops/
+  doctrinal ontologies are MACH-INTERNAL schemas** — the chief agent's
+  (and its teams') situational model, NOT memogarden schemas ("they do
+  not necessarily map to user reality"). The memogarden-persisted
+  **PRESENTABLE SUBSET** is what CC v4 renders, pending the **C5
+  CHECKPOINT** (ruling or design decision at W3 kickoff):
+  Option 1 (parent lean) — MACH persists the presentable subset
+  (deployment records, report history, order history, host/service
+  topology facts) as its audit/presentation shadow, and CC v4 renders
+  that persisted plane as designed; Option 2 — CC v4 reads a MACH API
+  surface directly (breaks the read-only-over-MemoGarden,
+  no-private-data-path design; needs a MACH API + auth lane).
+  Doctrinal ontology: norm FIELDS settle later (Q8 — as MACH-internal
+  fields, C6); enforcement is future (cgroups/containers — parked).
+  Orders schema = Message facts + an orders metadata profile (Q25;
+  Q9's required content: task reference, resource constraints,
+  coordination measures/signals, validity — military-orders-inspired
+  format). Q7 fields: `wd` = working directory; `brief` = briefing
+  (fact). Doctrine mirrors sysinfo by reference (Q14).
 - **WHY:** harness-triage.md steps 1–2; execution-plan Dec slot
   "agent control harness-ontology" (never started → Jan); Q6/Q7/Q8/Q9/
-  Q14/Q25 rulings; T3/T6 recon landed (Q22) so the schema gate is open.
+  Q14/Q25 rulings; operator review round 2 (2026-12-28): C1–C6 — the
+  two-plane internal/persisted split (C5), Agent-schema sufficiency
+  verified (C1), Doctrine/Reports profiles (C2/C3), standalone includes
+  device storage (C4); T3/T6 recon landed (Q22) so the schema gate is
+  open.
 - **GATING:** T3/T6 recon (done 2026-12-27); W10's matrix rides with
   this lane.
 - **PROPOSED MONTH:** Jan (execution-plan slot).
@@ -236,8 +256,10 @@ Provenance links:
   bar, second server box, second memogarden-sdk, the four Phases rows).
 - **WHY:** CC v4 decision doc; Intel/Ops ontologies shared with W3 (one
   design pass, two consumers).
-- **GATING:** S1/S2 ride the W3 ontology pass; S3 gated on W4
-  introspection.
+- **GATING:** S1/S2 ride the W3 ontology pass — render source = the
+  memogarden-persisted projection pending the C5 ruling (spec C v3
+  checkpoint: persisted presentable subset [Option 1, parent lean] vs
+  MACH API [Option 2]); S3 gated on W4 introspection.
 - **PROPOSED MONTH:** S1 Jan, S2 Feb, S3 with W4.
 - **SPEC POINTER:** `work/advice/control-centre-v4.md` (retreat repo) —
   no dedicated draft spec in this lane.
@@ -296,6 +318,13 @@ Provenance links:
   vs core.user_relation — with the reservation note: user_relation
   STAYS in schema, reserved for future features (e.g. user-defined
   relations); out of scope for now (C2). Consolidation is OUT OF SCOPE.
+  Scope-column input (v2.2 pointer): spec D §2a C's three-layer
+  edge-kind-aware recording proposal — policy layer (this matrix /
+  relations registry declares per-kind scope semantics: the 9
+  whitelisted kinds inherit, non-whitelisted may-change tighten-only),
+  audit layer (the provenance.py revision reads `system_relation.kind` +
+  consults the policy), annotation layer (deliberate changes record
+  child `metadata.scope_change` {from, to, via, at, reason}).
 - **WHY:** Q4 as clarified 2026-12-28 (C2) — the round-1 "consolidate
   away" reading is superseded.
 - **GATING:** rides with W3 (the harness schema declares relations and
