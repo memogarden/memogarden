@@ -275,16 +275,31 @@ change log (both rounds).
   ITSELF: IP SAN `127.0.0.1` ONLY — SANs requested inside the CSR are
   IGNORED, never honored** (a CSR cannot widen where the satellite
   serves).
-- **CA policy (review O10/O21).** The internal CA issues IP SAN
-  `127.0.0.1` leaves ONLY to registered satellites — the CA software
-  REFUSES such requests outside satellite registration (a random
-  CA-certified loopback listener is not possible; this is what makes
-  §8's channel statement true). The CA carries nameConstraints
-  (MemoGarden names + loopback IP) so a stolen CA key cannot vouch for
-  arbitrary sites. Leaves stay NON-IDENTIFYING: opaque serial, no
-  device name in the subject (review O7 — the leaf is visible to any
-  caller once TLS completes). Live-test dependency: confirm Chrome on
-  Android enforces the nameConstraint (Phase-0 phone test, §13).
+- **CA policy (review O10/O21; Phase-0 outcome folded).** The internal
+  CA issues IP SAN `127.0.0.1` leaves ONLY to registered satellites —
+  the CA software REFUSES such requests outside satellite registration
+  (a random CA-certified loopback listener is not possible; this is
+  what makes §8's channel statement true). **This ISSUANCE-SIDE
+  refusal is the CA's real boundary.** The CA also carries
+  nameConstraints (MemoGarden names + loopback IP), but the Phase-0
+  phone spike measured its validation-side role and it is LIMITED:
+  Chrome on Android (the v1 client) does NOT enforce nameConstraints
+  on user-store CAs at all, and OpenSSL-class verifiers enforce a name
+  type only when a permitted subtree for that type exists. The
+  constraint is therefore kept as defense-in-depth for non-browser
+  verifiers + issuance hygiene — NOT a browser-enforced boundary; the
+  v0.3 claim "a stolen CA key cannot vouch for arbitrary sites" is
+  narrowed accordingly. Against a stolen CA key, the PWA's working
+  boundary is the instance pin + handshake verification (§7) on top of
+  the issuance refusal — TLS-layer name constraints add nothing on the
+  browser leg. Leaves stay NON-IDENTIFYING: opaque serial, no device
+  name in the subject (review O7 — the leaf is visible to any caller
+  once TLS completes). Live-test dependency RESOLVED 2026-12-28,
+  negative: Chrome accepted a hostname-matching leaf whose SAN
+  violated the CA's permitted subtree (`IP:127.0.0.1, IP:10.9.9.9`)
+  while `openssl verify` rejected it ("permitted subtree violation") —
+  full probe trail in
+  `notes/offline-first-review/phase2/phase0-spike/results.md`.
 - **The satellite's API key carries NO EXPIRY (review O9; RFC-018 R3
   amendment point).** RFC-001 v5 defaults API keys to 30-day
   auto-rotation; applied to a satellite's key it would kill the drain
@@ -1197,7 +1212,12 @@ watch items, not normative requirements:
   behavior — "those four decide whether the A2 ruling survives."
   The §4 nameConstraint-enforcement check (Chrome on Android honoring
   the CA's nameConstraints) rides the same phone session. → handoff
-  Phase 0.
+  Phase 0. **EXECUTED 2026-12-28** (results:
+  `notes/offline-first-review/phase2/phase0-spike/results.md`): (a),
+  (b), (c), (d) PASS — the A2 ruling survives; the nameConstraints
+  check RESOLVED NEGATIVE (Chrome on Android does not enforce user-CA
+  name constraints; §4 reworded, NC demoted to non-browser
+  defense-in-depth).
 
 ## 14. Open questions
 
@@ -1350,3 +1370,25 @@ Kept as-is (round-2 reviewer-endorsed): the recognition core — the key
 chain, rebuild-not-split, port-in-proof, and the never-re-pin-from-
 satellite-evidence rule all held under the round-2 review, and the
 published v0.2 signatures reproduced from the seeds.
+
+### Change log from v0.3 (Phase-0 phone spike, 2026-12-28)
+
+One row per Phase-0 test (protocol + results:
+`notes/offline-first-review/phase2/phase0-spike/`; realme X11 5G,
+Android 15, Chrome 159 — a single-device datum, recorded as such). No
+numbered review: these are the §13 gate outcomes.
+
+| # | Phase-0 test | Outcome | Landed in |
+|---|---|---|---|
+| P-a | Chrome accepts the user-CA leaf on `https://127.0.0.1` (negative control + positive) | PASS — the A2 browser leg holds | §13 |
+| P-nc | Chrome on Android enforces the CA's nameConstraints (§4 live-test dependency) | **FAIL as specified — RESOLVED NEGATIVE**: Chrome does not enforce user-CA name constraints AT ALL (a hostname-matching leaf with SAN `IP:127.0.0.1, IP:10.9.9.9` was ACCEPTED while `openssl verify` rejected it, "permitted subtree violation"); host OpenSSL 4.1.1 is likewise lenient when a name type has no permitted subtree. §4 REWORDED: nameConstraints demoted to defense-in-depth for non-browser verifiers + issuance hygiene; the ISSUANCE-SIDE refusal is the CA's real boundary; the stolen-CA-key claim narrowed — the PWA's working boundary vs a stolen CA key is the instance pin + handshake (§7), not the CA constraint | §4, §13 |
+| P-b | KeyStore-backed TLS serving (P-256, `setKeyEntry` cert replacement, specialUse FGS listener) | PASS — the full §4 mint lane works on-device: non-exportable key live-confirmed, empty-subject keystore-signed CSR (run-as lane), `CN=Fake` placeholder replaced by the CA leaf (chain readback OK), specialUse FGS bound 127.0.0.1:7401, Chrome green, curl TLSv1.3 with issuer = the CA | §4, §11 |
+| P-c | Service-worker fetch to loopback after a foreground LNA grant | PASS — grant-first-drain-later proven end-to-end: SW fetch pre-grant fails fast (`TypeError`), the granular `loopback-network` permission name works, the foreground grant carries over to the SW (post-grant 200), permission state prompt→granted, preflight lane green | §11 |
+| P-d | Frozen-vs-killed listener matrix (specialUse FGS) | PASS — P1–P5 ALL LIVE incl. a 5-minute screen-off soak; the freezer never bit (`curProcState=2` holds the FGS app out of the cached class the freezer targets); P6 force-stop = DEAD reference. NO hang observed → the §7 5 s client timeout stands as a defensive default rather than a tuned response | §7, §11, §13, §14 |
+
+Ratification consequence: the four §13 gate tests PASS and the A2
+ruling SURVIVES; the (nc) check folds into §4 as the wording
+correction above. The spike CA is THROWAWAY — its private key is
+committed on this branch as lane evidence and must NEVER be installed
+on any device (with Chrome ignoring name constraints, an installed
+copy could vouch for arbitrary hostnames).
