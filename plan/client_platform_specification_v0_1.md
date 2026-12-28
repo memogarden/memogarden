@@ -49,6 +49,66 @@ through it, unchanged).
 >    LAN webapps need proxy-terminating TLS or a native/API-only tier —
 >    this shapes the proxy.
 
+> **Amendment (2026-12-28, offline-first Phase 2 — Thread C: naming tiering ratified).**
+> Rulings of record:
+> `notes/offline-first-review/rulings-of-record.md` §"Phase-2 thread
+> resolutions (2026-12-28)" (commit `0aa51a8`); empirical backing = the
+> phone-verify addendum (`notes/offline-first-review/phase1-close-out.md`,
+> 2026-12-27).
+>
+> 1. **Naming tiers RATIFIED as-is** (names unchanged:
+>    `memogarden.localhost` / `memogarden.local` / `memogarden.internal` /
+>    `memogarden.net`). Roles of record: `.localhost` = the same-computer
+>    tier (RFC 6761); `.local` = the mDNS-capable desktop tier
+>    (Linux+avahi, macOS, Windows 10+) AND the DNS-SD
+>    identity-advertisement carrier — its "auto-discovery default" role is
+>    RETIRED (empirically dead in Android browsers, 12-27 addendum);
+>    `.internal` = the static-DNS universal LAN name, resolved by explicit
+>    configuration (router DNS entry RECOMMENDED — one config covering
+>    every LAN device incl. phones; desktop hosts-file fallback;
+>    first-touch bootstrap as the no-config lane); `.net` = the
+>    remote/tunnel tier, the online-enhancement plane (R2).
+> 2. **§9.2 supersessions.** (a) The advertiser of record = **avahi**
+>    (landed Phase-1, operator-gated; the address record `memogarden.local`
+>    is live today) — "python-zeroconf embedded in the memogarden process
+>    is the ruled default" is SUPERSEDED; zeroconf-in-process stays an
+>    allowed alternative for packaged installs. (b) The DNS-SD TXT field
+>    list of record supersedes §9.2's: `instance`, `pk` (instance identity
+>    pubkey), `name` (instance_name), `ver` (api_version), `idm`
+>    (identity_mode), `tls=1`, `port=8443` — the port is the LAN proxy
+>    listener, NOT loopback 7400. (c) DNS-SD service advertisement +
+>    identity verification are designed in the server-identity handshake
+>    spec (`plan/server_identity_handshake_specification_v0_1.md`, landing
+>    in this same Phase-2 session): discovery is a handshake concern
+>    (lanes: DNS-SD TXT where mDNS works / static names /
+>    typed-first-touch), never authentication (§9.1's rule stands).
+> 3. **§9.4 supersession.** The LAN TLS default = **own-CA-distributed
+>    trust** (the internal CA installed into the device trust store /
+>    delivered at enrollment) + instance identity pinning (handshake
+>    spec); the TOFU-SPKI-pin mechanism is SUPERSEDED as the LAN DEFAULT
+>    and remains the native-app fallback where no CA is installed. Cert
+>    approach ratified by execution (ECDSA P-256 CA + leaf minted and live
+>    2026-12-26): mint-at-install is the standing model; the leaf re-mints
+>    INDEPENDENTLY of the CA, so SAN churn (e.g. LAN IP change) needs only
+>    a proxy cert redeploy — never device re-trust.
+> 4. **§11.3 (Host allowlist).** Exact-name matching STANDS (suffix
+>    matching rejected); the LAN exact entries `memogarden.local` +
+>    `memogarden.internal` are live (Phase-1); raw-IP entries stay
+>    REJECTED (operator ruling 2026-12-27). PROPOSAL awaiting operator
+>    ruling `provisional(2026-12-28):` — an identity-verified host lane: a
+>    raw-IP Host accepted ONLY when the connection's TLS cert chains to
+>    the instance CA (IP SAN covered) AND the instance identity verifies
+>    per the handshake; browser-side TLS hostname validation already kills
+>    DNS-rebinding for browser clients (the instance cert carries no
+>    attacker-name SAN). Default stays closed until the operator rules.
+> 5. **Phone-on-LAN un-park path** (lifts the 2026-12-27 PARK):
+>    RECOMMENDED = one router DNS entry
+>    (`memogarden.internal A <box-LAN-IP>`) — zero code; CA + SANs +
+>    allowlist entry are all live, so phone Chrome works immediately once
+>    the name resolves. Chrome is the LAN browser of record (Firefox
+>    ignores Android user CAs; its per-browser "use system certificate
+>    store" toggle is an operator-optional fix).
+
 ---
 
 ## 1. Purpose, scope, and relationship to ratified RFCs

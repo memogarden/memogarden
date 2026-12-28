@@ -35,6 +35,38 @@
 >    ruled proxy split (item 1): the core process stays loopback-only;
 >    wildcard binds belong to the separate LAN proxy.
 
+> **Amendment (2026-12-28, offline-first Phase 2 — Thread C: naming + TLS ratified).**
+> Rulings of record:
+> `notes/offline-first-review/rulings-of-record.md` §"Phase-2 thread
+> resolutions (2026-12-28)" (commit `0aa51a8`).
+>
+> 1. **§10.1 (Discovery)** — the advertiser of record = **avahi** (landed
+>    Phase-1, operator-gated; the "advertisement via python-zeroconf"
+>    ruling is SUPERSEDED; zeroconf-in-process stays an allowed
+>    packaged-install alternative). The `.local` tier's role per the
+>    ratified naming: mDNS-capable desktop tier (Linux+avahi, macOS,
+>    Windows 10+) + DNS-SD identity-advertisement carrier — NOT a
+>    universal auto-discovery name (empirically unresolvable in Android
+>    browsers, 12-27 addendum); `.internal` is the static-DNS universal
+>    LAN tier (router DNS entry RECOMMENDED). DNS-SD TXT identity
+>    advertisement + the verification handshake are designed in
+>    `plan/server_identity_handshake_specification_v0_1.md` (landing in
+>    this same Phase-2 session).
+> 2. **§10.2 / §15.3 (Transport / TOFU rationale)** — the TOFU posture
+>    ("long-lived self-signed certificate; first use pins it") is
+>    SUPERSEDED as the LAN DEFAULT by the landed reality: an owned
+>    internal CA (ECDSA P-256, name-constrained to the memogarden names +
+>    loopback + private IP ranges; CA ≈2036, leaf ≈2031, minted
+>    2026-12-26) with CA-distributed trust (device trust store /
+>    enrollment lane) + instance identity pinning per the handshake spec.
+>    TOFU-SPKI remains the native-app fallback where no CA is installed.
+>    The leaf re-mints independently of the CA: SAN churn (e.g. LAN IP
+>    change) = proxy cert redeploy only, never device re-trust.
+> 3. **§10.4 (Outage authn)** stands unchanged for the plain-HTTP fallback
+>    (scoped keys only); identity VERIFICATION (as opposed to discovery)
+>    requires the TLS+CA layer — over plain HTTP the handshake degrades to
+>    discovery only (the handshake spec's verification profiles).
+
 ---
 
 ## 0. Summary decision table
