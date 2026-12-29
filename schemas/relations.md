@@ -51,7 +51,7 @@ classification decisions through the edge.
 |---|------|---------|--------|--------------|-------------|----------------|
 | 1 | `supersedes` | new version supersedes old | active | strict | inert | item → item |
 | 2 | `result_of` | result is result of action | active | none | inert | item → item |
-| 3 | `contained_by` | item is contained by container | passive-by | none | inherits | item → item |
+| 3 | `contained_by` | item is contained by container | passive-by | none | inherits | item → item/entity |
 | 4 | `replies_to` | message replies to message | active | none | inert | item → item |
 | 5 | `triggers` | source triggers artifact | active | none | inert | entity → item |
 | 6 | `explicit_link` | source links to target | active | none | inert | entity/entity → entity/entity |
@@ -88,6 +88,20 @@ transitively (RFC-017 §4.4) — a fragment inside a contained_by message is
 scoped by the message's scopes, never independently. Transitivity stays
 `none`: the inheritance is resolver behavior (walk the containment chain),
 not claimed edge algebra.
+- **Endpoints** — "item → item" was the registry's retro-record, but
+  fact → entity edges predate the record as well: a documentation fix
+  under Registry maintenance (2026-12-29, tada#7 docs rider). Live
+  pairings: SessionEvent/PageVisit → core Session entity (sessions-importer
+  — the session's own diary) and explain-Note → core Artifact entity
+  (stmt.explain since the 2026-12-29 W1 backport, 147 edges). The stored
+  address grammar follows `target_type`: item targets are `soil_`-prefixed
+  on both sides; entity targets are a PLAIN `entity.uuid` (the `/mg` fact
+  read returns them `core_`-prefixed — `_fact_relations_by_source`,
+  api/handlers/soil.py).
+  provisional(2026-12-29): a third pairing is in flight, not yet live —
+  tada live-task Note → core Task entity through `/mg/drain` (tada#7). At
+  done-conversion that edge retargets to the Event FACT, so one note's
+  edge moves item → entity to item → item across its life.
 
 ### `replies_to`
 
