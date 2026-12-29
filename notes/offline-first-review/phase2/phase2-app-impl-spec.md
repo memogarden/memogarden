@@ -582,7 +582,12 @@ once per request (recon-core §C4).
   `Access-Control-Allow-Origin` (allowlisted echo) +
   `Access-Control-Allow-Methods: GET, POST, OPTIONS` +
   `Access-Control-Allow-Headers` including `Authorization` + `Vary:
-  Origin` (spec:537-543).
+  Origin` (spec:537-543). The Host and Origin gates apply to preflights
+  too — "every gate runs server-side in THIS order" (spec:503) and "the
+  Origin gate rejected them server-side" (spec:534-536): an OPTIONS
+  request from a non-allowlisted or absent Origin gets the blind 404,
+  never a distinguishable 204 (parent review ruling 2026-12-29, applied
+  to S3's listener in a fixup commit).
 - TLS: 1.2/1.3 only (Android 15 bans 1.0/1.1 for targetSdk 35,
   `platform-facts:60`; spec:973-974). No client-certificate auth (A5
   deferred). Per-connection read timeout (D10).
