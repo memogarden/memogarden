@@ -45,7 +45,7 @@ minted chain's final export (5cb8b94a, the 27/27 canonical record).
 | Q2 | Write promotion/derivation rules as governance via RFC-017's provenance audit + the held RFC-020 v0.2 claim vocabulary (custody / derived / created); comment: "clarify promotion rules with me first — this part is hazy" → sequencing fixed by C4 (round 1) | W11 |
 | Q3 | Fix `handle_edit` to emit EntityDelta so every mutation path audits; comment: refactor for consistency, prevent future drift (round 1) | W2 |
 | Q4 | Write the relations-placement matrix; round-1 choice was "consolidate user_relation away (4 rows)" — **DESCOPED 2026-12-28** by C2: user_relation stays, reserved (round 1 + C2) | W10 |
-| Q5 | Yes to both: **Note = facts contained_by parent**; document the two tombstone mechanisms side by side; the nightly recon automation minting Note ENTITIES is a bug — work order: fix → verify a nightly run → backport the 149 entities → retire Note entity type + schema (round 2) | W1 |
+| Q5 | Yes to both: **Note = facts contained_by parent**; document the two tombstone mechanisms side by side; the nightly recon automation minting Note ENTITIES is a bug — work order: fix → verify a nightly run → backport the 149 entities → retire Note entity type + schema (round 2) | W1 — **LANDED** — work order executed 2026-12-28→29 (see W1) |
 | Q6 | Keep one "session" name, disambiguated by qualifier, until T3/T6 land; Terrarium sessions are Session entities with metadata; SessionEvent facts are Session-related events; future harness sessions intend to use/extend the Session entity schema (round 1 + comment) | W3/W4 design context |
 | Q7 | `wd` = working directory; `brief` = briefing (fact) (round 1, fields) | W3/W4 |
 | Q8 | Visibility-first — CC v4 quota bars + yellow/red surfacing; no hard block; doctrinal norm FIELDS settle in a future discussion; enforcement expected later (via cgroups, containers, etc.) (round 1 + comment) | W3 (ontology), W6 S3; enforcement parked |
@@ -64,7 +64,7 @@ minted chain's final export (5cb8b94a, the 27/27 canonical record).
 | Q21 | Mint as an unscoped Artifact derived_from the source artifacts, after annotations (thread ③/④ precedent) (round 1) | Landed as the annotated-export chain (originated_from edges; RFC-017 walk deliberately avoided) |
 | Q22 | Run the T3+T6 recon batch now (cheap, gates the harness schema) (round 1) | **LANDED** — recon reports 2026-12-27 (see provenance links below) |
 | Q23 | Living document — update in place as rulings land; exports carry state at export time (round 1) | Living protocol (this roadmap + the discussion doc) |
-| Q24 | Migrate recon Note entities to Note facts (round 2) — superseded by the stronger Q5 work order | W1 |
+| Q24 | Migrate recon Note entities to Note facts (round 2) — superseded by the stronger Q5 work order | W1 — **SUPERSEDED** by Q5; the work order **LANDED** 2026-12-29 |
 | Q25 | Plain Message facts + an orders metadata profile — **NOT** a separate `_type` extending Message (round 2; OVERTURNS the own-`_type` recommendation) | W3/W4 |
 | Q26 | Different split — the operator hands tasks to the chief agent through an as-yet-unplanned chat app (may end up as a MACH sidebar); MASH is the agent harness used in Memogarden Studio, a different app (round 2) | W4/W5; chat app parked |
 | Q27 | Chief agent **persistent across tasks** (continuity of coordination); team sessions remain task-scoped (round 3) | W4 |
@@ -108,23 +108,53 @@ Provenance links:
 
 - **WHAT:** Fix the nightly recon automation (the "Daily reconciliation
   run" automation) to mint Note FACTS (`soil create_fact`,
-  `_type="Note"`) with `contained_by` system_relation edges to the
-  reconciled transactions — NOT core entities. Verify one nightly run
-  observed + fact counts. Backport the 149 Note entities (live
-  2026-12-26) to Note facts. Retire all Note entities + the Note entity
-  schema row. Refresh the discussion doc's §1.3/D2 counts after the
-  backport. DESIGN STEP (the lane's first design decision, not solved):
-  the 149 entities carry NO relations, so "which transaction each note
-  annotates" must be resolved from the notes' short-id text references
-  (`lgs:` / `t7b:` style) and/or `reconciled_by` edges + created_at
-  proximity. OPEN: the scope stamp for backported facts (Finances,
-  inherited from the transactions, recommended).
+  `_type="Note"`) with system_relation edges — NOT core entities.
+  Verify a run observed + fact counts. Backport the 149 Note entities
+  (live 2026-12-26) to Note facts. Retire all Note entities + the Note
+  entity schema row. Refresh the discussion doc's §1.3/D2 counts after
+  the backport. PREMISES CORRECTED 2026-12-28 (live verification; the
+  12-27 "no relations" reading was WRONG): 147 of the 149 entities
+  carried `explained_by` edges whose targets encode artifact + row (2
+  orphans = the Lazada pair, edges deleted by stmt.unexplain 12-11), so
+  no short-id-text resolution was needed; only 3/147 explained rows are
+  also reconciled, making "contained_by the reconciled transaction"
+  unexecutable — operator ruling: ARTIFACT PARENTING uniform
+  (`contained_by` → the statement Artifact). The Note entity schema row
+  never existed (Note was never in BASELINE_ENTITY_TYPES). Scope stamp:
+  carried from each entity onto the fact's `metadata.scopes` (all
+  Finances-scoped).
 - **WHY:** Q5 ruling + work order (2026-12-27, operator-ordered bug
-  fix); Q24 (migrate) superseded by the Q5 work order.
+  fix); Q24 (migrate) superseded by the Q5 work order. 4 operator AUQ
+  rulings 2026-12-28 (binding): (a) artifact-parent uniform for the
+  backport; (b) the 2 Lazada orphans superseded WITHOUT minting;
+  (c) re-explain = same text → no-op, changed text → supersede old
+  fact + mint new + retarget the single edge; (d) deploy 12-28 with
+  that night's run as the live gate.
 - **GATING:** none — first lane.
 - **PROPOSED MONTH:** immediate (first lane).
 - **SPEC POINTER:** `specs/spec-A-recon-note-fix.md`
-- **STATUS:** queued
+- **STATUS:** LANDED 2026-12-28 → 12-29 — deploy `562bc6c` ff-merged
+  + pushed, `memogarden.service` restarted ~19:05, api suite 1565
+  green (`stmt.explain` now mints a soil Note FACT + `explained_by` +
+  `contained_by` → statement Artifact in one soil txn, zero core
+  entities). Gate 12-29: the 05:00 nightly run was MISSED (machine
+  asleep); operator ordered a manual fire + retirement of the
+  automation — the manual fire rode the scheduler (day-pinned one-shot
+  cron bump), dispatched 07:47 +08, succeeded 07:49 as a STEP-0 NO-OP
+  (no pending statements → zero new annotations), so the gate was
+  VACUOUS on new-annotation observation and the structural pre-checks
+  (149/147/2) served; `automation-77826895` then DELETED — the nightly
+  recon automation is retired (recurring missed runs on a sleeping
+  machine), recon runs on-demand from now on; the planned guard window
+  is superseded by that retirement. Backport applied 12-29 ~08:00
+  (`scripts/backport_recon_note_facts.py --apply`): minted=147
+  retargeted=147 retired=149 orphans-retired=2 failures=0; post-verify
+  ALL PASS (149/149 Note entities superseded; 147 live
+  `stmt-explain-backport` facts; 0 entity-sourced `explained_by` edges;
+  147 `contained_by` fact→artifact edges; 3 spot-reads PASS;
+  independent checks: 149 EntityDelta retirement facts, journal 296
+  lines, 0 live Note entities). Discussion doc §1.3/D2/§1.7 counts
+  refreshed + Q5 correction note recorded 12-29.
 
 ### W2 — delta-integrity lane
 
