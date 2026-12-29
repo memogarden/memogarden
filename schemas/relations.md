@@ -98,8 +98,9 @@ not claimed edge algebra.
   on both sides; entity targets are a PLAIN `entity.uuid` (the `/mg` fact
   read returns them `core_`-prefixed — `_fact_relations_by_source`,
   api/handlers/soil.py).
-  provisional(2026-12-29): a third pairing is in flight, not yet live —
-  tada live-task Note → core Task entity through `/mg/drain` (tada#7). At
+  Live since 2026-12-30 (api `38759f5` restart + tada webapp `3004f75`
+  deploy, bundle `index-B2ODM9Wk.js`): the third pairing — tada live-task
+  Note → core Task entity through `/mg/drain` (tada#7). At
   done-conversion that edge retargets to the Event FACT, so one note's
   edge moves item → entity to item → item across its life.
 
