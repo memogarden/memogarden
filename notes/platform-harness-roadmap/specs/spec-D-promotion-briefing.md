@@ -1,6 +1,6 @@
 # Spec D — promotion-rules BRIEFING (W11): for operator correction — NOT the rules
 
-**Status: DRAFT SPEC — v2.2 (2026-12-28): subset provisionally accepted
+**Status: RATIFIED BRIEFING — operator ratification 2026-12-29 (operator-confirmed: review rounds = ratification; the rules-writing cycle remains W11); v2.2 (2026-12-28): subset provisionally accepted
 (prod-test gate); edge-kind-aware recording proposal added; D/E ratified
 (source: the pinned round-2 corrections brief
 `spec-C-v3-corrections.md`, §Spec D v2.2 changes). v2.1 (2026-12-28):

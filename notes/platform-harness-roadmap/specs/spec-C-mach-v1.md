@@ -1,6 +1,6 @@
 # Spec C — harness schema rail + MACH v1 (W3+W4), with the MASH/T2/T4 items
 
-**Status: DRAFT SPEC — ratified from the 2026-12-27/28 discussion (27/27
+**Status: RATIFIED SPEC — operator ratification 2026-12-29 (operator-confirmed: review rounds = ratification); ratified from the 2026-12-27/28 discussion (27/27
 rulings + 2026-12-28 clarifications); v2 (2026-12-28): operator review
 incorporated (registration reality, introspection source, mirror-lane
 resolution); v2.1 (2026-12-28): Open item 4 resolved — Fold storage
