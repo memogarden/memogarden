@@ -378,17 +378,92 @@ Deliverables (additive, building on Slice A):
    the convenience composition with store-backed pin/lastSeen
    plumbing.)
 
-## §5 Slice D — readly integration + E2E (SPEC PENDING)
+## §5 Slice D — readly integration + desktop E2E
 
-Authored by the parent AFTER Slices A–C land and are reviewed (H1:
-this spec must trace to the LANDED lib API + readly's committed code,
-neither of which exists yet). Placeholder: readly repo
-`~/memogarden/memogarden-readly` (npm workspaces;
-`packages/web` = React 19 + Vite; deploy =
-`scripts/package-app.mjs`); integration = vendored built bundle +
-CSP `connect-src https://127.0.0.1:*` amendment + minimal status
-surface + desktop browser E2E (Playwright against a mock satellite
-serving §12 vector documents); phone-E2E runbook = parent-owned.
+**Author: fresh-context subagent. Worktrees: readly integration worktree
+(parent creates + registers before launch). The lib lane branch is
+FROZEN for this slice — `feat/satellite-client-phase3` @ `9ea1f00`
+(build script `npm run build` → `dist/` ESM + d.ts, 237/237).**
+
+Goal (the Done-means desktop half): the readly PWA recognizes a
+satellite end-to-end in a real desktop browser — recognition,
+capability mint, outbox enqueue, drain-state read — against a local
+mock rig. The phone pass is PARENT-OWNED (runbook; not this slice).
+
+### §5.a Readly facts (survey 2026-12-31; verify on touch, cite by file)
+
+Repo `~/memogarden/memogarden-readly`, npm workspaces;
+`packages/web` = React 19 + Vite + TS, plain CSS custom properties,
+no router (App.tsx hand-rolled), TanStack Query. API lane:
+`src/lib/api.ts` `raw()` (credentials same-origin, `X-MG-CSRF` from
+`src/lib/session.ts` `cachedCsrfToken()`, cookie `mg_app_csrf`, 403
+`csrf_failed` → refresh+retry). **No CSP anywhere** (repo-wide grep —
+so the spec §11 CSP amendment is MOOT for readly; the lib README
+carries the requirement for CSP-bearing PWAs). SW
+`packages/web/public/sw.js` returns early for cross-origin URLs
+(`sw.js:138`) → loopback fetches pass through unintercepted. No
+vendoring precedent (the satellite bundle is the first). Offline
+stack (`lib/offline-db.ts`, `lib/offline.ts`) = readly's OWN
+server-direct lane — DO NOT rewire it; the satellite surface is
+separate and additive (P6: the read side stays deferred). Status UI
+slots beside `components/SyncStatus.tsx`.
+
+### §5.b Deliverables (all in the readly worktree, additive)
+
+1. **Vendor the lib**: run `npm run build` in the LIB worktree
+   (parent-provided path), copy `dist/**` into
+   `packages/web/src/vendor/satellite-client/` + a `PROVENANCE.md`
+   (lib branch + HEAD hash + copy command + date). No package.json
+   dependency. A guard test asserts the vendor dir + PROVENANCE
+   exist and the lib HEAD hash matches the value pinned at
+   integration time.
+2. **Composition module** `src/lib/satellite.ts`: builds the client
+   from the vendored facade (`createSatelliteClient`), wiring
+   mintUrl = `/mg/satellite-capability` (same-origin BFF lane) and
+   the CSRF token from readly's existing `cachedCsrfToken()`.
+3. **Status surface**: a small satellite panel beside SyncStatus —
+   recognition status (the taxonomy outcomes + degraded flags),
+   drain-state line (pending count, degraded-stale), manual actions:
+   "Recognize now", "Mint capability", "Enqueue test record",
+   "Refresh drain-state". Readly visual conventions (plain CSS
+   custom props, no new deps); visual-interaction handbook rules
+   apply (metadata-hideaway, no silent failures, presence without
+   focus theft). The test record = one minimal §2a.5-shaped drain
+   record (impl:298-452 grammar) — document the chosen shape in the
+   module docstring; the satellite is a queue, not a validator of
+   record semantics (impl:2c.3).
+4. **E2E rig** (scratch or `scripts/`): a node server that serves
+   (a) the built readly `dist/`, (b) a MOCK SATELLITE on
+   `https://127.0.0.1:<port>` (self-signed cert; Playwright runs
+   with ignoreHTTPSErrors) speaking the §7/§2c wire surface with the
+   §12 VECTOR keys + documents (reuse the pattern from the lib's
+   `test/client/mock.ts` — proof binds the live nonce + dialled
+   port), Origin allowlist = the page origin (http://localhost),
+   (c) stub routes `POST /mg/satellite-capability` (returns a REAL
+   capability doc signed by the vector instance seed via the lib's
+   canonical builder + a seed-derived private key — RFC 8410 PKCS8
+   wrapper per the lib's own test helpers) and a minimal
+   `GET /auth/session` CSRF stub. The rig script + a README
+   documenting the exact launch + the four steps' selectors live in
+   the worktree.
+5. **Component test**: jsdom test for the status panel (mock the
+   composition module), following readly's existing vitest +
+   testing-library patterns; readly's full suite stays green.
+
+### §5.c Out of scope for the D author
+
+adb/device commands; prod deploys (package-app.mjs/rsync);
+memogarden.service; the lib lane branch (frozen); readly's server
+package; the phone-E2E runbook (parent-owned). Desktop E2E EXECUTION
+is parent-driven (Playwright MCP) — the author delivers the rig +
+docs, parent runs it; if the author can also drive a quick local
+Playwright run they may, but the parent re-runs it as the gate.
+
+### §5.d Done means (desktop half)
+
+Readly suite green (incl. new guard + component tests); the four
+steps proven in a real browser against the rig (parent-verified);
+records on the docs branch; commit locally, parent pushes.
 
 ## §6 Constraints binding every slice (verbatim-given to each author)
 
