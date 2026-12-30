@@ -329,6 +329,17 @@ digests; shared MG shell as a universal trellis.
    Notification's derived key becomes `{origin, creator, source_key}`.
 8. **Trellis v1 = notifications only**; the resolver role is roadmap.
 
+**AMENDED 2026-12-30 (Sunday reconciliation, operator ruling):** ruling 4's
+blanket "apps NEVER manage notifications" is relaxed — app lanes may
+withdraw/retire **only notifications they minted directly** (creator = their
+own enrollment name); trigger-created notifications (creator = Control)
+remain operator/control-lane only (an app cannot monitor them and is not
+expected to). Updates were already creator-scoped; the NEW opening is the
+terminal verbs on self-minted rows. Implementation owed: capability-set
+widening + terminal-verb creator-scoping + the writer-partition relaxation
+for the terminal transition on self-minted rows (owner: next
+memogarden-api notifications lane).
+
 ## 12. Spec & schema amendments proposed (provisional(2026-12-15); land with the implementation slices)
 
 1. `plan/client_platform_specification_v0_1.md` §15 item 11 (reminder lane)

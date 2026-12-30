@@ -115,6 +115,8 @@ ruling:
    operator sessions and the control lane, whose key is an UNRESTRICTED
    agent-bound key (first-party platform service; RFC-010 attribution
    intact). Enrolled apps stay restricted (mg_api/sse/app_drain).
+   (AMENDED 2026-12-30: terminal verbs opened to app lanes for self-minted
+   notifications only — operator ruling; see design memo §11 amendment.)
 4. **Writer partition enforcement**: creator lanes write intent fields
    only; `status/status_reason` writes require the control lane;
    mixing field classes in one PATCH → 400. **The operator lane is

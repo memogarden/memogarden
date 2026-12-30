@@ -116,3 +116,15 @@ The operator chose to build the guard as its own slice, later:
 - `providers/mbox-importer/` (Takeout MBOX lane, local-only),
   `providers/gmail-importer/`, `providers/gcal-importer/` (API lanes,
   incremental).
+
+## Addendum — "Technical Information" 30-day cap reading (2026-12-30)
+
+Sunday-reconciliation ruling on the Workspace AI addendum clause: the 30-day
+"Google Technical Information" cap explicitly names "vector embeddings,
+memory indexes", but the same clause excludes "user data". Operator-accepted
+reading (2026-12-30): embeddings of the operator's own mail/documents are
+**user data** — derived from and pointing back to the operator's content —
+so the cap does NOT reach the MemoGarden semantic index for Google-sourced
+content. Unconfirmed by Google; no clarification route exists for consumer
+accounts. Revisit if Google publishes a clarification or enforcement
+guidance that contradicts this reading.

@@ -140,16 +140,16 @@ Why it exists: Google's [Workspace AI Tools Addendum](https://workspace.google.c
 
 Status today: nothing implements it — revoking an account only parks it in `needs_reauth`; nothing ingested is deleted.
 
-### 13. Reading in this ontology's vocabulary (provisional — proposed, not ruled)
+### 13. Reading in this ontology's vocabulary (amended to the v0.2 claim terms, 2026-12-30)
 
-provisional(2026-12-17): the vocabulary mapping below is proposed, not ruled.
+Amended at the 2026-12-30 Sunday reconciliation from the v0.1 faithful-record/subjective-derivation framing to the v0.2 three-term claim system (**custody / derived / created** — operator-ratified 2026-12-23; terms of record = the RFC-020 v0.2 draft held for pre-implementation review). The mapping:
 
-A proposed mapping of §12's scope onto §6's claim vocabulary. **This mapping is a proposal by the agent recording it, not an operator ruling — the operator ruled only §12.**
+- A **provenance root** ≈ an item under a **custody** claim of content acquired from the source — Email facts, attachment File facts, calendar event records — where the acquisition path is the assertion and the custody claim carries its referent (source/provider link or original-item metadata).
+- A **derived artifact** ≈ everything downstream — **derived** items (subjective derivations, engine outputs (Document facts), extracted facts, notes, classifications) and a fortiori **created** items (born-inside original work). Neither is touched by the revocation rule.
 
-- A **provenance root** ≈ an item whose claim is *faithful record* (or bare *custody*) of content acquired from the source — Email facts, attachment File facts, calendar event records — where the acquisition path is the assertion.
-- A **derived artifact** ≈ everything downstream — *subjective derivations* (§6), engine outputs (Document facts), belief-layer Artifacts and entities, extracted facts, notes, classifications.
+**Open carve-out (owned by §14 / the v0.2 pre-implementation review):** v0.2 makes absence of a claim mean UNCLASSIFIED, retiring v0.1's absence-is-faithful reading. Under v0.1 an un-stamped source-provided item was a root by default; under v0.2 it is unclassified, and the revocation rule must decide whether unclassified source-provided material counts as a root (safe default: treat as root for deletion — the rule exists to over-delete rather than retain). Classification state is currently mixed (v0.1-era derivation stamps on agent-generated bundles; no custody/created stamps anywhere) — the mapping cannot mechanically execute until the v0.2 claim-stamping lands; recorded as a §14 delivery prerequisite.
 
-The mechanisms it would build on already exist in this ontology: acquisition provenance in fact metadata (source / provider / account) and `originated_from` edges (§7b) — the edge layer carrying "what was this derived from", the metadata layer "under which grant was the root obtained".
+The mechanisms it would build on already exist in this ontology: acquisition provenance in fact metadata (source / provider / account) and `originated_from` edges (§7b) — the edge layer carrying "what was this derived from", the metadata layer "under which grant was the root obtained". (Under v0.2/RFC-017, classification rides `result_of`/`contained_by` only; derivation claims propagate nothing.)
 
 ### 14. Open design questions (moved here 2026-12-17; nothing designed)
 

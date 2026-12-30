@@ -376,6 +376,14 @@ systemctl --user status memogarden
 
 ## Offline Webapps — the Pre-Trip Load-Once Ritual
 
+> **RETIRED as a standing ritual (2026-12-30 Sunday reconciliation).** The
+> operator ruled the pre-trip load-once visit a one-off measure: the
+> offline-first Phase-2 work in flight supersedes it, and the coming changes
+> will not require it. The section below remains as background on the SW
+> shell mechanics (still physically true); do not perform it as a standing
+> procedure. (The sysinfo PROTOCOLS.md candidate block was removed the same
+> day.)
+
 MemoGarden's webapps (tada, billy, readly, artilab, missy — the platform
 surfaces under `/apps/<slug>/`) work offline only after their **service
 worker is installed** in that browser on that device. Until then there is
