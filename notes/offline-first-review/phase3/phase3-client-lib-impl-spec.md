@@ -59,7 +59,7 @@ ITEM to resolve before dependent slices start — not a silent rename.
 Module layout under `src/protocol/`:
 
 - `types.ts` — document types: `IdentityDocument`,
-  `CapabilityDocument`, `DrainStateDocument` (shapes = spec:495–531
+  `CapabilityDocument`, `DrainStateDocument` (shapes = spec:573–588
   identity doc, spec:394–404 capability doc, impl:666–675 drain-state
   doc; `ext` fields are JSON STRINGS, `{}` in v1); `InstancePin =
   {instanceId: string, instancePubkeyB64: string, instanceKeyId:
