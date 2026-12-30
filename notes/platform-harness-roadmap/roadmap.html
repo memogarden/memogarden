@@ -171,6 +171,24 @@
 </div>
 
 <div class="wi">
+<h3>Slice — api#114 bcrypt pre-hash (landed 12-30; deploy rides the W2 restart) <span class="chip landed">landed 12-30</span></h3>
+<dl>
+<dt>What</dt>
+<dd>Close bcrypt's 72-byte truncation window (api#114): <code>hash_password</code> pre-hashes with the sha256 <strong>hexdigest</strong> before bcrypt; <code>verify_password</code> dual-verifies (pre-hash first, legacy direct fallback). Schema-compatible; nothing at rest invalidated.</dd>
+<dt>Why</dt>
+<dd>api#114 (the last 37 secret chars of the 109-char embedded-id key format were hash-invisible; tamper demonstration).</dd>
+<dt>Gating</dt>
+<dd>Auth-path change → full verify gate (worktree + fresh subagent authoring with deletion bans; parent review; both suites; scratch live check with planted legacy-vintage hash).</dd>
+<dt>Proposed month</dt>
+<dd>Dec (pulled forward from the issue's "when convenient").</dd>
+<dt>Spec pointer</dt>
+<dd><code>specs/slice-api114-bcrypt-prehash.md</code></dd>
+<dt>Status</dt>
+<dd>landed 12-30 (api merge <code>3a48508</code>; branch <code>fix/api114-bcrypt-prehash</code> <code>11f9842</code>+<code>4151076</code>; suites 1695 api (+15 new tests) + 404 system; scratch live check ALL PROBES PASS — new mint verifies hexdigest-only at rest, planted legacy hash verifies via fallback; finding of record: legacy-vintage rows keep the beyond-window residual (bytes 73+ are not in a legacy hash) until rotation re-mints; PROD DEPLOY PENDING the same operator-authorized restart as W2)</dd>
+</dl>
+</div>
+
+<div class="wi">
 <h3>W3 — harness schema rail + ontologies (MACH/MASH steps 1–2) <span class="chip queued">queued</span></h3>
 <dl>
 <dt>What</dt>

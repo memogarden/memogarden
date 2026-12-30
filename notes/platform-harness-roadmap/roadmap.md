@@ -181,6 +181,29 @@ Provenance links:
   operator-authorized restart; follow-up: cascade sibling/member edits
   still write no EntityDelta)
 
+### Slice — api#114 bcrypt pre-hash (landed 12-30; deploy rides the W2 restart)
+
+- **WHAT:** Close bcrypt's 72-byte truncation window (api#114):
+  `hash_password` pre-hashes with the sha256 **hexdigest** before
+  bcrypt; `verify_password` dual-verifies (pre-hash first, legacy
+  direct fallback). Schema-compatible; nothing at rest invalidated.
+- **WHY:** api#114 (the last 37 secret chars of the 109-char
+  embedded-id key format were hash-invisible; tamper demonstration).
+- **GATING:** auth-path change → full verify gate (worktree + fresh
+  subagent authoring with deletion bans; parent review; both suites;
+  scratch live check with planted legacy-vintage hash).
+- **PROPOSED MONTH:** Dec (pulled forward from the issue's "when
+  convenient").
+- **SPEC POINTER:** `specs/slice-api114-bcrypt-prehash.md`
+- **STATUS:** landed 12-30 (api merge `3a48508`; branch
+  `fix/api114-bcrypt-prehash` `11f9842`+`4151076`; suites 1695 api
+  (+15 new tests) + 404 system; scratch live check ALL PROBES PASS —
+  new mint verifies hexdigest-only at rest, planted legacy hash
+  verifies via fallback; finding of record: legacy-vintage rows keep
+  the beyond-window residual (bytes 73+ are not in a legacy hash)
+  until rotation re-mints; PROD DEPLOY PENDING the same
+  operator-authorized restart as W2)
+
 ### W3 — harness schema rail + ontologies (MACH/MASH steps 1–2)
 
 - **WHAT:** Declare the harness schemas in TWO PLANES (C5 — operator
