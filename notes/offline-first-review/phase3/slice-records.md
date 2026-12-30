@@ -63,3 +63,33 @@ Per-slice authoring + review records. Impl spec:
   the attestation byte-for-byte) — this mock is the base for Slice
   D's standalone mock-satellite server.
 
+
+## Slice C — storage + capability + outbox + LNA (LANDED, reviewed 2026-12-31)
+
+- Author: fresh-context subagent; worktree `~/.wt/satellite-client-c`
+  (branch `feat/satellite-client-phase3-storage` from A's `c8caa7b`),
+  6 commits `134734d` (fake-indexeddb devDep) → `3761fb1` (storage) →
+  `a2bbf21` (capability) → `5eca394` (outbox + drain-state) →
+  `4cb06fa` (LNA) → `1e3c739` (facade). **The agent died on the
+  5-hour usage limit ([1308]) right after its final verification —
+  no report**; parent reconstructed this record from worktree
+  inspection + own re-verification (usage-limit-death recipe).
+- Parent verification: 170/170 in the C tree (A's 77 + C's 93), tsc
+  clean; localStorage ban enforced by a dedicated guard test in the
+  suite (src/ clean). Merged into the lane branch `37b8f4d` (expected
+  src/index.ts conflict only, resolved additively); **combined suite
+  237/237** (13 files), tsc clean. Worktree removed + branch deleted
+  (fully merged).
+- Landed semantics (spot-checked vs §1.3 pins): db
+  `memogarden-satellite` v1 with pins/capabilities/outbox; mint =
+  POST body {} + `credentials: "include"` + `X-MG-CSRF`, light §5
+  validation, pin lifecycle + `{rotated: true}` core-side rotation
+  surfacing, 403 codes as typed errors; outbox persist-before-send
+  with inflight→pending restore on failure, batch flush (default
+  100) until empty, 202 removes accepted (`{accepted: n,
+  remaining: m}` — partial-accept tail restored to pending), typed
+  error union incl. 413 split-hint; drain-state proto-validated; LNA
+  granular→legacy try/catch fallback + background-drain gate;
+  facade `createSatelliteClient(opts)` composes A+C with injectable
+  discovery fn (B merges in; store-backed pin/last-seen plumbing +
+  changed-key store update).
