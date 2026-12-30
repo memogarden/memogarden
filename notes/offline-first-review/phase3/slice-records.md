@@ -93,3 +93,62 @@ Per-slice authoring + review records. Impl spec:
   facade `createSatelliteClient(opts)` composes A+C with injectable
   discovery fn (B merges in; store-backed pin/last-seen plumbing +
   changed-key store update).
+
+## Slice D — readly integration + desktop E2E (LANDED, GATE PASS 2026-12-31)
+
+- Author: fresh-context subagent; readly worktree
+  `~/.wt/readly-satellite` (branch `feat/satellite-integration` from
+  readly main `18511a0`), 3 commits `14d22e5` (vendor @ lib `9ea1f00`
+  + composition + panel) → `0d7f132` (rig) → `07ec543` (gate fixes).
+  Parent verified: readly web suite **152/152** at final HEAD
+  (`07ec543`, re-run in parent invocation), typecheck green,
+  App.tsx wiring verified additive-only by diff (+import, +panel
+  beside SyncStatus). Lib lane branch untouched (frozen `9ea1f00`,
+  237/237 re-verified).
+- Ratified (parent, ratify-by-diff — all four documented in module
+  docstrings with `provisional(2026-12-31):`):
+  1. Changed-key NOTICE arming: composition writes the seen app
+     key_id into `lastSeenKeyIdsByPort` on EVERY recognition —
+     without the first-contact baseline the NOTICE can never fire;
+     store persistence stays composition-owned (seam layering kept).
+  2. ALARM dedup is per-PORT (not per (port, key_id)): a
+     bad-signature verdict carries no parsed key_id (using the
+     document's decorative field would trust unverified data and let
+     a hostile listener dedup-split its alarms). Port-keying is the
+     conservative reading; spec-letter deviation noted for Phase 5.
+  3. Persisted-port derivation: the single `lastSeenKeyIdsByPort`
+     key (exactly-one case) doubles as the remembered port — §1.3's
+     pin-row schema has no port field; Phase 5 should add an
+     explicit one (§7 persists (port, app_pubkey, key_id, expiry)).
+  4. Fresh-origin order: "Recognize now" honestly errors until a
+     first mint (the pin comes ONLY from the verified core lane) —
+     README instructs Mint first.
+- Desktop E2E GATE — **PASS 4/4** (parent-run, twice-independent of
+  the author's own smoke): `scripts/satellite-e2e/drive.mjs` —
+  system Chrome (`channel: 'chrome'`), fresh context +
+  `ignoreHTTPSErrors`, best-effort LNA grants, against the fixed rig
+  (mock §7/§2c satellite on 127.0.0.1:7401 with §12 vector keys +
+  core-lane stubs). Steps: mint (pin `7be65783475b3819` = the §12
+  vector instance; capability participant `readly`, 7 d expiry) →
+  recognize (RECOGNIZED on port 7401) → enqueue (outbox 1, queued
+  locally) → drain-state (pending count surfaced). Screenshots:
+  `~/ngjunsiang/satellite-phase3-e2e-20261231/{1..4}-*.png`.
+- Gate-run findings (fixed by the D author, `07ec543`, all
+  rig-level; the lib behaved normatively throughout):
+  1. Stale-cookie wedge: persistent Playwright profiles keep cookies
+     across sessions; `csrfCookieHeaders()` now resets on VALUE
+     mismatch (a real-platform cookie can no longer wedge mints).
+  2. No priming path: fresh pages had no first request to land the
+     CSRF cookie — the page/document response now primes it (README
+     documents the SW-cached-navigation re-prime case).
+  3. MCP-managed browsers cannot ignore certificate errors —
+     recognize died with `ERR_CERT_AUTHORITY_INVALID` and the
+     taxonomy folded it to "satellite absent" exactly per §6/§7
+     (the request was wire-perfect: fresh lowercase nonce + pinned
+     instance key_id). The gate runs a launched browser with
+     `ignoreHTTPSErrors` (drive.mjs).
+- Outbox flush note: the panel's four actions stop at enqueue (local
+  queue); flush is a lib verb — `accepted:1` appears satellite-side
+  when flush is driven (drive.mjs asserts the queued state; the
+  satellite-side accept is covered by the lib's own suite + the
+  phone pass).
