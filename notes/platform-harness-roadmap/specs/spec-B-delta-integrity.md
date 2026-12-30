@@ -1,6 +1,9 @@
 # Spec B — delta-integrity lane (W2): handle_edit EntityDelta + conversation.fold() defect
 
-**Status: RATIFIED SPEC — operator ratification 2026-12-28 (at a glance);
+**Status: LANDED 12-30 (api `4fc818b` / system `69aaddf`, merges api
+`2ad7002` / system `6515263`; suites 1680 + 404 parent-rerun; live check
+on scratch file-backed DBs; PROD DEPLOY PENDING operator-authorized
+restart). RATIFIED SPEC — operator ratification 2026-12-28 (at a glance);
 ratified from the 2026-12-27/28 discussion (27/27 rulings + 2026-12-28
 clarifications); living document, update as items ship; provenance:
 discussion doc v2.3 + the 8-node annotated-export chain (artifacts
@@ -11,7 +14,8 @@ a3a36b08…5cb8b94a).**
 | Spec id | spec-B-delta-integrity |
 | Roadmap item | W2 (delta-integrity lane) — Q3 ruling + recon finding |
 | Proposed timing | January, alongside W1's repo proximity (roadmap W2) |
-| Status | queued |
+| Status | landed 12-30 |
+| Pair | `spec-B-delta-integrity.md` + `.html` (this pair, MD+HTML lockstep) |
 | Pair | `spec-B-delta-integrity.md` + `.html` (this pair, MD+HTML lockstep) |
 
 ## Goal

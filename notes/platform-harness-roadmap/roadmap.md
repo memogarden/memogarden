@@ -156,7 +156,7 @@ Provenance links:
   lines, 0 live Note entities). Discussion doc §1.3/D2/§1.7 counts
   refreshed + Q5 correction note recorded 12-29.
 
-### W2 — delta-integrity lane
+### W2 — delta-integrity lane (landed 12-30)
 
 - **WHAT:** Make agent-side entity edits (`handle_edit`) emit
   EntityDelta facts (mirror the provider-path diff shape; restores the
@@ -172,7 +172,14 @@ Provenance links:
   touch memogarden-system).
 - **PROPOSED MONTH:** Jan.
 - **SPEC POINTER:** `specs/spec-B-delta-integrity.md`
-- **STATUS:** queued
+- **STATUS:** landed 12-30 (api `4fc818b` / system `69aaddf`; merges api
+  `2ad7002` / system `6515263`; suites 1680 api + 404 system
+  parent-rerun; live check on scratch file-backed DBs: edit/no-op/fold
+  deltas + hash transitions verified; **no-op edits now skip the primary
+  write** so the delta stream reconstructs the chain — cascades still
+  run (idempotent re-backfill, D8); PROD DEPLOY PENDING
+  operator-authorized restart; follow-up: cascade sibling/member edits
+  still write no EntityDelta)
 
 ### W3 — harness schema rail + ontologies (MACH/MASH steps 1–2)
 
