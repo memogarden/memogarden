@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.memogarden.net/entities/session.schema.json",
+  "title": "Session",
+  "description": "A stateful app session as a Core entity (schemas/sessions.yaml is the domain doc of record; this contract closes the two-layer SOP gap — Session has been live since RFC-013 2026-11-19 but had no JSON contract until the W3 schema rail). GENERIC framing (round-1 operator correction 2026-12-28 + T6 option (a)): Session is the generic app-session entity for ANY stateful app — browser sessions (Terrarium, the sessions daemon) are the first instance, and the harness's agent sessions are Session entities too. TWO LAYERS with different truth and different owners (sessions.yaml): LAYER 1 — the local manifest + staging cache (name/machine/state/pid/scope/task/pid custody, events.jsonl, downloads/, screenshots/ — sessions.yaml §manifest) is DAEMON CUSTODY, never Core data; Core data = the RFC-013 config block only (sessions.yaml §SESSION CONFIG — the data fields below); the daemon syncs config down, the manifest never syncs up as entity data. LAYER 2 — the session's own diary: SessionEvent/PageVisit facts mirrored into Soil, contained_by this entity (relations.md row 3; download Files gain originated_from instead — row 11 — containment keeps only the session's own diary). Sessions stay NULL-SCOPED (the session_entity rule: entities are CONFIG, not content) — scope stamps ride the drained facts' metadata.scopes, never the entity. Provider runtime note: the sessions-importer upserts every session as a Session entity under the ENTITY_UPSERTS contract, natural key (source=memogarden-sessions, session name, machine — machine-bound per RFC-013 §9), etag = manifest hash, no-op rule on unchanged hash; provider upsert keys ride the flat JSON column (the task.yaml metadata-merge convention) and are provider custody, not part of this contract's config block. Descriptive contract — no runtime validation exists or is being added; the runtime is indifferent to _type.",
+  "allOf": [
+    {
+      "$ref": "entity.schema.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "_type": {
+          "const": "Session"
+        },
+        "data": {
+          "type": "object",
+          "description": "The RFC-013 config block (sessions.yaml §SESSION CONFIG) — nothing else; all fields optional (absence is a valid config). Open dict: additionalProperties stays open by design.",
+          "properties": {
+            "label": {
+              "type": "string",
+              "description": "Human handle (Core-side only; the local manifest knows only name)."
+            },
+            "purpose": {
+              "type": "string",
+              "description": "Free text (\"financial portals\", \"project: memogarden\")."
+            },
+            "password_manager": {
+              "type": "string",
+              "enum": ["1password", "bitwarden", "none"],
+              "description": "Per-session extension assignment (user preference, 2026-11-15 — NOT both-everywhere); syncs down to the manifest's extra_extensions."
+            },
+            "extra_extensions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Beyond the password manager — per-session user extensions (absolute dirs of unpacked extensions)."
+            },
+            "links": {
+              "type": "array",
+              "description": "Sessions link to projects, scopes, documents — the Exhibit A/B graph (\"session entities linked/attached to documents, notes, projects\", sessions.yaml §SESSION CONFIG). Open array of relation references; realized as relation edges where a consumer needs graph traversal."
+            },
+            "desired_state": {
+              "type": "string",
+              "enum": ["idle", "rehydrated"],
+              "description": "REQUESTED rehydration (e.g. set by a scope rule when a statement email lands) — surfaced human-visible, never auto-spawned."
+            }
+          }
+        }
+      }
+    }
+  ]
+}

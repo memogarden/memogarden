@@ -64,6 +64,28 @@
         "reason": { "type": "string", "description": "Free text: what the extraction got wrong" }
       },
       "required": ["action", "artifact_uuid", "file_uuid", "engine", "reason"]
+    },
+    "ordersProfile": {
+      "type": "object",
+      "description": "Documentation profile (not data): the ORDERS convention (spec-C §1; Q25, round-2 ruling — an Order is 'Plain Message facts + an orders metadata profile (NOT a separate _type)', OVERTURNING the discussion's own-_type recommendation; the Q25 STORAGE SPLIT: profile fields ride fact metadata.orders as a namespaced sub-object, data stays Message-shaped — sender/recipient/message_type/body exactly as any Message). Military-orders-inspired format (operator ruling Q9): an order is basically the agent prompt under stricter requirements — the human-readable order text (task info, resource constraints, coordination measures/signals) lives in data.body; threading via in_reply_to comes free; sender = the issuing side (command → control/teams), recipient = the receiving team/chief agent (the C3 comms skeleton: orders run command → control/teams; other message types exist but are not part of the skeleton). REQUIRED profile fields (metadata.orders), all four per the military-orders ruling (Q9): the properties below. Types are deliberately OPEN (string | object) for the three non-reference fields — v1 pins presence + semantics, not closed types; evolution is open-dict friendly (update_data-style, no schema revision needed).",
+      "properties": {
+        "task_reference": { "type": "string", "description": "The task/order the message tasks — references the team's task (Team.data.task_reference; W4's ActivateTeam(wd, brief) binds it)." },
+        "resource_constraints": { "type": ["string", "object"], "description": "Models, tools, quota/budget limits the order executes under." },
+        "coordination": { "type": ["string", "object"], "description": "Deconfliction (who may touch what, when) and coordination signals — the doctrinal ontology's coordination measures recorded as CONTENT, not schema (the C5 two-plane ruling: the Intel/Ops/doctrinal ontology stays MACH-internal)." },
+        "validity": { "type": ["string", "object"], "description": "The order's validity window/conditions." }
+      },
+      "required": ["task_reference", "resource_constraints", "coordination", "validity"]
+    },
+    "reportsProfile": {
+      "type": "object",
+      "description": "Documentation profile (not data): the REPORTS convention (spec-C §1; C3, v3 ruling — reports are 'Message facts + a reports metadata profile', SYMMETRIC with orders: 'command gives orders, control sends reports' — the same constrained-Message pattern mirrored across the command↔control axis; the v2 ActionResult alternative is SUPERSEDED by this ruling; non-exhaustive — the two profiles underpin the comms skeleton, orders command → control/teams, reports control/teams → command). The Q25 storage split applies symmetrically: profile fields ride fact metadata.reports as a namespaced sub-object, data stays Message-shaped. PERSISTENCE-AS-FACTS (Q11): SendReport persists reports as substrate facts — delivery queues when the target is mid-task or offline. Four fields MIRRORING the orders four (the field list confirms at the design session): the properties below. Types deliberately OPEN (string | object) for the three non-reference fields — v1 pins presence + semantics, not closed types (status pins no enum in v1 — open vocabulary).",
+      "properties": {
+        "task_reference": { "type": "string", "description": "The task/order the report is against (the counterpart of metadata.orders.task_reference)." },
+        "status": { "type": ["string", "object"], "description": "State of execution — open vocabulary; v1 pins presence + semantics, no enum." },
+        "obstacles": { "type": ["string", "object"], "description": "Blockers encountered — the Ops ontology's Obstacles/Blockers trace, recorded as CONTENT, not schema (the C5 two-plane ruling)." },
+        "results": { "type": ["string", "object"], "description": "What was produced/learned." }
+      },
+      "required": ["task_reference", "status", "obstacles", "results"]
     }
   },
   "required": ["sender"]

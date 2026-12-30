@@ -61,6 +61,7 @@ classification decisions through the edge.
 | 10 | `duplicate_of` | source artifact is a duplicate of the target artifact (byte-identical or content-identical document); the target is canonical | passive-by | none | inert | entity → entity |
 | 11 | `originated_from` | source originated from target (obtained through actions that originated directly from it) | passive-by | none | inert | open (item/entity → item/entity) |
 | 12 | `with_context` | source was obtained through activity that occurred while the target was in context | passive-by | none | inert | open (item/entity → item/entity) |
+| 13 | `member_of` | Agent is a member of Team | passive-by | none | inert | entity → entity |
 
 ## Kind notes
 
@@ -377,6 +378,44 @@ the data** (the `superseded_by` precedent).
 - **Endpoints** — open (item/entity → item/entity), same operator framing.
 - **Family: passive-by. Transitivity: none. Inheritance: inert** (same
   reasoning as `originated_from`).
+
+### `member_of`
+
+Team membership (spec-C-mach-v1 §1, designed against the registry — W3
+schema rail; **DORMANT — zero live edges until W4's roster mints mint
+them; the registry leads the data**, the `with_context` precedent).
+
+- **Semantics** — an Agent is a member of a Team (Q10: Team = entity with
+  member Agents, not a group_id cluster). Designed in spec-C §1; the
+  roster-mint convention: a Team's mint stamps `member_of` edges from
+  each member Agent to the Team (one edge per member, idempotent on the
+  UNIQUE triple).
+- **Direction reconciliation** — spec-C §1 proposed the kind as
+  "(Team→Agent)". The STORED operator direction follows the ledger's
+  passive-by SVO convention: source = the member, target = the Team,
+  reading "Agent is a member of Team" (mirroring `contained_by`'s
+  source-is-positioned-by-target shape). The spec's parenthetical
+  described the roster-mint FRAMING (the Team mint is the act that
+  creates the edges), not the storage direction. Zero live edges exist
+  until W4 mints them, so a later flip is free if a consumer ever
+  disagrees.
+- **Family: passive-by** — alongside `contained_by`, `reconciled_by`,
+  `explained_by`, `superseded_by`, `duplicate_of`, `originated_from`,
+  `with_context`: the member is positioned by the team it belongs to,
+  not acting on it. The kind name reads source-first ("Agent is a member
+  of Team") and the edge direction matches the name directly.
+- **Transitivity: none** — no team-of-teams hierarchy in v1 (a Team is
+  not an Agent, so A member-of B member-of C cannot even type).
+- **Inheritance: inert** — entities are config (the session_entity
+  rule's posture): scoping stamps ride at mint, never flow through the
+  edge; a member inherits no classification from its Team.
+- **Endpoints** — entity → entity: `source` = the member Agent entity
+  uuid (`source_type` = `entity`); `target` = the Team entity uuid
+  (`target_type` = `entity`). Core entities on both sides — the stored
+  address grammar follows `target_type` (entity targets are the PLAIN
+  `entity.uuid`, the `contained_by` fact→entity precedent; `/mg` reads
+  return them `core_`-prefixed). Stored in soil `system_relation`;
+  idempotent on `UNIQUE(kind, source, target)`.
 
 ## Registry maintenance
 

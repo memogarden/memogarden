@@ -1,0 +1,174 @@
+# MemoGarden Harness Schema (spec-C-mach-v1 §1 — the persisted plane)
+# Domain doc for the agent-harness schema rail (slice W3, 2026-12-30).
+# Governing spec: notes/platform-harness-roadmap/specs/spec-C-mach-v1.md
+#   (v3.1, RATIFIED 2026-12-29 — §1 persisted-plane declarations, §5 fold
+#   storage convention); slice spec:
+#   notes/platform-harness-roadmap/specs/slice-w3-harness-schema-rail.md
+#
+# The harness is a first-class memogarden citizen from birth: its
+# MEMOGARDEN-PERSISTED schemas are declared directly in schemas/ per the
+# two-layer SOP (schemas/README.md) — schema registration does not exist
+# in the API today (the protocol design is roadmap W13), so the add IS
+# the registration. No code changes, no new tables: these are additive
+# data conventions over the existing stores; entity/fact data is
+# schemaless JSON (the recurrence.yaml lesson) and the JSON contracts are
+# documentation grammar (descriptive — insert is not enforced; the
+# runtime is indifferent).
+
+# ==============================================================================
+# DOMAIN OVERVIEW — the persisted plane
+# ==============================================================================
+domain: harness
+description: >
+  The agent harness's MemoGarden-persisted plane: the pieces that MUST
+  show up in memogarden because they are auditable operator<->agent
+  communication and shared state (spec-C v3.1 resolved boundary).
+  The declared shapes + one edge kind:
+
+  1. Team entity (NEW, schemas/types/entities/team.schema.json) —
+     coordination unit; member_of edges to Agent entities (Q10);
+     task-scoped lifetime (Q12): active -> debriefed -> retired
+     (soft-supersession via the base entity's superseded_by column,
+     never a delete).
+  2. Agent entity (EXISTING, schemas/types/entities/agent.schema.json) —
+     the identity anchor membership attaches to (C1-verified sufficient:
+     {label, owner, description?}, 4 rows 2026-12-28; description
+     extended, NO shape change).
+  3. Order = Message facts + an orders metadata profile (Q25 — NOT a
+     separate _type; data stays Message-shaped; profile rides fact
+     metadata.orders). Contract: schemas/types/facts/message.schema.json
+     -> ordersProfile. Required four fields per the military-orders
+     ruling (Q9): task_reference, resource_constraints, coordination,
+     validity.
+  4. Report = Message facts + a reports metadata profile (C3 — symmetric
+     with orders: "command gives orders, control sends reports"; the v2
+     ActionResult alternative is superseded). Contract: message.schema.json
+     -> reportsProfile. Four fields mirroring the orders four:
+     task_reference, status, obstacles, results. Persistence-as-facts
+     (Q11): reports persist as substrate facts; delivery queues when the
+     target is mid-task or offline.
+  5. Doctrine = Artifact entities + a doctrine profile (C2 — no own
+     schema for v1). Contract: schemas/types/entities/artifact.schema.json
+     -> doctrineProfile. Profile rides data.doctrine; mirror-by-reference
+     (Q14): doctrine records reference sysinfo paths, protocol text never
+     migrates — sysinfo stays canonical.
+  6. Session entity (contract NEW, schemas/types/entities/session.schema.json)
+     + SessionEvent facts (contract NEW,
+     schemas/types/facts/sessionevent.schema.json, incl. the `fold` kind —
+     deliberate compaction as an overlay on the session stream, spec-C §5).
+     Live since RFC-013 2026-11-19; the contracts close the two-layer SOP
+     gap. Session is the GENERIC app-session entity for any stateful app
+     (correction 4 + T6 option (a)) — browser sessions are the first
+     instance; the harness's agent sessions are Session entities too.
+  Edge kind: `member_of` (schemas/relations.md row 13) — Agent is a member
+  of Team; passive-by (source = the member, mirroring contained_by);
+  designed on the ledger, minted via the soil system_relation API, zero
+  storage change.
+
+# ==============================================================================
+# TWO PLANES (C5, resolved v3.1) — what this domain deliberately does NOT hold
+# ==============================================================================
+two_planes:
+  description: >
+    The harness design splits into TWO planes. Plane 1 is THIS domain:
+    the MemoGarden-persisted plane above (user-visible, auditable).
+    Plane 2 is the MACH-INTERNAL plane: the Intel/Ops/doctrinal
+    situational ontology — the chief agent's (and its teams')
+    understanding of the system (live state, resource accounting,
+    engagement geometry), driving harness presentation. It NEVER appears
+    in users' memogarden as native schema types ("they do not necessarily
+    map to user reality"); native MACH schema types would be globally
+    visible to every principal and confusing to other operators.
+    The internal state, when warranted, lands in memogarden as
+    agent-authored Artifacts (custom metadata) or File blobs — CONTENT
+    with scope, not SCHEMA (e.g. a situational snapshot the chief agent
+    publishes for the operator's review; CC v4 renders the persisted
+    plane + published snapshots — records, not the model).
+    MACH-specific concepts may be UI-labelled differently (presentation
+    freedom); the ontology stays internal regardless of labels.
+  structure_declaration: >
+    The Intel/Ops/doctrinal ontology STRUCTURE declaration (W3 step 2,
+    v1 structure-only) lives in
+    notes/platform-harness-roadmap/mach-internal-ontologies-v1.md —
+    it is NOT a schemas/ artifact and adds nothing to this tree.
+
+# ==============================================================================
+# PROFILE CONVENTIONS — where profile fields ride (the storage split)
+# ==============================================================================
+profile_conventions:
+  facts: >
+    Orders/reports profiles ride FACT METADATA as namespaced sub-objects
+    (metadata.orders / metadata.reports) — the Q25 storage split: profile
+    fields ride metadata, data stays Message-shaped. Fact metadata is a
+    separate JSON column (soil.item.metadata), never validated; the
+    profiles are documented in the fact contract's documentation-profile
+    properties (the remediationRequestProfile pattern — documentation
+    only, not data).
+  entities: >
+    The doctrine profile rides ENTITY DATA as a namespaced sub-object
+    (data.doctrine) because ENTITIES HAVE NO METADATA COLUMN — the core
+    entity table is data JSON NOT NULL and nothing else type-specific
+    (schemas/sql/core.sql); the Q25 fact-side split has no entity-side
+    equivalent. Profiles on entities are likewise documentation-only
+    properties on the entity contract (the mirroredProfile/
+    derivedProfile pattern on notification.schema.json).
+
+# ==============================================================================
+# STANDALONE FLOOR (Q13 + C4) — local-shape parity
+# ==============================================================================
+standalone_floor:
+  description: >
+    Full capability without MemoGarden (Q13, clarified by C4): teams and
+    orders run locally when MemoGarden is unreachable — "in memory"
+    INCLUDES DEVICE STORAGE (IndexedDB, local files, device caches); the
+    intent is "works without MemoGarden persistence", not RAM-only. The
+    local shapes keep the SAME CONVENTIONS the memogarden schemas in this
+    tree document — local-shape parity is the docs-agreement contract
+    (spec-C Verify): a team minted standalone carries label/status/
+    task_reference, an order carries the four metadata.orders fields,
+    a doctrine artifact carries data.doctrine — whatever storage backs
+    them. There is no registration step to switch on when integrating:
+    the schemas are simply already in memogarden.
+
+# ==============================================================================
+# OFFLINE-FIRST STANCE (AGENTS.md core philosophy; spec-C §1 floor)
+# ==============================================================================
+offline_first:
+  description: >
+    The schema bridge must degrade gracefully offline: standalone
+    operation is the floor, MemoGarden persistence the enhancement, no
+    dead ends. When the substrate is unreachable, coordination continues
+    (ActivateTeam/Debrief/SendMessage/queue operate locally — Q13/C4
+    above) and persistence catches up on reconnect: changes queue locally
+    and sync later (queue-locally-sync-later; loopback fallback posture).
+
+# ==============================================================================
+# RELATIONS — member_of placement (schemas/relations.md row 13)
+# ==============================================================================
+relations:
+  diagram: |
+    Agent --member_of--> Team        (soil system_relation; passive-by:
+                                     source = the member Agent, target =
+                                     the Team — "Agent is a member of
+                                     Team"; roster-mint convention: a
+                                     Team's mint stamps one edge per
+                                     member, idempotent on
+                                     UNIQUE(kind, source, target))
+
+    SessionEvent/PageVisit --contained_by--> Session   (the session's own diary; row 3)
+    File --originated_from--> Session                  (downloads; row 11)
+
+# ==============================================================================
+# VERIFY — the probe is evidence, not schema
+# ==============================================================================
+verify:
+  pointer: >
+    The scratch-rig probe recipe (fresh MEMOGARDEN_DATA_DIR -> init_db()
+    -> get_core(); mint Agents -> Team -> member_of edges -> orders/
+    reports Message facts -> doctrine Artifact -> fold SessionEvent
+    contained_by a Session entity -> read back and assert each contract
+    point; zero prod writes) lives in the slice spec's Verify section:
+    notes/platform-harness-roadmap/specs/slice-w3-harness-schema-rail.md
+    ("Verify"). The probe proves the declared shapes mint and read back
+    cleanly through the EXISTING runtime — it is evidence for this doc,
+    never part of the schema.

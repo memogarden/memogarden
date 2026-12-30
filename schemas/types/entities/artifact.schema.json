@@ -134,6 +134,15 @@
             "required": ["table_fp", "ord", "page", "rows"],
             "additionalProperties": false
           }
+        },
+        "doctrineProfile": {
+          "type": "object",
+          "description": "Documentation profile (not data): the DOCTRINE convention (spec-C §1; C2, v3 ruling — AGREE: doctrine = Artifact type + doctrine profile, NO own schema for v1). Doctrine is authored content: the Artifact type already carries hash-chain versioning, doc_class, scopes, and an open data dict, so a doctrine is an Artifact whose data carries the namespaced sub-object data.doctrine — ENTITIES HAVE NO METADATA COLUMN (the core entity table is data JSON NOT NULL and nothing else type-specific; the Q25 fact-side metadata split has no entity-side equivalent). Profile fields: applicability (what/who the doctrine governs), effective / superseded dates (ISO). Norm fields are DEFERRED (Q8 — they land when the norms discussion does, as MACH-internal fields per C6; this profile pins nothing for them). MIRROR-BY-REFERENCE (Q14): doctrine records reference sysinfo paths (e.g. PROTOCOLS.md sections) rather than migrating protocol text — sysinfo stays canonical; protocol text NEVER migrates into MemoGarden entities. Revisit trigger (C2): only if norm ENFORCEMENT later needs first-class queryable structure at scale (metadata json_extract + indexes likely suffices at personal scale).",
+          "properties": {
+            "applicability": { "type": ["string", "object"], "description": "What/who the doctrine governs." },
+            "effective": { "type": "string", "description": "Effective date (ISO)." },
+            "superseded": { "type": "string", "description": "Superseded date (ISO) — set when a successor doctrine takes over; the Artifact-level lineage rides the entity's own supersession machinery." }
+          }
         }
       },
       "required": ["label", "content", "content_type"]

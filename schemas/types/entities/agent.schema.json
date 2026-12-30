@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://schemas.memogarden.net/entities/agent.schema.json",
   "title": "Agent",
-  "description": "Persistent actor identity (RFC-010): a tool, assistant, or automated client that holds MemoGarden credentials (API keys) and performs operations. Identity is operator-minted and survives key rotation; API keys reference it via api_keys.agent_entity_id.",
+  "description": "Persistent actor identity (RFC-010): a tool, assistant, or automated client that holds MemoGarden credentials (API keys) and performs operations. Identity is operator-minted and survives key rotation; API keys reference it via api_keys.agent_entity_id. Harness role (spec-C §1, W3 schema rail): the live shape is C1-VERIFIED sufficient for v1 — uniform {label, owner, description?} across all 4 rows (queried 2026-12-28; owner = the operator principal b5e8aed3…; instances js-xiaomi-zcode, readly, control, tada-importer-lane; no group_id, no derived_from). Agent entities are the IDENTITY ANCHORS Team membership attaches to (Q10 — member_of edges, relations.md row 13; source = the member Agent, mirroring contained_by). Per-agent harness-internal config (model binding, tool endowment, quotas — the 'unit config, loadout') is MACH-internal state keyed by agent uuid and needs NO memogarden fields (the C5 two-plane ruling: the Intel/Ops/doctrinal ontology stays MACH-internal and adds nothing to memogarden). Extension stays open: data is an open dict — memogarden-side capability stamps, if ever needed, add via update_data, never a shape change.",
   "allOf": [
     {
       "$ref": "entity.schema.json"

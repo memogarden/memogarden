@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.memogarden.net/entities/team.schema.json",
+  "title": "Team",
+  "description": "A coordination unit (spec-C-mach-v1 §1, W3 schema rail): an entity with member_of membership edges to Agent entities (Q10 — a Team is an entity with member Agents, not a group_id cluster; the edge is relations.md row 13, source = the member Agent, mirroring contained_by's passive-by reading). Membership attaches to LIVE Agent entities as identity anchors (C1 — the live Agent shape {label, owner, description?} is verified sufficient for v1, 4 rows 2026-12-28); the per-agent harness-internal config (model binding, tool endowment, quotas) is MACH-internal state keyed by agent uuid and never lands here (the C5 two-plane ruling — the Intel/Ops/doctrinal ontology stays MACH-internal and adds nothing to memogarden). Lifetime is task-scoped (Q12 — 'session ends when task finishes' holds strictly): a team activates for a task (task_reference; W4's ActivateTeam(wd, brief) binds it), is debriefed at task end (status debriefed — the after-action review), and retires as a SOFT SUPERSESSION (status retired + the base entity's superseded_by column pointing at the successor — never a delete; entity and fact persistence is never deleted). Governance is a no-op by design: entity data is an open dict (declarations are documentation grammar over the schemaless data JSON column — the recurrence.yaml lesson), so additionalProperties stays open and this contract documents conventions rather than enforcing them (no runtime validation exists or is being added).",
+  "allOf": [
+    {
+      "$ref": "entity.schema.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "_type": {
+          "const": "Team"
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "description": "Operator-facing team name; the unit of delegation a task is handed to (W4's ActivateTeam(wd, brief) spawns the team for one task)."
+            },
+            "status": {
+              "type": "string",
+              "enum": ["active", "debriefed", "retired"],
+              "description": "Task lifecycle (spec §1 proposal; Q12): active = activated for a task (task_reference set); debriefed = the task ended and the after-action review ran; retired = soft-superseded — set together with the base entity's superseded_by column, never retired via deletion."
+            },
+            "task_reference": {
+              "type": "string",
+              "description": "The team's task — the task/order this team was activated for (W4 binds it via ActivateTeam(wd, brief)); referenced in turn by orders Message facts' metadata.orders.task_reference."
+            }
+          },
+          "required": ["label"]
+        }
+      }
+    }
+  ]
+}
