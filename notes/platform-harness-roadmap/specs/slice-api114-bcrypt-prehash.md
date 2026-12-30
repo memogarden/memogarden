@@ -62,7 +62,11 @@ New file `tests/test_bcrypt_prehash.py`:
 2. >72-byte input: change any byte beyond 72 → verify False (pre-fix this authenticated
    as the original — the bug shape).
 3. Legacy compat: hash constructed by raw `bcrypt.hashpw(input_bytes, gensalt)` DIRECTLY
-   (bypassing the module) → verify_password(input, h) True via fallback; wrong input False.
+   (bypassing the module) → verify_password(input, h) True via fallback; wrong input
+   (differing WITHIN the first 72 bytes) False. NOTE: an input differing only beyond
+   byte 72 still authenticates against a LEGACY hash — that information is not in the
+   legacy hash; the property closes only for new mints. Do NOT write a test expecting
+   legacy-hash beyond-window rejection.
    Also an api-key-shaped legacy row: verify_api_key(plain, legacy_hash) True.
    Also users-table password flow: verify_credentials True for a legacy-hash user row.
 4. api#114 demonstration flipped: mint new-format key via `generate_api_key(key_id=...)`,
@@ -107,8 +111,10 @@ existing-test updates + why, commit hash), commit both the code and the report o
    repo, gate letter). 
 3. Scratch live check at `~/ngjunsiang/api114-livecheck-20261230/` (file-backed DBs + real
    Flask app): new mint authenticates; planted LEGACY raw-bcrypt hash authenticates via
-   fallback; beyond-window tamper → 401; hexdigest-visible in the stored hash (verify by
-   re-computing). W2 precedent rig is referenced for shape; build fresh for this lane.
+   fallback; tampered NEW-vintage key → 401; tampered LEGACY-vintage key → 200 (historical
+   property — legacy hashes don't cover bytes 73+; closes at rotation); stored-hash shape
+   verified by recomputing hexdigest + raw checkpw both ways. W2 precedent rig is
+   referenced for shape; build fresh for this lane.
 4. Merge `fix/api114-bcrypt-prehash` → main (api repo), push.
 5. Docs rider: roadmap.md + roadmap.html line; issue comment on api#114 (outcome, hexdigest
    ruling, perf note, demonstration flipped).
