@@ -11,6 +11,10 @@ Agent sufficiency verified; v3.1 (2026-12-28): C5 checkpoint RESOLVED —
 internal ontology stays MACH-private (recorded as agent-authored
 artifacts/blobs when warranted); Orders/Reports get MemoGarden schemas
 (auditable communication); living document, update as items ship;
+W3 LANDED 2026-12-30 (feat/w3-harness-schema-rail — the §1
+persisted-plane schemas declared in memogarden + §5 fold contract +
+W10 matrix and the MACH-internal ontologies v1 declared as design
+docs; live probe 10/10 PASS; W4/MACH v1 stays queued);
 provenance:
 discussion doc v2.3 + the 8-node annotated-export chain (artifacts
 a3a36b08…5cb8b94a).**
@@ -20,7 +24,7 @@ a3a36b08…5cb8b94a).**
 | Spec id | spec-C-mach-v1 |
 | Roadmap items | W3 (harness schema rail + ontologies) + W4 (MACH v1); carries the MASH harness half of W5 (T2 prompt patch + T4 Fold anchor contract) |
 | Proposed timing | January (execution-plan slot for W3; W4 January) — MASH studio UI stays with W5 (Feb) |
-| Status | queued |
+| Status | W3 LANDED 2026-12-30 (schema rail + ontologies); W4 (MACH v1) queued |
 | Pair | `spec-C-mach-v1.md` + `.html` (this pair, MD+HTML lockstep) |
 
 ## Goal

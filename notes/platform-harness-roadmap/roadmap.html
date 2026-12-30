@@ -189,7 +189,7 @@
 </div>
 
 <div class="wi">
-<h3>W3 — harness schema rail + ontologies (MACH/MASH steps 1–2) <span class="chip queued">queued</span></h3>
+<h3>W3 — harness schema rail + ontologies (MACH/MASH steps 1–2) <span class="chip landed">landed 12-30</span></h3>
 <dl>
 <dt>What</dt>
 <dd>Declare the harness schemas in TWO PLANES (C5 — operator review round 2, 2026-12-28). The <strong>MemoGarden-persisted plane</strong> — Agent identity (live shape <code>{label, owner, description?}</code> verified sufficient, C1), Team/Agent membership (Q10), Order/Report Message facts + the orders/reports metadata profiles (Q25/C3), Doctrine artifacts + the doctrine metadata profile (C2), Session entities + fold events — is added DIRECTLY to memogarden via the normal schema-modification workflow (schema registration does not exist in the API today; the protocol design is roadmap W13). The <strong>Intel/Ops/doctrinal ontologies are MACH-INTERNAL schemas</strong> — the chief agent's (and its teams') situational model, NOT memogarden schemas ("they do not necessarily map to user reality"). <strong>C5 RESOLVED (v3.1, operator rationale 2026-12-28): the internal ontology STAYS MACH-PRIVATE</strong> — it never appears in users' memogarden as native schema types; when warranted it is recorded as agent-authored Artifacts (custom metadata) or File blobs — content with scope, not schema. CC v4's render source = the persisted plane + any situational SNAPSHOTS the chief agent publishes as artifacts (records, not the model). The round-2 options (persistable presentable subset vs MACH API lane) are both superseded — neither is needed. Doctrinal ontology: norm FIELDS settle later (Q8 — as MACH-internal fields, C6); enforcement is future (cgroups/containers — parked). Orders schema = Message facts + an orders metadata profile (Q25; Q9's required content: task reference, resource constraints, coordination measures/signals, validity — military-orders-inspired format). Q7 fields: <code>wd</code> = working directory; <code>brief</code> = briefing (fact). Doctrine mirrors sysinfo by reference (Q14).</dd>
@@ -301,7 +301,7 @@
 </div>
 
 <div class="wi">
-<h3>W10 — relations-placement matrix <span class="chip queued">queued</span></h3>
+<h3>W10 — relations-placement matrix <span class="chip landed">landed 12-30</span></h3>
 <dl>
 <dt>What</dt>
 <dd>Write the relations-placement matrix documenting the CURRENT state: which store owns which edge kinds — soil.system_relation kinds (result_of, supersedes, contained_by, replies_to, reconciled_by, originated_from, triggers, explained_by, duplicate_of, superseded_by) vs core.user_relation — with the reservation note: user_relation STAYS in schema, reserved for future features (e.g. user-defined relations); out of scope for now (C2). Consolidation is OUT OF SCOPE. Scope-column input (v2.2 pointer): spec D §2a C's three-layer edge-kind-aware recording proposal — policy layer (this matrix / relations registry declares per-kind scope semantics: the 9 whitelisted kinds inherit, non-whitelisted may-change tighten-only), audit layer (the provenance.py revision reads <code>system_relation.kind</code> + consults the policy), annotation layer (deliberate changes record child <code>metadata.scope_change</code> {from, to, via, at, reason}).</dd>

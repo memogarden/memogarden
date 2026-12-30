@@ -245,8 +245,16 @@ Provenance links:
 - **GATING:** T3/T6 recon (done 2026-12-27); W10's matrix rides with
   this lane.
 - **PROPOSED MONTH:** Jan (execution-plan slot).
-- **SPEC POINTER:** `specs/spec-C-mach-v1.md`
-- **STATUS:** queued
+- **SPEC POINTER:** `specs/spec-C-mach-v1.md` (slice spec:
+  `specs/slice-w3-harness-schema-rail.md`)
+- **STATUS:** LANDED 2026-12-30 — schema rail + ontologies on
+  `feat/w3-harness-schema-rail`: team/session/sessionevent contracts
+  NEW (Session closes the two-layer SOP gap), orders/reports profiles +
+  doctrineProfile (documentation-profile pattern), `member_of` ledger
+  row 13, harness.yaml domain doc, W10 matrix + MACH-internal
+  ontologies v1 (structure-only, Q8 norm fields open) alongside. No
+  SQL, no code, no migrations — additive declarations only; live probe
+  10/10 PASS on the scratch rig (~/ngjunsiang/w3-schema-livecheck-20261230/).
 
 ### W4 — MACH v1
 
@@ -396,7 +404,8 @@ Provenance links:
 - **PROPOSED MONTH:** with W3 (Jan).
 - **SPEC POINTER:** none dedicated — the matrix itself is the
   deliverable (doc, lands in this directory or docs/).
-- **STATUS:** queued
+- **STATUS:** LANDED 2026-12-30 (rides W3) — the matrix is
+  `notes/platform-harness-roadmap/relations-placement-matrix.md`.
 
 ### W11 — promotion-rules briefing → rules
 
