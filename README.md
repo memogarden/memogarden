@@ -3,7 +3,7 @@
 **MemoGarden** is a personal information system with AI agents as first-class users —
 humans and agents use the same APIs. It began with financial information (a belief-based
 transaction capture and reconciliation system, not traditional budgeting software) and
-grows toward all personal information.
+now spans transactions, documents, messages, calendars, tasks, and browsing sessions.
 
 **Core philosophy:**
 

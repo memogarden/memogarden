@@ -46,6 +46,10 @@ described in the root [README](/README.md).)
   - `telegram-importer/` - Telegram ingestion via MTProto listener (provider
     spec 2026-12-02, implementation pending): staging → Message facts;
     supersedes the Archivist media archiver at switchover
+- `schemas/` - Canonical schema sources (SQL DDL + JSON Schema; edited
+    here, mirrored standalone to
+    [memogarden/schemas](https://github.com/memogarden/schemas) via
+    `git subtree push --prefix=schemas`; pinned by memogarden-system)
 - `gmail-oauth/` - Gmail OAuth 2.0 flow (tokens stored in HACM)
 - `scripts/` - Development automation
   - `run.sh` - Start API development server
@@ -99,8 +103,9 @@ memogarden-system/
 │   │   ├── hash_chain.py   # Hash computation
 │   │   └── secret.py      # Secret generation
 │   ├── schemas/             # Schema source (schemas-v1 unification, 2026-11-19)
-│   │   ├── memogarden/      #   SUBMODULE ← memogarden/memogarden (schema docs
-│   │   │                    #   + sql — the single source of truth; the former
+│   │   ├── memogarden/      #   SUBMODULE ← memogarden/schemas (dedicated
+│   │   │                    #   schemas repo — schema docs + sql, mirrored
+│   │   │                    #   from the root schemas/ dir; the former
 │   │   │                    #   package copies are deleted)
 │   │   └── sql/             #   package-side migrations (load-bearing:
 │   │       └── migrations/  #   _run_migrations reads them package-relatively)
@@ -120,12 +125,17 @@ memogarden-system/
 **Dependencies:** None (base library)
 
 **Schema submodule:** `system/schemas/memogarden` is a git submodule pinning
-`memogarden/memogarden` (tag `schemas-v1`, bumped to `schemas-v2` on
-2026-11-19) — schema docs AND sql live there now; the old package copies were
-retired (memogarden/memogarden PR #7, memogarden-system PR #4). Accessor
-constants and fallback chains resolve mount-first. **The deploy protocol
-includes `git submodule update --init`** after pulling — a missing mount
-fails schema loading at boot.
+the dedicated [memogarden/schemas](https://github.com/memogarden/schemas)
+repo (since 2026-12-08; before that it pinned the root repo itself, tags
+`schemas-v1`/`schemas-v2` from 2026-11-19 — the same-remote arrangement that
+made schema mirror commits land cross-visible on root main is retired).
+Schema docs AND sql live in the schemas repo, mirrored from the root
+workspace's `schemas/` dir — still the editing surface — via
+`git -C ~/memogarden subtree push --prefix=schemas https://github.com/memogarden/schemas.git main`;
+after each mirror push, bump the submodule pin to the new schemas-repo SHA.
+Accessor constants and fallback chains resolve mount-first. **The deploy
+protocol includes `git submodule update --init`** after pulling — a missing
+mount fails schema loading at boot.
 
 ---
 
