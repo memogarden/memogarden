@@ -34,3 +34,32 @@ Per-slice authoring + review records. Impl spec:
 - Impl-spec anchor fix owed: §1.1 cites spec:495–531 for the identity
   doc; the actual shape block is spec:573–588 (wire rules vs response
   document). Fix rides the §5/D-spec authoring commit.
+
+## Slice B — discovery + handshake + taxonomy (LANDED, reviewed 2026-12-31)
+
+- Author: fresh-context subagent; same worktree `~/.wt/satellite-client`
+  (branch `feat/satellite-client-phase3`), 2 commits `d3c7f7c`
+  (source) → `9a5999d` (tests). Parent re-ran the suite: **144/144**
+  (A's 77 + B's 67), tsc clean, tree clean, src/index.ts edit verified
+  additive-only by diff.
+- RATIFIED (parent, ratify-by-diff): **stop-on-any-response scan
+  rule** — fall through to the next candidate ONLY on pre-response
+  failure (unreachable); any HTTP response ends the scan with that
+  verdict. Rationale: §6's fall-through sentence reads on the
+  UNREACHABLE framing; a responding source is information-bearing
+  (taxonomy), and scanning past a responding non-satellite is the
+  port-fingerprinting behavior the design avoids. Documented in
+  `discovery.ts`.
+- Ratified edges (documented in `handshake.ts` docstring): 200 with
+  non-JSON content-type → not-a-satellite (spec:528-530 "MAY enforce"
+  — enforced); 200 JSON that fails parse → not-a-satellite; body-read
+  failure after headers → unreachable, scan continues (no complete
+  response arrived). `generateNonce()` lives in `handshake.ts` (A's
+  pinned surface untouched). Upfront TypeError on bad port/key_id
+  args (URL-injection guard), consistent with A's throw-don't-verdict
+  convention.
+- Test rig note: `test/client/mock.ts` = seed-signed fake satellite
+  whose proof binds the LIVE nonce + dialled port (§12 fixtures power
+  the attestation byte-for-byte) — this mock is the base for Slice
+  D's standalone mock-satellite server.
+
