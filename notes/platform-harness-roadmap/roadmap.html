@@ -153,7 +153,7 @@
 </div>
 
 <div class="wi">
-<h3>W2 — delta-integrity lane (landed 12-30) <span class="chip landed">landed 12-30</span></h3>
+<h3>W2 — delta-integrity lane (landed + deployed 12-30) <span class="chip landed">landed + deployed 12-30</span></h3>
 <dl>
 <dt>What</dt>
 <dd>Make agent-side entity edits (<code>handle_edit</code>) emit EntityDelta facts (mirror the provider-path diff shape; restores the PRD's promise that all entity mutations audit). Fix the <code>conversation.fold()</code> live defect: it UPDATEs the entity row directly without updating hash/version and writes no EntityDelta (recon found the bare UPDATE at <code>memogarden-system/system/core/conversation.py:129</code> — G3-class defect). Tests for both. Note the RFC-017 interaction: deltas make provenance trees complete.</dd>
@@ -166,12 +166,12 @@
 <dt>Spec pointer</dt>
 <dd><code>specs/spec-B-delta-integrity.md</code></dd>
 <dt>Status</dt>
-<dd>landed 12-30 (api <code>4fc818b</code> / system <code>69aaddf</code>; merges api <code>2ad7002</code> / system <code>6515263</code>; suites 1680 api + 404 system parent-rerun; live check on scratch file-backed DBs: edit/no-op/fold deltas + hash transitions verified; <strong>no-op edits now skip the primary write</strong> so the delta stream reconstructs the chain — cascades still run (idempotent re-backfill, D8); PROD DEPLOY PENDING operator-authorized restart; follow-up: cascade sibling/member edits still write no EntityDelta)</dd>
+<dd>landed 12-30 (api <code>4fc818b</code> / system <code>69aaddf</code>; merges api <code>2ad7002</code> / system <code>6515263</code>; suites 1680 api + 404 system parent-rerun; live check on scratch file-backed DBs: edit/no-op/fold deltas + hash transitions verified; <strong>no-op edits now skip the primary write</strong> so the delta stream reconstructs the chain — cascades still run (idempotent re-backfill, D8); <strong>deployed to prod 12-30</strong> (op-authorized restart; post-restart live auth check 200/200); follow-up: cascade sibling/member edits still write no EntityDelta)</dd>
 </dl>
 </div>
 
 <div class="wi">
-<h3>Slice — api#114 bcrypt pre-hash (landed 12-30; deploy rides the W2 restart) <span class="chip landed">landed 12-30</span></h3>
+<h3>Slice — api#114 bcrypt pre-hash (landed + deployed 12-30) <span class="chip landed">landed + deployed 12-30</span></h3>
 <dl>
 <dt>What</dt>
 <dd>Close bcrypt's 72-byte truncation window (api#114): <code>hash_password</code> pre-hashes with the sha256 <strong>hexdigest</strong> before bcrypt; <code>verify_password</code> dual-verifies (pre-hash first, legacy direct fallback). Schema-compatible; nothing at rest invalidated.</dd>
@@ -184,7 +184,7 @@
 <dt>Spec pointer</dt>
 <dd><code>specs/slice-api114-bcrypt-prehash.md</code></dd>
 <dt>Status</dt>
-<dd>landed 12-30 (api merge <code>3a48508</code>; branch <code>fix/api114-bcrypt-prehash</code> <code>11f9842</code>+<code>4151076</code>; suites 1695 api (+15 new tests) + 404 system; scratch live check ALL PROBES PASS — new mint verifies hexdigest-only at rest, planted legacy hash verifies via fallback; finding of record: legacy-vintage rows keep the beyond-window residual (bytes 73+ are not in a legacy hash) until rotation re-mints; PROD DEPLOY PENDING the same operator-authorized restart as W2)</dd>
+<dd>landed 12-30 (api merge <code>3a48508</code>; branch <code>fix/api114-bcrypt-prehash</code> <code>11f9842</code>+<code>4151076</code>; suites 1695 api (+15 new tests) + 404 system; scratch live check ALL PROBES PASS — new mint verifies hexdigest-only at rest, planted legacy hash verifies via fallback; finding of record: legacy-vintage rows keep the beyond-window residual (bytes 73+ are not in a legacy hash) until rotation re-mints; <strong>deployed to prod 12-30</strong> (op-authorized restart bundling W2; post-restart live auth check 200 legacy loopback / 200 platform loopback / 200 public front; issue CLOSED)</dd>
 </dl>
 </div>
 

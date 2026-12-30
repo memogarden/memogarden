@@ -156,7 +156,7 @@ Provenance links:
   lines, 0 live Note entities). Discussion doc §1.3/D2/§1.7 counts
   refreshed + Q5 correction note recorded 12-29.
 
-### W2 — delta-integrity lane (landed 12-30)
+### W2 — delta-integrity lane (landed + deployed 12-30)
 
 - **WHAT:** Make agent-side entity edits (`handle_edit`) emit
   EntityDelta facts (mirror the provider-path diff shape; restores the
@@ -177,11 +177,12 @@ Provenance links:
   parent-rerun; live check on scratch file-backed DBs: edit/no-op/fold
   deltas + hash transitions verified; **no-op edits now skip the primary
   write** so the delta stream reconstructs the chain — cascades still
-  run (idempotent re-backfill, D8); PROD DEPLOY PENDING
-  operator-authorized restart; follow-up: cascade sibling/member edits
+  run (idempotent re-backfill, D8); **deployed to prod 12-30**
+  (op-authorized restart; post-restart live auth check 200/200);
+  follow-up: cascade sibling/member edits
   still write no EntityDelta)
 
-### Slice — api#114 bcrypt pre-hash (landed 12-30; deploy rides the W2 restart)
+### Slice — api#114 bcrypt pre-hash (landed + deployed 12-30)
 
 - **WHAT:** Close bcrypt's 72-byte truncation window (api#114):
   `hash_password` pre-hashes with the sha256 **hexdigest** before
@@ -201,8 +202,9 @@ Provenance links:
   new mint verifies hexdigest-only at rest, planted legacy hash
   verifies via fallback; finding of record: legacy-vintage rows keep
   the beyond-window residual (bytes 73+ are not in a legacy hash)
-  until rotation re-mints; PROD DEPLOY PENDING the same
-  operator-authorized restart as W2)
+  until rotation re-mints; **deployed to prod 12-30** (op-authorized
+  restart bundling W2; post-restart live auth check 200 legacy loopback
+  / 200 platform loopback / 200 public front; issue CLOSED)
 
 ### W3 — harness schema rail + ontologies (MACH/MASH steps 1–2)
 

@@ -1,9 +1,10 @@
 # Slice spec — api#114: bcrypt 72-byte truncation → sha256-pre-hash + legacy dual-verify
 
-Status: **LANDED 2026-12-30** (api merge `3a48508` on main; branch
+Status: **LANDED + DEPLOYED 2026-12-30** (api merge `3a48508` on main; branch
 `fix/api114-bcrypt-prehash` `11f9842`+`4151076`; suites 1695 api + 404 system;
-scratch live check ALL PROBES PASS; PROD DEPLOY PENDING the op-authorized
-restart that also ships W2). Authored 2026-12-30, parent session:
+scratch live check ALL PROBES PASS; op-authorized restart shipped it bundled
+with W2 — post-restart live auth check 200 legacy loopback / 200 platform
+loopback / 200 public front; api#114 CLOSED). Authored 2026-12-30, parent session:
 memogarden-f40cb8d6f24299e1.
 Worktree (removed post-merge): `/home/kureshii/.wt/api114-bcrypt-prehash`
 (memogarden-api, branch `fix/api114-bcrypt-prehash`, base = `2ad7002` = api main).
