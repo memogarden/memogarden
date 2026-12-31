@@ -277,7 +277,9 @@ Provenance links:
 - **GATING:** W3 (schema + registration rail).
 - **PROPOSED MONTH:** Jan.
 - **SPEC POINTER:** `specs/spec-C-mach-v1.md`
-- **STATUS:** queued
+- **STATUS:** HELD (op directive 2026-12-31) — sequenced AFTER
+  memogarden-android (the satellite lane); spec stays READY
+  (`specs/spec-C-mach-v1.md` §3); op go returns when android lands.
 
 ### W5 — Memogarden Studio (rename + MASH)
 

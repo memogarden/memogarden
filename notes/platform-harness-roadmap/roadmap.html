@@ -205,8 +205,10 @@
 </div>
 
 <div class="wi">
-<h3>W4 — MACH v1 <span class="chip queued">queued</span></h3>
+<h3>W4 — MACH v1 <span class="chip queued">held — after memogarden-android</span></h3>
 <dl>
+<dt>Status</dt>
+<dd>HELD (op directive 2026-12-31) — sequenced AFTER memogarden-android (the satellite lane); spec stays READY (<code>specs/spec-C-mach-v1.md</code> §3); op go returns when android lands.</dd>
 <dt>What</dt>
 <dd>ActivateTeam(wd, brief, …) / Debrief verbs. Teams = entities with membership edges to Agent entities (Q10). <strong>Introspection first</strong> — context length + breakdown (gates CC v4 S3; T3's <code>db.sqlite</code> usage ledgers — <code>turn_usage</code> / <code>model_usage</code> / <code>tool_usage</code> — are the data source). SendMessage with a message queue when busy/offline + SendReport persisted as substrate facts (Q11). Chief-agent model: the operator hands tasks to the persistent chief agent (Q27); MACH sequences tasks to respect on-device resource constraints (Q15 reframe). Task-scoped team sessions + a distinct lifetime type for listeners/watches (Q12 — type name OPEN). <strong>Full-capability standalone</strong>: in-memory teams/orders when unregistered (Q13 — overturns the recommended "deliberately minimal"; registration is the enhancement, not the floor). Orders = Message facts + orders metadata profile (Q9/Q25).</dd>
 <dt>Why</dt>
