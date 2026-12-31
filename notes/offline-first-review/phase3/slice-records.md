@@ -350,3 +350,59 @@ unplugged:**
 - Op remedy that likely works now: **force-stop the satellite app,
   relaunch, Start** (resets the in-memory machine; fresh process
   ran fine at the 12-30 smoke and at 12-31's recognition).
+
+## Phase 4 — DRAIN LEG PROVEN 2027-01-01 00:43 (on-device, full chain)
+
+Op force-stopped + relaunched the satellite app and tapped Start →
+`preflight` GREEN (pid + FGS + identity 200). The Start no-op was
+**stale in-memory machine state, not a start-path failure** — a fresh
+process starts cleanly (Phase-2 fix = reconcile at init, F6 follow-up).
+
+Driven entirely with the `mg-phone-e2e` helper (CDP over adb):
+
+1. `step recognize` → **RECOGNIZED — 127.0.0.1:7401**
+2. `step flush` → **accepted: 1, remaining: 0** — the PWA's local
+   outbox record crossed the loopback; the satellite verified the
+   capability OFFLINE (anchor + signature + `outbox` scope) and
+   stamped participant `readly`. **First live capability-gated
+   outbox accept.**
+3. `step drain` → **pending 1, last drain never** (satellite-side
+   queue now holds the record).
+4. Satellite **Drain-now** (text-tap via clickable-ancestor) →
+   api access log: **`POST /mg/drain` from `okhttp/4.12.0` → 200**
+   ×3 (00:43:16/:32/:34) — **the satellite reached core with its own
+   API key and core accepted the batch (api#115 satellite-class
+   drain gate LIVE).** Satellite UI: `Last drain: 2026-12-31T16:43:35Z`,
+   `Pending: 1`, `Last drain error: 1 rejected`.
+5. **Per-record REJECTED — and that is the CORRECT verdict**: the
+   panel's test record is `{type:'Entry', op:'amend', payload:{uuid:
+   <random>}}` — an amend of a uuid that does not exist in core. The
+   gate passed; core's semantics correctly refused. The record shape
+   was always a placeholder; the access-gate + drain path is what
+   Phase 4 exercises. (Follow-up: the test record could use a real
+   Entry uuid read from the readly replica so a `read:true` amend
+   succeeds end-to-end.)
+
+**Phase-4 result: every hop proven on the real device** — PWA outbox
+→ capability-gated satellite accept → satellite drain → core verdict.
+**A note on pending_count**: the satellite keeps the rejected record
+pending (retries each tick) — core rejected it, the satellite cannot
+drop it. That is the DEGRADED-STALE design surfacing exactly as
+spec'd (visible, not silent). For real records a `rejected` verdict
+should quarantine (impl §4.4 / tada#7 quarantine pattern) —
+Phase-2 follow-up, not a Phase-3/4 gap.
+
+### Lessons folded into the tool (sysinfo `01224dd`)
+
+- **A backgrounded Chrome throttles the page**: loopback fetches never
+  complete, promise-evals HANG the CDP call, and the lib's 5 s
+  timeout honestly reports "absent". The first two "absent" results
+  this session were Chrome-behind-the-satellite-app, not a satellite
+  fault. `_tab()` now enforces foreground (launch intent if Chrome
+  isn't focused + `Page.bringToFront` + `visibilityState` check).
+- **Settings custody must restore to the OP DEFAULT, not to whatever
+  was on the device**: `--save` recorded 1800000 — my own earlier
+  un-restored raise — and `restore` faithfully put it back. The save
+  now snaps to the op default (15000) when it finds a non-default
+  value and says so.
+- Phone restored: screen_off 15000, stayon off, forwards dropped.
