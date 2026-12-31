@@ -152,3 +152,35 @@ Per-slice authoring + review records. Impl spec:
   when flush is driven (drive.mjs asserts the queued state; the
   satellite-side accept is covered by the lib's own suite + the
   phone pass).
+
+## Phone pass — part 1: desktop probes + deploy (DONE 2026-12-31, op out)
+
+- Screen-off raised 15000 → 1800000 per op instruction (restore when
+  the pass completes; prior value matches the smoke's operator
+  default). adb forward tcp:7401 active.
+- Runbook probe battery — **ALL PASS** (live satellite, Realme
+  RMX3780): OPTIONS platform origin `https://mg.ngjunsiang.me` →
+  **204 + normative CORS** (ACAO echo, Vary, ACAM incl. POST,
+  ACAH incl. Authorization) — the allowlist accepts the platform
+  origin, the E2E-critical fact; OPTIONS foreign → 404; GET identity
+  (correct key_id `0155282d105cf53d`, fresh 48-hex nonce) → 200 +
+  document; wrong key_id → 404; uppercase nonce + wrong key_id →
+  404 (O8 gate order); uppercase nonce + correct key_id → 400.
+  One observation: the FIRST request after idle stalled (>60 s,
+  curl 000) then everything answered instantly — doze-wake shape,
+  matches §11's frozen/hang territory; the 5 s client timeout is
+  the right guard (phone may have been napping; subsequent
+  requests all fast).
+- Offline recognition: the pulled live document
+  (`probe-identity.json` in the evidence dir) verified by the
+  library itself (`verifyIdentityDocument`, pin = the Phase-2
+  smoke-recorded instance pubkey — out-of-band anchor):
+  **recognized: true, degraded: false, port 7401**.
+- **Deploy executed** (op lookover given: "readly looks fine"):
+  package-app.mjs build → backup of the previous deploy to
+  `~/ngjunsiang/satellite-phase3-e2e-20261231/readly-prev-deploy/` →
+  rsync into `~/.local/share/memogarden/apps/readly/` → live check:
+  prod serves `index-BXkczm4U.js` and the bundle carries the
+  satellite surface. No service restart (static serving).
+- Evidence: `~/ngjunsiang/satellite-phase3-e2e-20261231/` (probes +
+  screenshots + previous-deploy backup).
