@@ -406,3 +406,69 @@ Phase-2 follow-up, not a Phase-3/4 gap.
   now snaps to the op default (15000) when it finds a non-default
   value and says so.
 - Phone restored: screen_off 15000, stayon off, forwards dropped.
+
+## HANDOFF BRIEF — updated 2027-01-01 (supersedes the 01-01 "drain leg next" handoff)
+
+**Lane state: Phases 3 + 4 COMPLETE and proven on-device.** Nothing
+in the client lib or readly is pending. What remains is design-level
+ratification (Phase 5) and three Phase-2 app follow-ups.
+
+**State of record (all pushed):**
+- Lib `memogarden/memogarden-satellite-client` (PRIVATE)
+  `feat/satellite-client-phase3` @ `9ea1f00`, 237/237 — worktree
+  `~/.wt/satellite-client` (awt-registered). NOT merged to main.
+- Readly `feat/satellite-integration` @ `0cc1393`, 153/153 — worktree
+  `~/.wt/readly-satellite` (awt-registered). NOT merged to main;
+  DEPLOYED to prod from the branch (`index-CYStTEqw.js`; previous
+  deploy backed up at `~/ngjunsiang/satellite-phase3-e2e-20261231/
+  readly-prev-deploy/`). Both worktrees can be deregistered/removed
+  once the op rules on merging (UI change → lookover gate: op
+  already said "readly looks fine").
+- Docs `feat/satellite-phase2-docs` @ `4bb42ce` — impl spec, slice
+  records (this file), phone-E2E runbook. Worktree
+  `~/.wt/satellite-phase2-docs`.
+- Phone-E2E tooling: skill `android-e2e` + `mg-phone-e2e`
+  (`~/sysinfo/bin/mg-phone-e2e/`, sysinfo `01224dd`).
+
+**Phase 5 (ratification fold) — the open design items, each with a
+recommended default:**
+1. ALARM dedup is per-PORT in readly's composition; §7's letter is
+   per-(port, key_id). Recommendation: keep per-port — a bad-signature
+   document's key_id is unverified data; dedup-splitting on it lets a
+   hostile listener multiply alarms. Amend the spec text to match.
+2. Pin row has no explicit port field (the single `lastSeenKeyIdsByPort`
+   key doubles as the remembered port). Recommendation: add one at the
+   next lib schema bump (v2 store), not now — current derivation is
+   correct for the one-satellite-per-device invariant.
+3. Readly panel should surface the LNA permission state (the lib
+   already exposes `queryLnaPermission`). Small additive slice.
+4. SatelliteServer should log TLS-handshake failures distinctly from
+   read-timeouts (one line conflates client-abort with hang).
+5. Capture Chrome-Android's actual LNA settings label (op saw
+   different phrasing than the runbook's).
+6. Spec v0.3 → ratified: fold the amendment + the four Phase-0
+   PASSes (the spec's own §13 gate) now that Phase 4 passed live.
+
+**Phase-2 app follow-ups (memogarden-android, `feat/satellite-app`):**
+7. Start-listener no-op with stale LISTENING state (process killed
+   while unplugged → UI says Listening, FGS=0, Start silent) — fix =
+   reconcile listener state with the live service at machine init
+   (the F6 follow-up, now with a hard repro) + a typed catch on
+   `ListenerGate.start()`.
+8. A core-`rejected` record stays pending forever (satellite retries
+   each tick; DEGRADED-STALE shows, which is correct visibility, but a
+   permanent rejection should quarantine — tada#7 pattern).
+9. Panel test record = `Entry/amend` of a random uuid → always
+   rejected. Use a real Entry uuid from the readly replica for a
+   green end-to-end (readly-side, small).
+
+**Operating notes for the next session:**
+- Phone pass recipe: `mg-phone-e2e preflight --save` → `step
+  <verb>` ×N → `restore`. Read the skill first. Chrome MUST be the
+  foreground app or every step reads "absent" (the helper enforces
+  it; raw CDP must do it by hand).
+- The satellite process does not survive the phone being unplugged
+  on this ColorOS device; `preflight` names it. Op remedy: force-stop
+  + relaunch + Start.
+- Phone is restored (screen_off 15000, stayon off, forwards dropped).
+- Evidence: `~/ngjunsiang/satellite-phase3-e2e-20261231/`.
