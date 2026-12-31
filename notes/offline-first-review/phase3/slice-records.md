@@ -253,3 +253,35 @@ State data + diagnosis:
   the user otherwise.
 - SatelliteServer should log TLS-handshake failures distinctly from
   read-timeouts (one line conflates client-abort with hang).
+
+## Phone pass — COMPLETE 12-31 16:39 (Phase-3 Done-means MET on-device)
+
+Resolution of part 2's ambiguity: the op's checklist DID land — the
+prod-CA install + the (differently-phrased) site permission fixed
+recognition. Op flagged the Chrome-settings phrasings differ from
+this runbook's labels (LNA appears under different wording in
+site settings; exact label to be captured at Phase 5). After the
+op unlocked the phone, the parent drove the final steps via adb
+(screen kept awake via `svc power stayon true`, restored after):
+
+1. **RECOGNIZED — 127.0.0.1:7401** (panel; screenshot
+   `phone-recognize-final.png`) — full §7 handshake, real CA leaf,
+   real satellite, phone Chrome, platform origin.
+2. **Capability** — minted earlier via the real BFF lane (200s in
+   the api access log; participant `readly`, 7 d expiry).
+3. **Outbox enqueue** — outbox 1 (local IDB queue; flush = lib verb,
+   panel actions stop at enqueue by design).
+4. **Drain-state read** — live capability-gated read from the
+   satellite: `pending 0, last drain never` (the satellite's outbox
+   is empty pre-flush — honest state, matches the rig semantics).
+
+Handshake left NO failure lines in logcat (clean). Phone restored:
+screen_off_timeout 15000 (operator default), stayon off.
+
+**Phase-3 exit state**: lib landed + desktop gate 4/4 + deployed +
+phone Done-means complete. Remaining for Phase 4/5: the full
+flush → satellite-accept → drain-to-core leg (battery exemption for
+net.memogarden.satellite = prerequisite — ColorOS Hans interference
+logged; drain-state "last drain never" persists until then), panel
+LNA-state display, server TLS-failure log distinctness, spec
+ratification fold.
