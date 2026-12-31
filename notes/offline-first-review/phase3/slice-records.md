@@ -313,3 +313,40 @@ ratification fold.
   unproven). Drain-state on the phone last read `pending 0, last
   drain never`; the PWA's local outbox holds 1 test record awaiting
   flush (plus whatever the op enqueued since).
+
+## 2027-01-01 — phone-E2E tooling LANDED + a blocking Phase-2 defect FOUND
+
+**Tooling** (op-requested token-efficiency review): skill
+`android-e2e` + helper `mg-phone-e2e` (`~/sysinfo/bin/mg-phone-e2e/`,
+sysinfo `5e64923`; symlink in `~/.local/bin`). Chrome DevTools
+Protocol over adb works on stock Chrome 159 with no flags/root:
+panel DOM as text (~80 tokens vs ~2k per screenshot), trusted clicks,
+and Chrome's own `Network.loadingFailed` names the error. Proven on
+the dead satellite in one call: `net::ERR_CONNECTION_REFUSED` + the
+exact wire-perfect request URL. uiautomator sees Chrome's TOOLBAR
+only — web content is one opaque node (native apps: fine).
+
+**DEFECT (blocks the Phase-4 drain leg) — satellite "Start
+listener" is a silent no-op after the process was killed while
+unplugged:**
+- State: process alive (pid), UI shows "Listening on 127.0.0.1:7401",
+  but `dumpsys activity services` has NO ServiceRecord and FGS=0;
+  port 7401 refuses; identity probe `000`.
+- Start tap (verified landing inside the clickable container) →
+  ZERO app log lines, no `SatelliteService` start. Drain-now →
+  Stop → Start (the F6 self-heal) does NOT recover it.
+- Ruled out: POST_NOTIFICATIONS granted=true; appops
+  RUN_IN_BACKGROUND/RUN_ANY_IN_BACKGROUND allow; low_power 0;
+  `adb am startservice` = "not exported" (UI is the only start path).
+- Suspects (for the Phase-2 owner): the persisted lifecycle says
+  LISTENING while no service exists — `SatelliteMachine.startListener()`
+  may be short-circuiting on the stale state (the F6 drift class,
+  now with a hard repro), OR `startForegroundService` is throwing
+  `ForegroundServiceStartNotAllowedException` silently (no try/catch
+  on the `ListenerGate.start()` path). First fix candidate:
+  reconcile listener state with the live service at machine init
+  (the F6 follow-up already on file) + a typed catch on the start
+  path that surfaces the error in the UI.
+- Op remedy that likely works now: **force-stop the satellite app,
+  relaunch, Start** (resets the in-memory machine; fresh process
+  ran fine at the 12-30 smoke and at 12-31's recognition).
