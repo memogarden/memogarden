@@ -184,3 +184,72 @@ Per-slice authoring + review records. Impl spec:
   satellite surface. No service restart (static serving).
 - Evidence: `~/ngjunsiang/satellite-phase3-e2e-20261231/` (probes +
   screenshots + previous-deploy backup).
+
+## Phone pass — part 2: recognition investigation (state of record 2026-12-31 09:45)
+
+Op-attended window results: mint lane PROVEN live (two 200 mints in
+the api access log, 09:30:31 + 09:33:24, phone Chrome on
+/apps/readly/ — BFF session + CSRF + Referer binding all work).
+Recognition stayed "satellite absent". Op left; phone unplugged.
+State data + diagnosis:
+
+- **LNA was the first blocker**: window-1 logcat (09:29–09:31, pre-grant
+  attempts) has ZERO satellite inbound lines — fetches were blocked
+  before any connection. The op saw the LNA bubble (Chrome-Android:
+  "wants to access other apps and services on this device") + a
+  ColorOS overlay-conflict popup ("This site can't ask for your
+  permission — close bubbles/overlays").
+- **After Allow (~09:36): connections DO reach the satellite** —
+  window 2 logs exactly two `W/Satellite: connection failed:
+  SocketTimeoutException` lines (09:37:21, 09:37:44). These are the
+  INBOUND listener's per-connection catch (SatelliteServer.kt:251 —
+  initially misattributed to the drain client; corrected). Chrome
+  connects TCP but never sends a request within the server's read
+  window = the cert-distrust abort signature.
+- **Prod CA was installed ~09:36–37** (pushed to Download, op
+  installed via Settings) + Chrome restarted 09:39 — the 09:40
+  Recognize still says absent AND produces no new inbound line
+  (fetch fails pre-connect): either the LNA grant did not actually
+  persist (bubble Allow on an expired/overlaid bubble), or the CA
+  still is not trusted in Chrome (post-restart cert cache would be
+  fresh, so distrust would again abort post-connect → but then we'd
+  expect another inbound timeout line — its absence points at the
+  LNA/permission state). Ambiguous; the return checklist resolves it
+  in one minute.
+- **VOID artifacts**: two "Secure Connection Failed" pages are
+  FIREFOX (default-browser VIEW intents grabbed my direct-nav; the
+  tab counter 78 + Firefox error UI give it away) — Firefox ignores
+  user CAs by standing gotcha; they say nothing about Chrome.
+- **Separate thread — drain**: `connection failed` misattribution
+  RESOLVED means the drain-timeout reading is retired; but the api
+  access log still shows NO phone-origin /mg/drain arrival ever, and
+  ColorOS Hans logged interference with the satellite pkg
+  (`uid=10548 … cannot transition … importance=fg-service`). Drain
+  connect failure = battery-optimization block suspect #1 (ColorOS
+  exemption for net.memogarden.satellite), core-URL-config suspect #2
+  (persisted per-device `core_base_url`, value unreadable without
+  root).
+- Screen-off still at 1800000 (restore to 15000 owed when the phone
+  reconnects).
+
+### Return checklist (one minute, in Chrome)
+
+1. Chrome site info (tune icon) → Permissions → **Local network
+   access → Allow** (explicitly; settles the bubble ambiguity).
+2. In CHROME's address bar (not via app intents — those land in
+   Firefox), navigate to `https://127.0.0.1:7401/mg-satellite/identity`:
+   cert-error page = CA not trusted (check Settings → Encryption &
+   credentials → User credentials; reinstall if missing; restart
+   Chrome); ANY non-cert response (404/blank) = TLS fine.
+3. Panel → Recognize now → expect RECOGNIZED port 7401 → then Mint
+   (fresh), Enqueue test record, Refresh drain-state.
+4. Drain thread: ColorOS battery exemption for the satellite app,
+   then Refresh drain-state (pending → 0 needs a successful drain).
+
+### Lane follow-ups filed by this pass
+
+- Panel should surface the LNA permission state (the lib already
+  exposes `queryLnaPermission`) — this diagnosis was invisible to
+  the user otherwise.
+- SatelliteServer should log TLS-handshake failures distinctly from
+  read-timeouts (one line conflates client-abort with hang).
