@@ -414,16 +414,13 @@ in the client lib or readly is pending. What remains is design-level
 ratification (Phase 5) and three Phase-2 app follow-ups.
 
 **State of record (all pushed):**
-- Lib `memogarden/memogarden-satellite-client` (PRIVATE)
-  `feat/satellite-client-phase3` @ `9ea1f00`, 237/237 — worktree
-  `~/.wt/satellite-client` (awt-registered). NOT merged to main.
-- Readly `feat/satellite-integration` @ `0cc1393`, 153/153 — worktree
-  `~/.wt/readly-satellite` (awt-registered). NOT merged to main;
-  DEPLOYED to prod from the branch (`index-CYStTEqw.js`; previous
+- Lib `memogarden/memogarden-satellite-client` (PRIVATE) **main @
+  `9ea1f00`**, 237/237 — MERGED 01-01 (op ruling; FF, branch deleted).
+- Readly **main @ `0cc1393`**, 153/153 — MERGED 01-01 (FF, branch
+  deleted); prod serves the identical bundle `index-CYStTEqw.js`
+  (verified before + after the merge — bundle-identity gate; previous
   deploy backed up at `~/ngjunsiang/satellite-phase3-e2e-20261231/
-  readly-prev-deploy/`). Both worktrees can be deregistered/removed
-  once the op rules on merging (UI change → lookover gate: op
-  already said "readly looks fine").
+  readly-prev-deploy/`). Both lane worktrees REMOVED.
 - Docs `feat/satellite-phase2-docs` @ `4bb42ce` — impl spec, slice
   records (this file), phone-E2E runbook. Worktree
   `~/.wt/satellite-phase2-docs`.
