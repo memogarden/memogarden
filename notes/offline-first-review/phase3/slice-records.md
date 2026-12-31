@@ -285,3 +285,31 @@ net.memogarden.satellite = prerequisite — ColorOS Hans interference
 logged; drain-state "last drain never" persists until then), panel
 LNA-state display, server TLS-failure log distinctness, spec
 ratification fold.
+
+## Phase-4 drain-leg enabler — Flush-now LANDED + DEPLOYED 2027-01-01 (handoff point)
+
+- Op enabled background data + background battery use for the satellite
+  app (ColorOS), unblocking the drain leg. `low_power` = 0 (no
+  power-saving mode active at the time).
+- **Flush-now action** added (fifth panel action): readly `0cc1393`
+  — `flushNow()` composition (facade `flush`, port = this session's
+  recognized port or the persisted port, honest typed errors when no
+  origin/capability), button `satellite-flush`, panel test; suite
+  **153/153**, typecheck green. Authored by the Slice-D subagent,
+  which died on the 5-hour usage limit with the work UNCOMMITTED and
+  mid-way through a rig-side probe; the parent reviewed the diff,
+  re-ran the suite, committed (usage-limit-death recipe, second
+  occurrence this lane).
+- **Deployed**: prod serves `index-CYStTEqw.js` (flush build). Readly
+  branch pushed (`07ec543..0cc1393`).
+- **STATE AT HANDOFF (2027-01-01)**: phone reconnected, USB
+  debugging authorized, forward re-armed — but the **satellite
+  process is DEAD** (`pidof` empty, no ServiceRecord; identity probe
+  `000`). Killed while unplugged — the listener does not survive on
+  this device (Phase-2 F6 lifecycle residue). FIRST STEP next
+  session: op (or adb) opens the satellite app → Start listener →
+  LISTENING, then re-run the probe battery.
+- api access log: still no phone-origin `/mg/drain` ever (drain leg
+  unproven). Drain-state on the phone last read `pending 0, last
+  drain never`; the PWA's local outbox holds 1 test record awaiting
+  flush (plus whatever the op enqueued since).
